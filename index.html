@@ -438,17 +438,17 @@ const au=new TargAudio();window.au=au;au.create();
 // robot taunts: when a car is lost and the screen has to be played again, TAUNT_ODDS is the chance (0.2 = 1 in 5) that
 // one of these is heard, picked at random (never the same one twice in a row). It starts TAUNT_GAP s after the crash
 // sound has finished. [file, volume]: the volumes even out the files' different loudness.
-// The creature's death scream. If the file is missing, alien_screech.wav plays in its place.
+// The creature's death scream: alien_death.wav (6.5 s). If it is missing, alien_death_throes.wav, and if that is missing too, alien_screech.wav plays in its place.
 // SCREAM_MATCH: its volume is set so its loudest moment matches alien_screech.wav's at 2.0 (a touch louder than the
 // free-man sound). Silence at its start is skipped (so it starts the instant the creature dies), and if the file ends
 // while still audible it gets a 30 ms fade-out instead of a click.
-const DEATH_SCREAM='sounds/alien_death_throes.wav',SCREAM_MATCH=true;
+const DEATH_SCREAMS=['sounds/alien_death.wav','sounds/alien_death_throes.wav'],SCREAM_MATCH=true; // the first one that exists is used
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('kill','sounds/btr.flac',0.85);au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('kill','sounds/btr.flac',0.85);au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',0.95);au.load('stomp2','sounds/stomp_2.m4a',0.5);/* his footsteps, see stompCheck; stomp_2.m4a is about twice as loud as stomp_1.m4a in the file, so it is turned down to match */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
-au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/car_dies.m4a','sounds/player_destroyed.mp3',...names('player_destroyed','Crash','crash')],0.1);au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.load('throes',DEATH_SCREAM,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',0.63);/* 0.63 = +10 dB over 0.2, heard as about twice as loud */for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
+au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/car_dies.m4a','sounds/player_destroyed.mp3',...names('player_destroyed','Crash','crash')],0.1);au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',0.63);/* 0.63 = +10 dB over 0.2, heard as about twice as loud */for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
 const unlock=()=>{au.unlock();fwPrime();};['pointerdown','touchstart','pointerup','touchend','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true}));
 document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock();e.target.textContent=au.toggle()?'🔊':'🔇';});
@@ -681,7 +681,13 @@ const ENEMY_EMPTY={0x00:1,0x09:1,0x11:1,0x18:1}; // the cell of a pair that is e
 const ENEMY_FRAME_MS=70;    // how long each frame is shown, in milliseconds (15 frames x 70 = one strobe every 1.05 s)
 const ENEMY_MAX_REACH=0.5;  // how far a frame may reach past the enemy's square, as a fraction of its size
 let animT=0,animLast=0;     // animation clock shared by the enemies and the car: real time, stopped while paused
-const enemyImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
+// enemy_red.png is the same strip with the flashing light (not the ring) red instead of white. It is shown, instead of enemy.png,
+// whenever ENEMY_RED_AT or fewer enemies are left on the screen (see updateRedMode). It must be the same size and have the
+// same number of frames as enemy.png (it is cut with exactly the same box, so the two line up); if it is missing, or does not
+// match, the white enemies are used all the time.
+const ENEMY_RED_AT=4;
+const enemyImg=new Image(),enemyRedImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
+let enemyBox=null,enemyRedLoaded=false,enemyRedSrc=null,enemyRedSpr=null,redMode=false;
 enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!W||!H)return;
   const N=Math.max(1,Math.round(W/H)),fw=W/N,srcs=[];let box=[0,0,fw,H],pad=0;
   try{const k=Math.min(1,768/Math.max(fw,H)),w=Math.max(1,Math.round(fw*k)),h=Math.max(1,Math.round(H*k));
@@ -695,21 +701,32 @@ enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!
     pad=Math.max(0,(x0-ax0)/bw,(ax1-x1)/bw,(y0-ay0)/bh,(ay1-y1)/bh); // how far the other frames reach past the first one
     pad=Math.min(pad,ENEMY_MAX_REACH,x0/bw,(w-1-x1)/bw,y0/bh,(h-1-y1)/bh); // never past the edge of a frame (into its neighbour)
   }catch(e){}
+  enemySrc=cutEnemyFrames(enemyImg,N,fw,box,pad);enemyN=N;enemyPad=pad;enemyBox=box;enemyOK=true;enemySpr=null;readyRed();};
+function cutEnemyFrames(img,N,fw,box,pad){ // every frame of a strip, cut with the same box and stretched to the enemy's square
+  const srcs=[];
   for(let f=0;f<N;f++){const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-    g.drawImage(enemyImg,f*fw+box[0]-pad*box[2],box[1]-pad*box[3],box[2]*(1+2*pad),box[3]*(1+2*pad),0,0,512,512);srcs.push(c);}
-  enemySrc=srcs;enemyN=N;enemyPad=pad;enemyOK=true;enemySpr=null;};
-enemyImg.src='enemy.png';
+    g.drawImage(img,f*fw+box[0]-pad*box[2],box[1]-pad*box[3],box[2]*(1+2*pad),box[3]*(1+2*pad),0,0,512,512);srcs.push(c);}
+  return srcs;}
+function readyRed(){ // the red strip is used only once both strips are loaded and they match; it is cut with enemy.png's box
+  enemyRedSrc=null;enemyRedSpr=null;
+  if(!enemyOK||!enemyRedLoaded||!enemyBox)return;
+  const W=enemyRedImg.naturalWidth,H=enemyRedImg.naturalHeight,N=Math.max(1,Math.round(W/H));
+  if(!W||!H||N!==enemyN||W!==enemyImg.naturalWidth||H!==enemyImg.naturalHeight)return; // not the same shape as enemy.png: stay white
+  try{enemyRedSrc=cutEnemyFrames(enemyRedImg,N,W/N,enemyBox,enemyPad);}catch(e){enemyRedSrc=null;}}
+enemyRedImg.onload=()=>{enemyRedLoaded=true;readyRed();};
+enemyImg.src='enemy.png';enemyRedImg.src='enemy_red.png';
 function buildEnemySprites(){ // [direction: up, down, right, left][frame]: the enemy at exactly 8 game pixels = 8*FXS screen pixels, plus any reach
-  const S=8*FXS+2*Math.round(8*FXS*enemyPad),small=enemySrc.map(src0=>{let src=src0,w=512;
+  const S=8*FXS+2*Math.round(8*FXS*enemyPad),make=srcs=>{const small=srcs.map(src0=>{let src=src0,w=512;
     while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;} // halve step by step for a clean reduction
     return src;});
-  enemySpr=[Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>small.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
-    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));
+    return [Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>small.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+      g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));};
+  enemySpr=make(enemySrc);enemyRedSpr=enemyRedSrc?make(enemyRedSrc):null;
 }
 let fitTick=0;
 function fitFx(){ // keep the overlay at (about) one canvas pixel per real screen pixel, so the artwork is as sharp as the display allows
   const want=Math.max(3,Math.min(6,Math.ceil(fxc.getBoundingClientRect().width*(window.devicePixelRatio||1)/240-0.02)));
-  if(want!==FXS||fxc.width!==240*want){FXS=want;fxc.width=240*FXS;fxc.height=256*FXS;enemySpr=null;carSpr=null;missSpr={};specSpr=null;}
+  if(want!==FXS||fxc.width!==240*want){FXS=want;fxc.width=240*FXS;fxc.height=256*FXS;enemySpr=null;enemyRedSpr=null;carSpr=null;missSpr={};specSpr=null;}
 }
 function enemiesReady(){
   if(!enemyOK)return false;
@@ -717,14 +734,27 @@ function enemiesReady(){
   if(!enemySpr)buildEnemySprites();
   return true;
 }
+// Red lights: the game keeps the number of enemies left on the screen in $B1 (10 at the start of a screen, one less for each
+// enemy destroyed, back to 10 on the next screen). With ENEMY_RED_AT or fewer left (and some still on the screen) every
+// enemy's light flashes red; with more left than that - which is what the next screen starts with - it is white again.
+// Anything in between (a frame in which the count and what is drawn disagree) leaves it as it was, so it cannot flicker.
+function updateRedMode(drawn){
+  const left=m.ram[0xb1];
+  if(left>ENEMY_RED_AT)redMode=false;
+  else if(left>0&&drawn>0&&drawn<=ENEMY_RED_AT)redMode=true;
+}
 function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   if(!enemySpr)buildEnemySprites(); // the overlay's resolution has just changed: make them again at the new size
-  const v=m.vram,seen=new Set(),fr=((animT/ENEMY_FRAME_MS)|0)%enemyN; // every enemy shows the same frame at the same moment
+  const v=m.vram,seen=new Set(),list=[],fr=((animT/ENEMY_FRAME_MS)|0)%enemyN; // every enemy shows the same frame at the same moment
   for(let i=0;i<1024;i++){const t=v[i];if(t>=0x20||ENEMY_EMPTY[t])continue;
     const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
     if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
     const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key); // both cells of a pair give the same position: draw once
-    const o=(enemySpr[d][fr].width-8*FXS)/2;fx.drawImage(enemySpr[d][fr],(x-8)*FXS-o,y*FXS-o);} // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    list.push(d,x,y);}
+  updateRedMode(seen.size);
+  const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr;
+  for(let j=0;j<list.length;j+=3){const d=list[j],x=list[j+1],y=list[j+2],o=(set[d][fr].width-8*FXS)/2;
+    fx.drawImage(set[d][fr],(x-8)*FXS-o,y*FXS-o);} // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -1010,8 +1040,28 @@ function bonusCheck(){
 let spectarOn=false,spectarHeard=false;
 function spectarCheck(){
   let on=false;if(started&&boardUp())for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
-  if(on&&!spectarOn&&!spectarHeard&&m.ram[0xc1]>0){au.sample('spectar','warn');au.muteSpec(1.1);spectarHeard=true;}
+  if(on&&!spectarOn&&!spectarHeard&&m.ram[0xc1]>0){au.sample(au.has('announce')?'announce':'spectar','warn');au.muteSpec(1.1);spectarHeard=true;}
   spectarOn=on;
+}
+
+// ---------- the Spectar's footsteps: stomp_1.m4a and stomp_2.m4a, one every STOMP_MS, taking turns ----------
+// Counted in game frames (60 a second), so it stands still when the game is paused or held still (a car lost, Hyperspace, the
+// fanfare) - the sounds do too. The Spectar counts as "arrived" once he has been on the board for STOMP_GATE frames in a row
+// (the game shows a Spectar-like blip for a frame or two when a screen is set up; that is not him). The first stomp comes
+// STOMP_MS after he arrives, then every STOMP_MS he is on the board. If he is out of sight (inside a building) the clock waits;
+// out of sight for more than STOMP_GRACE frames, or shot, or the screen cleared / car lost / game over, ends it at once (a stomp
+// still sounding is faded out in 80 ms) and the next Spectar starts afresh with stomp_1. Quiet in the attract-mode demo.
+const STOMP_MS=4000,STOMP_FRAMES=Math.round(STOMP_MS*60/1000),STOMP_GATE=30,STOMP_GRACE=120;
+let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompNext=1,stompV=null;
+function stompEnd(){if(stompV){au.stop(stompV);stompV=null;}stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompNext=1;}
+function stompCheck(killed){ // once per game frame
+  const play=started&&boardUp()&&m.ram[0xc1]>0;
+  if(killed||!play){if(stompOn||stompSeen||stompV)stompEnd();return;}
+  const here=!!specPos&&!specDead;
+  if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=stompSeen;stompGone=0;}}else stompSeen=0;return;}
+  if(!here){if(++stompGone>STOMP_GRACE)stompEnd();return;}
+  stompGone=0;
+  if(++stompF>=STOMP_FRAMES){stompF=0;stompV=au.sample(stompNext===1?'stomp1':'stomp2');stompNext=3-stompNext;}
 }
 
 // ---------- Game Over: the game prints END OF GAME at row 16, column 12 after the last car is lost ----------
@@ -1115,7 +1165,7 @@ function step(){
   const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;m.frame();
   frameNo++;
   au.specKill=((m.ram[0xa8]-a8)&255)===1; // the game adds 1 to $A8 when a Spectar is shot (and only then)
-  {const was=specPos;specFind();if(au.specKill){const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
+  {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
   // Car hit by an enemy: the game switches the car to its explosion pictures, 8-13. (It also briefly shows picture 14,
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
   // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
