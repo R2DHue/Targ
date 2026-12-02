@@ -726,7 +726,7 @@ function buildEnemySprites(){ // [direction: up, down, right, left][frame]: the 
 let fitTick=0;
 function fitFx(){ // keep the overlay at (about) one canvas pixel per real screen pixel, so the artwork is as sharp as the display allows
   const want=Math.max(3,Math.min(6,Math.ceil(fxc.getBoundingClientRect().width*(window.devicePixelRatio||1)/240-0.02)));
-  if(want!==FXS||fxc.width!==240*want){FXS=want;fxc.width=240*FXS;fxc.height=256*FXS;enemySpr=null;enemyRedSpr=null;carSpr=null;missSpr={};specSpr=null;}
+  if(want!==FXS||fxc.width!==240*want){FXS=want;fxc.width=240*FXS;fxc.height=256*FXS;enemySpr=null;enemyRedSpr=null;carSpr=null;missSpr={};specSpr=null;bldSpr={};}
 }
 function enemiesReady(){
   if(!enemyOK)return false;
@@ -955,10 +955,56 @@ function drawMissiles(){
   if(m.extra)for(const [c,x,y,,i] of m.extra)drawMissile(c,x,y,i);
 }
 
+// ---------- building tops (buildings.png) ----------
+// Picture tops for the maze's yellow buildings, painted on the overlay over each building's yellow square, and under the car,
+// enemies, Spectar, missiles and effects (they all draw after this). Which buildings: the 9 x 9 blocks of the maze, found from the
+// game's own screen memory (a building is the 2x2 tiles $BA $BB / $BC $BD; its yellow is 14 x 14 game pixels), so the picture
+// always lands exactly on its building. Shown only while the maze is on screen. If buildings.png is missing, nothing changes.
+// buildings.png: one strip of square pictures side by side (picture count = width / height), numbered from 0 at the left.
+// TO EDIT: BUILDING_TOPS is a list of [row, col, picture]. Row and col count the buildings 1-9 from the top left (row 1 = top
+// row, col 1 = left column); picture is which frame of buildings.png it shows (0 = the first). To change a top, edit its picture
+// number or swap the frame in buildings.png; to add one, append the picture to the right end of the strip and add a line;
+// to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a small low-resolution picture's pixels crisp when it is
+// enlarged (the default is smooth scaling, which is right for photographs and for pictures at least as big as the building).
+const BUILDING_TOPS=[ // [row, col, picture]
+  [1,4,0],  [1,9,1],  [2,2,2],  [2,3,3],  [2,4,4],  [2,5,5],
+  [2,7,6],  [3,5,7],  [4,5,8],  [4,8,9],  [5,2,10], [5,8,11],
+  [7,3,12], [7,7,13], [7,8,14], [8,6,15], [9,3,16],
+];
+const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
+const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
+bldImg.onload=()=>{const w=bldImg.naturalWidth,h=bldImg.naturalHeight;if(!w||!h)return;bldN=Math.max(1,Math.round(w/h));bldOK=true;bldSpr={};};
+bldImg.src='buildings.png';
+function bldSprite(f,crisp){ // one picture at exactly 14 game pixels (14*FXS canvas pixels); kept until the overlay's size changes
+  const key=f*2+crisp;if(bldSpr[key])return bldSpr[key];
+  const S=14*FXS,fh=bldImg.naturalHeight,fw=bldImg.naturalWidth/bldN;let src=document.createElement('canvas'),w=Math.round(fh);
+  src.width=src.height=w;src.getContext('2d').drawImage(bldImg,f*fw,0,fw,fh,0,0,w,w);
+  if(!crisp)while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;} // halve step by step for a clean reduction
+  const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  g.imageSmoothingEnabled=!(crisp&&w<S);g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);
+  return bldSpr[key]=c;
+}
+function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, before anything else
+  if(!bldOK||!boardUp())return;
+  const v=m.vram,S=14*FXS,hyp=frozen&&frozen.type==='hyper';let env=0,f=0;if(hyp){f=frozen.f;env=rippleEnv(f);}
+  for(let i=0;i<1024;i++){
+    if(v[i]!==0xba)continue;const r=i>>5,c=i&31;
+    if(c>30||r>30||v[i+1]!==0xbb||v[i+32]!==0xbc||v[i+33]!==0xbd)continue; // the whole 2x2 building must be on screen
+    if((r-4)%3||(c-3)%3||r<4||c<3)continue;
+    const e=BLD_MAP.get(((r-4)/3)+','+((c-3)/3));if(!e||e[0]>=bldN)continue;
+    let x=(c*8+1-8)*FXS,y=(r*8+1)*FXS; // the yellow starts 1 pixel in from the tiles' corner; the picture is shown 8 pixels left of its buffer (see putImageData)
+    if(hyp){ // Hyperspace ripples the board underneath: carry the picture along with its building (same displacement as rippleWarp)
+      const bx=c*8+8,by=r*8+8,k=by*RW+bx,d=rDist[k],ri=d|0,fr=d-ri,dv=ri<RN?rDisp[ri]*(1-fr)+rDisp[ri+1]*fr:0,hx=1.1*env*Math.sin(by*0.19+f*0.35);
+      x+=Math.round((rUx[k]*dv-hx)*FXS);y+=Math.round(rUy[k]*dv*FXS);}
+    fx.drawImage(bldSprite(e[0],e[1]),x,y);
+  }
+}
+
 function drawFx(){
   if((fitTick++&31)===0)fitFx();
   {const now=performance.now();if(!paused&&!(frozen&&frozen.type==='death'))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
+  drawBuildings();
   if(m.hiEnemies)drawEnemies();
   if(m.hiSpec)drawSpectar();
   drawMissiles();
