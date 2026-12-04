@@ -211,6 +211,7 @@ function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff
   // Targ colour adapter jumpers (Outerworld Arcade table): ship green, missile white,
   // chars $00-3F red, $40-7F cyan, $80-BF yellow, $C0-FF cyan, background blue
   m.palette=[[0,255,0],[255,255,255],[0,0,0],[0,255,255],[255,255,0],[0,255,255],[255,0,0],[0,0,255]];
+  m.sprBit=(code,r,b)=>!!(spr[(code&31)*32+(b>>3)*16+r]&(0x80>>(b&7))); // one pixel of a sprite picture (16 x 16), as drawS reads it
   m.render=(img)=>{ // img: Uint32Array 256*256 ABGR
     const pal=m.palette.map(([r,g,b])=>0xff000000|(b<<16)|(g<<8)|r);
     for(let ty=0;ty<32;ty++)for(let tx=0;tx<32;tx++){
@@ -388,7 +389,8 @@ function TargAudio(){
   // effects quiet while the car's death plays out (it is the player who died, not an enemy)
   // on the last car the Game Over sound replaces the Crash sound and rings on through the END OF GAME screen
   A.taunts=[];A.lastTaunt=null;A.tauntOdds=0.2;A.tauntGap=0.5; // filled in where the sounds are loaded (TAUNTS)
-  let deathMute=0;A.playerDeath=last=>{
+  let deathMute=0;A.deathHold=()=>{deathMute=Infinity;}; // the car has been hit: the game's own noises wait for the explosion (playerDeath)
+  A.playerDeath=last=>{
     if(last){deathMute=tick+Math.round(sr*4);A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));return;}
     const v=A.sample('crash','crash');if(v){v.pri=true;v.solo=true;} // the crash plays alone: every other game sound is silent until it ends
     {const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){ /* never while the after-game ASMR loop plays (attract mode) */let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];
@@ -614,7 +616,7 @@ function hyperTick(z){
 let prevB1=0,fanfareIn=0;
 function clearCheck(){
   const b=m.ram[0xb1];
-  if(started&&boardUp()&&prevB1===1&&b===0&&!fanfareIn){fanfareIn=24;spectarHeard=false;} // let the last explosion show first
+  if(started&&boardUp()&&prevB1===1&&b===0&&!fanfareIn){fanfareIn=24;} // let the last explosion show first
   prevB1=b;
   if(fanfareIn&&--fanfareIn===0){frozen={type:'fan',f:0,dur:FAN_DUR,parts:[],arm:false,skip:false};au.hold=true;
     // recorded trumpet fanfare (once) + fireworks booms/crackle, and DayTrip10 started so that it ends exactly where the trumpets end
@@ -847,12 +849,20 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // $B4/$B5) through the image sets $80/$84/$88 until the Spectar leaves it (bit 5, "out"). For exactly that long the building's
 // yellow square plays the loop below instead; it stops the moment he is out, or if the nest is called off (car lost, screen
 // over). Display only. If spectar_nest.jpg is missing, the original flashing shows.
-// spectar_nest.jpg: the user's colour clip (nest_color.mov) as a grid of NEST_FRAME-pixel square frames, left to right then top to
-// bottom, in play order: 104 different pictures (13 x 8), 30 a second, 3.4 s. The clip does not join up with itself (its last picture is
-// nothing like its first), so it plays forward and then backward - "ping-pong" - which is seamless: no jump, no fade.
-const NEST_FPS=30;     // pictures of spectar_nest.jpg per second (the clip's own rate)
+// spectar_nest.jpg (v87): the user's clip nest_new.mov (a spinning spiral, turning CLOCKWISE on screen) as a grid of NEST_FRAME-pixel
+// square frames, left to right then top to bottom, in play order. Its 300 different pictures (10 s at 30 a second; the last 4 frames
+// of the file were repeats and are dropped) join up with each other, so it loops straight round. Twice as fast, as asked: every
+// second picture, 150 of them (15 x 10) at 30 a second, 5 s a turn of the loop.
+const NEST_FPS=30;     // pictures of spectar_nest.jpg per second
 const NEST_FRAME=96;   // each picture's size in the sheet, pixels (the building's yellow is at most 14*6=84 screen pixels across)
-const NEST_PINGPONG=true; // true: forward then backward (seamless); false: forward only, then back to the first picture
+const NEST_PINGPONG=false; // false: the loop runs straight round (the clip joins up); true: forward then backward
+// "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
+// yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
+const ANTS=true;
+const ANTS_DASH=3,ANTS_GAP=3; // game pixels; the path round the square is 60 px, so 10 dashes join up exactly at the start
+const ANTS_SPEED=12;          // game pixels a second along the path (2 dashes pass a point each second)
+const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
+const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
 const nestImg=new Image();let nestOK=false,nestN=0,nestCols=0,nestSpr=null,nestS=0,nestT0=-1;
 nestImg.onload=()=>{const w=nestImg.naturalWidth,h=nestImg.naturalHeight;if(w<NEST_FRAME||h<NEST_FRAME)return;nestCols=Math.floor(w/NEST_FRAME);nestN=nestCols*Math.floor(h/NEST_FRAME);nestOK=nestN>0;nestSpr=null;};
 nestImg.src='spectar_nest.jpg';
@@ -869,11 +879,17 @@ function buildNest(S){ // each frame at exactly the building's yellow square, 14
     const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);nestSpr.push(c);}
 }
 function drawNest(){ // called with the overlay at 1:1 canvas pixels, right after the building tops
-  const i=nestAt();if(i<0||!nestOK){nestT0=-1;return;}
+  const i=nestLive();if(i<0||!nestOK){nestT0=-1;return;}
   if(nestT0<0)nestT0=animT; // every stirring starts at the loop's first frame; runs on the animation clock (stops while paused)
   const S=14*FXS;if(!nestSpr||nestS!==S)buildNest(S);
-  const t=Math.floor((animT-nestT0)*NEST_FPS/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // ping-pong: 0..N-1, then N-2..1, then 0 again
-  fx.drawImage(nestSpr[k],(c*8+1-8)*FXS,(r*8+1)*FXS); // same square as the building tops (see drawBuildings)
+  const t=Math.floor((animT-nestT0)*NEST_FPS/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1)
+  const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
+  if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
+    fx.lineWidth=FXS;fx.lineCap='butt';fx.lineJoin='miter';fx.setLineDash([]);fx.strokeStyle=ANTS_RED;fx.strokeRect(X-o,Y-o,w,w);
+    // strokeRect runs clockwise from the top-left corner; a growing dash offset moves the dashes back along it (anticlockwise)
+    const per=(ANTS_DASH+ANTS_GAP)*FXS,d=((animT-nestT0)/1000*ANTS_SPEED*FXS)%per;
+    fx.setLineDash([ANTS_DASH*FXS,ANTS_GAP*FXS]);fx.lineDashOffset=ANTS_CW?-d:d;fx.strokeStyle=ANTS_YELLOW;fx.strokeRect(X-o,Y-o,w,w);
+    fx.setLineDash([]);fx.lineDashOffset=0;}
 }
 // When the Spectar is shot it bursts: hundreds of drops of blood fly out in every direction, far enough to cross the
 // whole board, darkening and fading as they go (after the player's-ship explosion in Defender).
@@ -1070,7 +1086,7 @@ function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, befor
 
 function drawFx(){
   if((fitTick++&31)===0)fitFx();
-  {const now=performance.now();if(!paused&&!(frozen&&frozen.type==='death'))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
+  {const now=performance.now();if(!paused&&!(frozen&&(frozen.type==='death'||frozen.type==='blink')))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
   drawBuildings();drawNest();
   if(m.hiEnemies)drawEnemies();
@@ -1152,20 +1168,28 @@ function bonusCheck(){
   t.prev=sc;
 }
 // ---------- Spectar (cyan bonus target, tiles $C8-$DF) emerging ----------
-// The Spectar's announcement (alien_announce.m4a) is a heads-up: it plays the moment his nest starts stirring (see drawNest),
-// about 4 s before he is on the board, once per Spectar. When he does come out, the game's own Spectar sound is held back
-// 1.1 s as before. If a Spectar turns up without a stirring having been announced (it began before START), it plays when he
-// appears, as it used to. Re-armed once that Spectar is over (shot, car lost, screen cleared, game over); quiet in the
-// attract-mode demo (no cars in play, $C1 = 0).
-let spectarOn=false,spectarHeard=false,spectarShown=false;
+// The Spectar's announcement (alien_announce.m4a) plays at one moment only: when a nest starts stirring - the very condition that
+// starts the nest video (nestAt() goes from -1 to a building, see drawNest) - in a real game with cars in play. Once per stirring,
+// and never twice within ANNOUNCE_GAP frames. When he does come out, the game's own Spectar sound is held back 1.1 s as before.
+// v87: it used to play too whenever a Spectar tile ($C8-$DF) turned up on the board with no stirring announced. About 64 frames
+// after every Spectar is shot the game writes one of his tiles back onto the board for a moment (with no Spectar flags set; the
+// page hides it, see specDead), and that played a stray announcement with nothing stirring and nothing coming out.
+const ANNOUNCE_GAP=180;   // frames (3 s): the shortest time between two announcements
+const ANNOUNCE_REARM=30;  // frames the nest must be quiet (no stirring) before the next stirring is announced again
+// A second stray: on the frame a Spectar is shot the game clears his "out" flag one frame before his "on his way" flag, so for that
+// single frame the emptied nest looked like a new stirring. NEST_CONFIRM: a stirring only counts (video and announcement) once it
+// has lasted this many frames in a row.
+const NEST_CONFIRM=6;     // frames (0.1 s)
+let spectarShown=false,nestRun=0,nestLiveWas=-1,nestQuiet=999,annLast=-1e9;
+function nestLive(){return nestRun>=NEST_CONFIRM?nestAt():-1;} // the stirring nest, once confirmed (drawNest and the announcement both use this)
 function spectarCheck(){
-  const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e];
-  let on=false;if(started&&boardUp())for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
-  const stir=(f&2)&&nestAt()>=0;
-  if(play&&!spectarHeard&&(stir||(on&&!spectarOn))){au.sample(au.has('announce')?'announce':'spectar','warn');spectarHeard=true;}
-  if(play&&on&&!spectarShown&&(f&0x20)){au.muteSpec(1.1);spectarShown=true;}
-  if(!(f&0x22)&&!on){spectarHeard=false;spectarShown=false;} // no Spectar on his way or out: the next one is announced again
-  spectarOn=on;
+  const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e],n0=nestAt();
+  nestRun=n0>=0?nestRun+1:0;const n=nestLive();
+  if(n>=0&&nestLiveWas<0&&nestQuiet>=ANNOUNCE_REARM&&play&&frameNo-annLast>=ANNOUNCE_GAP){au.sample(au.has('announce')?'announce':'spectar','warn');annLast=frameNo;}
+  if(n>=0)nestQuiet=0;else if(n0<0)nestQuiet++;nestLiveWas=n;
+  let on=false;if(play&&(f&0x20)&&!spectarShown)for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
+  if(on){au.muteSpec(1.1);spectarShown=true;}
+  if(!(f&0x20))spectarShown=false;
 }
 
 // ---------- the Spectar's footsteps: stomp_1.m4a and stomp_2.m4a, one every STOMP_MS, taking turns ----------
@@ -1193,7 +1217,7 @@ function stompCheck(killed){ // once per game frame
 let endShown=false,finalCrash=-1e9,frameNo=0;
 function gameOverCheck(){const a=16*32+12,on=m.vram[a]===0x45&&m.vram[a+1]===0x4e&&m.vram[a+2]===0x44;
   if(on)realGame=false;
-  if(on&&!endShown){if(started&&frameNo-finalCrash>60*6){au.sample('gameover','gameover');if(au.has('gameover'))au.endLoopOn(au.audEnd('gameover'));}spectarHeard=false;}endShown=on;}
+  if(on&&!endShown){if(started&&frameNo-finalCrash>60*6){au.sample('gameover','gameover');if(au.has('gameover'))au.endLoopOn(au.audEnd('gameover'));}}endShown=on;}
 
 // ---------- skid: the game itself makes the car brake before it can reverse; play a skid while it does ----------
 let skidV=null,skidding=false,skHx=0,skHy=0;
@@ -1274,7 +1298,8 @@ let bonusLen=0;
 // untouched). Instead, the moment the car is hit: a 3-frame flash, then EXP_N points of light fly straight out from the car as a
 // filled, expanding disc with a dense rim (the "circumference"), white, then yellow, orange, red and dark red, fading out at
 // EXP_LIFE. Measured from the Defender clips: ~130 dots on screen, 3-frame flash, white for about half its life, yellow -> orange ->
-// red over the next third, gone at about 1.8 s; constant speed; square dots about 1.5 pixels; no flicker.
+// red over the next third, gone at about 1.8 s; square dots about 1.5 pixels; no flicker. v87: the dots no longer fly at a
+// constant speed: they burst out and lose speed as they go (exponential drag, EXP_DRAG_TAU), then coast on slowly (EXP_COAST).
 // Wherever the car dies, the speed is set so the rim's slowest dot passes the board's farthest corner (plus EXP_MARGIN) at
 // EXP_REACH seconds, so it always sweeps the whole board and on to the edge of the screen.
 // Each dot punches a gap (EXP_HOLE pixels long) in the cyan line around the maze where it flies through it. The gaps stay for the
@@ -1288,6 +1313,8 @@ const EXP_AIM=0.8;        // share whose direction is weighted by how far the bo
 const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
 const EXP_LIFE=1.8;       // seconds until the last dot has faded
 const EXP_REACH=1.1;      // seconds for the slowest rim dot to pass the farthest corner of the board
+const EXP_DRAG_TAU=0.28;  // seconds: the drag's time constant - each 0.28 s the burst part of the speed drops to about a third
+const EXP_COAST=0.12;     // share of the distance (by EXP_REACH) covered by a slow steady coast that the drag does not take away
 const EXP_MARGIN=10;      // ... by this many game pixels
 const EXP_DOT=1.5;        // dot size, game pixels (square)
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
@@ -1301,11 +1328,16 @@ const EXP_BINS=90,expCDF=new Float32Array(EXP_BINS),expDX=new Float32Array(EXP_N
 const EXP_LUT=(()=>{const n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<EXP_COLS.length-2&&EXP_COLS[k+1][0]<u)k++;
   const a=EXP_COLS[k],b=EXP_COLS[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
   o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
-let boom=null; // {x,y,v,f,holes}: x,y the centre (canvas coords), v top speed (game px/s), f game frames since the hit
+let boom=null; // {x,y,v,f,holes}: x,y the centre (canvas coords), v the distance a dot of speed 1 has gone by EXP_REACH, f game frames since the hit
+// how far (as a share of its distance at EXP_REACH) a dot has gone after t seconds: fast at first, then slower and slower
+const expG=t=>(1-EXP_COAST)*(1-Math.exp(-t/EXP_DRAG_TAU))+EXP_COAST*t/EXP_REACH,EXP_G1=expG(EXP_REACH);
+function boomK(t){return boom?boom.v*expG(t)/EXP_G1:0;} // the distance a dot of speed 1 has gone at t
+function expTimeAt(q){ // the time at which expG(t)/EXP_G1 = q (q > 0); expG only grows, so halve the interval
+  if(q*EXP_G1>=expG(EXP_LIFE))return 1e9;let lo=0,hi=EXP_LIFE;for(let k=0;k<24;k++){const mid=(lo+hi)/2;if(expG(mid)/EXP_G1<q)lo=mid;else hi=mid;}return hi;}
 const boomState={x:0,y:0,v:0,f:0,on:false,holes:false};
 function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
   const b=BORDER;let D=0;for(const [px,py] of [[b.L,b.T],[b.R,b.T],[b.L,b.B],[b.R,b.B]])D=Math.max(D,Math.hypot(px-cx,py-cy));
-  const v=(D+EXP_MARGIN)/(EXP_RIM_MIN*EXP_REACH);
+  const v=(D+EXP_MARGIN)/EXP_RIM_MIN; // a speed-1 dot's distance at EXP_REACH: the slowest rim dot is then past the farthest corner
   let tot=0;for(let k=0;k<EXP_BINS;k++){const a=(k+0.5)/EXP_BINS*Math.PI*2,c=Math.cos(a),s=Math.sin(a); // how far the board reaches each way
     const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;tot+=Math.max(0,Math.min(tx,ty));expCDF[k]=tot;}
   const aim=()=>{const q=Math.random()*tot;let k=0;while(k<EXP_BINS-1&&expCDF[k]<q)k++;return (k+Math.random())/EXP_BINS*Math.PI*2;};
@@ -1313,7 +1345,7 @@ function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
     const c=Math.cos(a),s=Math.sin(a);expDX[i]=c*fr;expDY[i]=s*fr;
     // where (and when) this dot leaves the box drawn by the border line: that is where it punches its gap
     const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9,d=Math.min(tx,ty);
-    expHT[i]=fr>0?d/(fr*v):1e9;
+    expHT[i]=fr>0?expTimeAt(d/(fr*v)):1e9;
     if(tx<ty){const y=Math.round(cy+s*d);expHA[i]=Math.min(b.B,Math.max(b.T,y))*256+(c>0?b.R:b.L)+8;expHV[i]=1;} // a vertical side: the gap runs down it
     else{const x=Math.round(cx+c*d);expHA[i]=(s>0?b.B:b.T)*256+Math.min(b.R,Math.max(b.L,x))+8;expHV[i]=0;}}
   Object.assign(boomState,{x:cx,y:cy,v,f:0,on:true,holes:true});boom=boomState;
@@ -1329,11 +1361,11 @@ function boomHoles(img){ // gaps in the border line, painted into the game's own
     for(let k=0;k<EXP_HOLE;k++){const j=a+k*st;if(j>=0&&j<65536&&img[j]===line>>>0)img[j]=bg;}}
 }
 function drawBoom(){ // the points of light, on top of everything
-  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;
+  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;const K=boomK(t);
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
   if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
   const [col,al]=EXP_LUT[Math.min(127,Math.round(u*127))];if(al<=0)return;
-  fx.globalAlpha=al;fx.fillStyle=col;const sz=Math.max(2,Math.round(EXP_DOT*FXS)),h=sz/2,r=boom.v*t,X=boom.x*FXS,Y=boom.y*FXS,k=r*FXS;
+  fx.globalAlpha=al;fx.fillStyle=col;const sz=Math.max(2,Math.round(EXP_DOT*FXS)),h=sz/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS;
   for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-sz||y<-sz||x>W||y>H)continue;fx.fillRect(x,y,sz,sz);}
   fx.globalAlpha=1;
 }
@@ -1343,6 +1375,35 @@ let paused=false,last=performance.now(),acc=0;
 const SPEC_KILL_HOLD=62; // frames (60 a second): the shortest the board is held still when a Spectar is shot, on top of the game's own pause
 const SPEC_KILL_MAX=720;  // ...and it is held until the death scream has played to its end, but never longer than this (720 = 12 s)
 const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: [picture, frames], measured from the game itself
+// v87 lead-up to the car's death: the moment the car is hit the whole game stops (the emulated CPU is simply not run, so the game
+// cannot get out of step), the car blinks solid white DEATH_BLINKS times, and only then does the explosion start - flash, points of
+// light, the crash sound - followed by the death sequence as before. The game's own crash noise from the moment of the hit is held
+// back (deathHold) so nothing is heard before the explosion.
+const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86)
+const DEATH_BLINK_ON=7;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 4 x 13 = 52 frames, 0.87 s, then the explosion
+let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
+function deathGo(pc){ // the explosion and the rest of the death, at the end of the white blinks
+  boomStart(228-m.s1x,244-m.s1y); // from the car's centre: the Defender-style explosion (also in the attract demo)
+  if(!started)return;
+  const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();au.playerDeath(last);
+  fireOff();if(!last&&au.has('crash')){frozen={type:'death',f:0,dur:Math.max(1,Math.round(au.dur('crash')*60)),pc0:pc};au.hold=true;}
+}
+function drawBlink(){ // the white car, on the overlay, while it blinks
+  if(!frozen||frozen.type!=='blink')return;const z=frozen,per=DEATH_BLINK_ON+DEATH_BLINK_OFF,on=(z.f%per)<DEATH_BLINK_ON;
+  fx.setTransform(1,0,0,1,0,0);const X=(224-m.s1x)*FXS,Y=(240-m.s1y)*FXS,S=8*FXS;
+  if(!on){if(m.hiCar&&carSpr)fx.drawImage(carSpr[z.carPc][Math.floor(carTread)%carN],X,Y);return;} // between blinks: the car as it was
+  const w=blinkSprite(z.carPc,S);if(w)fx.drawImage(w,X,Y);
+}
+let blinkSpr=null,blinkKey='';
+function blinkSprite(pc,S){ // a solid white silhouette of the car picture (the car art if it is shown, else the game's own 8x8 car)
+  const key=pc+','+S+','+(m.hiCar&&carSpr?1:0);if(blinkKey===key)return blinkSpr;
+  const art=m.hiCar&&carSpr,W=art?S:16*FXS,c=document.createElement('canvas');c.width=c.height=W;const g=c.getContext('2d');
+  if(art)g.drawImage(carSpr[pc][Math.floor(carTread)%carN],0,0);
+  else{const d=g.createImageData(W,W),u=new Uint32Array(d.data.buffer); // the game's own car picture: its 16 x 16 sprite cell, as drawS draws it
+    for(let r=0;r<16;r++)for(let b=0;b<16;b++)if(m.sprBit(pc,r,b))for(let y=0;y<FXS;y++)for(let x=0;x<FXS;x++)u[(r*FXS+y)*W+b*FXS+x]=0xffffffff;g.putImageData(d,0,0);}
+  g.globalCompositeOperation='source-in';g.fillStyle='#fff';g.fillRect(0,0,S,S);blinkSpr=c;blinkKey=key;return c;
+}
 function step(){
   boomTick();m.noBlocky=EXP_HIDE_BLOCKY;
   if(cd>0)cd--;
@@ -1353,6 +1414,7 @@ function step(){
       let k=z.f,pic=15;for(const [pp,n] of BOOM){if(k<n){pic=pp;break;}k-=n;}
       m.mol=(m.mol&0xf0)|pic;
       if(++z.f>=z.dur){m.mol=(m.mol&0xf0)|z.pc0;frozen=null;au.hold=false;m.hideBoom=true;}} // the game resumes exactly where it stopped
+    else if(frozen.type==='blink'){if(++frozen.f>=frozen.dur){const z=frozen;frozen=null;deathGo(z.pc0);}} // the white blinks, then the explosion
     else if(frozen.type==='hold'){++frozen.f;if(frozen.f>=frozen.dur&&!(frozen.spec&&frozen.f<SPEC_KILL_MAX&&au.playing(au.screamV))){if(frozen.spec)au.screamFree();frozen=null;}} // bonus screen / Spectar kill held (no button skips it); a Spectar kill waits for its scream to end
     else{const z=frozen; // screen-clear celebration: always plays in full, FIRE does not cut it short
       if(++z.f>=z.dur)fanEnd();}return;}
@@ -1364,10 +1426,10 @@ function step(){
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
   // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
   const pc=m.mol&15;
-  if(wasAlive&&boardUp()&&pc>=8&&pc<=13)boomStart(228-m.s1x,244-m.s1y); // the car's centre: the Defender-style explosion (also in the attract demo)
-  if(started&&wasAlive&&boardUp()&&pc>=8&&pc<=13){
-    const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();au.playerDeath(last);
-    fireOff();if(!last&&au.has('crash')){frozen={type:'death',f:0,dur:Math.max(1,Math.round(au.dur('crash')*60)),pc0:pc};au.hold=true;}}
+  if(wasAlive&&boardUp()&&pc>=8&&pc<=13){fireOff();
+    if(DEATH_BLINKS>0){frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};if(started)au.deathHold();}
+    else deathGo(pc);}
+  if(alive())carPcLast=m.mol&3;
   // after the freeze the game runs its explosion (8-13) once more: the car stays hidden until it has, so it is only seen once
   if(m.hideBoom&&(!boardUp()||(m.mol&15)<8||(m.mol&15)>13))m.hideBoom=false;
   au.frame(sev,FCYC);sev.length=0;
@@ -1381,7 +1443,7 @@ function loop(t){acc+=Math.min(100,t-last);last=t;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
   m.render(buf);boomHoles(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
-  try{drawFx();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
+  try{drawFx();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 const I=m.inp;
