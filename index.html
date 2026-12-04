@@ -239,13 +239,16 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 // A third (or later) kill while enemy_2plus_hit is still sounding starts enemy_2plus_hit again (the old one fades out in 80 ms): never a new enemy_hit mid-chain.
 const ENEMY_HIT_RETRIGGER_FRACTION=1.0; // 1.0 = a new kill only counts as "overlapping" while enemy_hit is still playing at all.
                                         // 0.67 = once enemy_hit is two-thirds played, a new kill starts a fresh enemy_hit instead (try 0.67 or 0.75). Range 0..1.
-// ---- LEVELS of the bass sounds. The files themselves were loudness-levelled and given 150 Hz-2 kHz overtones (so phone / iPad speakers, which play almost nothing
-// below 150 Hz, can reproduce them), so these gains are all 1.0 (= the file as it is). Turn one down here if it is too much; above 1.0 the files' peaks (-1.5 dBFS) would clip.
-const ENEMY_HIT_GAIN=1.0;    // enemy_hit.m4a:       about -9 LUFS, peak -1.5 dBFS (BOMBER_HIT.wav, the user's reference, is -8.7 LUFS)
-const ENEMY_2PLUS_GAIN=1.0;  // enemy_2plus_hit.m4a: about -10 LUFS, peak -1.5 dBFS (the original export was 22 dB quieter than enemy_hit; now levelled)
-const STOMP_1_GAIN=1.0;      // stomp_1.m4a:         about -12 LUFS, peak -1.7 dBFS
-const STOMP_2_GAIN=1.0;      // stomp_2.m4a:         about -11 LUFS, peak -1.4 dBFS
-const OHM_GAIN=1.0;          // earth_ohm.m4a:       about -14 LUFS, peak -7.5 dBFS: a steady bed under the whole game, so 5 dB under the others; lower it (e.g. 0.7) if it is too much
+// ---- LEVELS of the sounds below. A gain of 1.0 = the file as it is. Files peak at about -1 dBFS, so going above 1.0 would clip.
+// enemy_hit.wav, enemy_2plus_hit.wav, stomp_1_front.wav and stomp_2_front.wav are "front" sounds: nothing below 150 Hz (phone / iPad speakers play almost nothing lower),
+// overtones up to 3.5 kHz, levelled to about -8.8 LUFS (BOMBER_HIT.wav, the user's reference, is -8.7 LUFS). stomp_1/2.m4a and earth_ohm.m4a are the deep, ambient bass.
+const ENEMY_HIT_GAIN=1.0;      // enemy_hit.wav
+const ENEMY_2PLUS_GAIN=1.0;    // enemy_2plus_hit.wav
+const STOMP_1_GAIN=1.0;        // stomp_1.m4a: the deep furnace-like bass, as it was in v82 (about -12 LUFS)
+const STOMP_2_GAIN=1.0;        // stomp_2.m4a: ditto (about -11 LUFS)
+const STOMP_1_FRONT_GAIN=1.0;  // stomp_1_front.wav: plays together with stomp_1.m4a, 150 Hz and up
+const STOMP_2_FRONT_GAIN=1.0;  // stomp_2_front.wav: plays together with stomp_2.m4a, 150 Hz and up
+const OHM_GAIN=0.5;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
@@ -304,10 +307,21 @@ function TargAudio(){
   A.play=name=>{if(!ctx)return;const f=V[name]();voices.push({f,t:0,dry:name==='fanfare'?0.85:1});};
   // recorded sound files (decoded once audio is unlocked; resampled to the device rate by the browser)
   const S={};let specMute=0;
+  const wavInfo=ab=>{try{const v=new DataView(ab);if(v.byteLength<44||v.getUint32(0)!==0x52494646)return null;let p=12,rate=0,ch=0,bits=0;
+    while(p+8<=v.byteLength){const id=v.getUint32(p),sz=v.getUint32(p+4,true);if(id===0x666d7420){ch=v.getUint16(p+10,true);rate=v.getUint32(p+12,true);bits=v.getUint16(p+22,true);}
+      else if(id===0x64617461){if(!rate||!ch||!bits)return null;return {rate,frames:Math.floor(Math.min(sz,v.byteLength-p-8)/(ch*bits/8))};}
+      p+=8+sz+(sz&1);}}catch(e){}return null;}; // {rate, frames} read from a WAV file's header, or null
+  const stretch=(a,m)=>{const n=a.length,o=new Float32Array(m),k=(n-1)/Math.max(1,m-1);for(let i=0;i<m;i++){const x=i*k,j=Math.floor(x),f=x-j;o[i]=a[j]+((j+1<n?a[j+1]:a[j])-a[j])*f;}return o;}; // linear resample to m samples
   const decode=k=>{const s=S[k];if(!ctx||!s||!s.ab||s.busy)return;s.busy=true;
     // stereo: left and right are kept apart (stored as 16-bit numbers, which needs no more memory than the one mono copy did);
     // a mono file, or one whose two sides are identical, keeps a single copy that plays on both sides
-    const ok=b=>{const n=b.length,nc=b.numberOfChannels,cl=b.getChannelData(0),cr=nc>1?b.getChannelData(1):cl,L=new Int16Array(n);
+    // WAV rate guard: a few iOS builds hand back a WAV (the 10 kHz 8-bit ones: deffreem, defstart, df4) at the file's own rate instead of the context's,
+    // which plays it 4.4x too fast (the free-man sound became a buzz). The header says how long the sound must be at this context's rate; if the decoded length is
+    // not that, it is stretched to it.
+    const wi=wavInfo(s.ab);
+    const ok=b=>{let cl=b.getChannelData(0),cr=b.numberOfChannels>1?b.getChannelData(1):cl;
+      if(wi){const want=Math.round(wi.frames/wi.rate*sr);if(want>1&&Math.abs(b.length/want-1)>0.03){const same0=cr===cl;cl=stretch(cl,want);cr=same0?cl:stretch(cr,want);s.fixed=true;}}
+      const n=cl.length,L=new Int16Array(n);
       let same=true;for(let i=0;i<n;i++){const v=cl[i];L[i]=v>=1?32767:v<=-1?-32767:Math.round(v*32767);if(same&&cr[i]!==v)same=false;}
       let R=L;if(!same){R=new Int16Array(n);for(let i=0;i<n;i++){const v=cr[i];R[i]=v>=1?32767:v<=-1?-32767:Math.round(v*32767);}}
       s.data=L;s.dataR=R;s.ab=null;
@@ -469,7 +483,7 @@ const DEATH_SCREAMS=['sounds/alien_death.wav','sounds/alien_death_throes.wav'],S
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('ehit1','sounds/enemy_hit.m4a',ENEMY_HIT_GAIN);au.load('ehit2','sounds/enemy_2plus_hit.m4a',ENEMY_2PLUS_GAIN);/* the enemy-destroyed sounds (replace btr.flac) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',STOMP_1_GAIN);au.load('stomp2','sounds/stomp_2.m4a',STOMP_2_GAIN);/* his footsteps, see stompCheck; both files are now levelled to each other, so both gains are 1.0 */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);au.load('ehit2','sounds/enemy_2plus_hit.wav',ENEMY_2PLUS_GAIN);/* the enemy-destroyed sounds (replace btr.flac) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',STOMP_1_GAIN);au.load('stomp2','sounds/stomp_2.m4a',STOMP_2_GAIN);au.load('stomp1f','sounds/stomp_1_front.wav',STOMP_1_FRONT_GAIN);au.load('stomp2f','sounds/stomp_2_front.wav',STOMP_2_FRONT_GAIN);/* the 150 Hz-and-up layers that play with each stomp *//* his footsteps, see stompCheck; both files are now levelled to each other, so both gains are 1.0 */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/car_dies.m4a','sounds/player_destroyed.mp3',...names('player_destroyed','Crash','crash')],0.1);au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
@@ -795,8 +809,12 @@ const CREATURE_FRAME_MS=30;   // how long each frame is shown (21 frames x 30 = 
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
 // past it is harmless - only running into the body and the legs near it is a crash.
 const CREATURE_SIZE=20;
-const SPEC_GONE=60; // frames the dead Spectar's tiles must be gone before a Spectar back in the same spot counts as a new one (60 = 1 s)
-const specImg=new Image();let specOK=false,specN=0,specSpr=null,specPos=null,specFace=0,specDead=false,specGone=0; // specDead: shot - not drawn until the game takes it off the board (gone for SPEC_GONE frames) or a Spectar turns up somewhere else // face: 0 left, 1 right, 2 up, 3 down
+// When the Spectar is shot he stays hidden until the GAME sends out a new one. The game's own flag says so: AIFLAG ($3E) bit 5
+// "Spectar out" is cleared on the very tick he is shot and set again only when a new Spectar leaves its nest. (Earlier this
+// was guessed from timing - "his tiles gone for 1 s" - but the game shows his points for ~64 frames in his cells and then puts
+// his old tiles back for a few frames before erasing them, so the guess ran out just in time to draw him again where he died.)
+const specOut=()=>(m.ram[0x3e]&0x20)!==0;
+const specImg=new Image();let specOK=false,specN=0,specSpr=null,specPos=null,specFace=0,specDead=false; // specDead: shot - not drawn again until the game sends out a new Spectar (specOut) // face: 0 left, 1 right, 2 up, 3 down
 specImg.onload=()=>{const w=specImg.naturalWidth,h=specImg.naturalHeight;if(!w||!h)return;specN=Math.max(1,Math.round(w/h));specOK=true;specSpr=null;};
 specImg.src='creature.png';
 function buildSpecSprites(){
@@ -817,17 +835,45 @@ function specFind(){ // the Spectar's 8x8 square on the board (in board pixels),
   for(let i=0;i<1024;i++){const t=v[i];if(t<0xc0||t>=0xe0)continue;const r=i>>5,c=i&31;
     for(let row=0;row<8;row++){const b=cr[t*8+row];if(!b)continue;const y=r*8+row;if(y<y0)y0=y;if(y>y1)y1=y;
       for(let k=0;k<8;k++)if(b&(0x80>>k)){const x=c*8+k;if(x<x0)x0=x;if(x>x1)x1=x;}}}
-  if(x1<0||x1-x0>8||y1-y0>8){specPos=null;if(specDead&&++specGone>=SPEC_GONE)specDead=false;return;}
-  specGone=0;
+  if(specDead&&specOut())specDead=false; // a new Spectar is out: draw him again
+  if(x1<0||x1-x0>8||y1-y0>8){specPos=null;return;}
   const p={x:x0,y:y0};
-  if(specDead&&specDead!==true&&(Math.abs(p.x-specDead.x)>4||Math.abs(p.y-specDead.y)>4))specDead=false; // a new Spectar elsewhere: draw it again (the dead one's leftovers stay put, or shift a pixel or two)
   if(specPos){const dx=p.x-specPos.x,dy=p.y-specPos.y;if(Math.abs(dx)>Math.abs(dy))specFace=dx<0?0:1;else if(dy)specFace=dy<0?2:3;}
   specPos=p;
 }
 function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_SIZE across
-  if(!specPos||specDead)return;if(!specSpr)buildSpecSprites();
+  if(!specPos||specDead||!specOut())return;if(!specSpr)buildSpecSprites(); // only a Spectar the game says is out (never his leftovers after he is shot)
   const spr=specSpr[specFace][((animT/CREATURE_FRAME_MS)|0)%specN],o=(spr.width-8*FXS)/2;
   fx.drawImage(spr,(specPos.x-8)*FXS-o,specPos.y*FXS-o);
+}
+// ---------- the Spectar's nest: a looping video (spectar_nest.png) instead of the 1980s flashing building ----------
+// When the game starts a Spectar on its way it sets AIFLAG ($3E) bit 1 and flashes the chosen building (its address is FSCRN,
+// $B4/$B5) through the image sets $80/$84/$88 until the Spectar leaves it (bit 5, "out"). For exactly that long the building's
+// yellow square plays the loop below instead; it stops the moment he is out, or if the nest is called off (car lost, screen
+// over). Display only. If spectar_nest.png is missing, the original flashing shows.
+// spectar_nest.png: one strip of square frames side by side, in play order; the last frame flows straight into the first.
+const NEST_FPS=50; // frames of spectar_nest.png per second (the user's clip: 8 frames at 50 a second, one cycle every 0.16 s)
+const nestImg=new Image();let nestOK=false,nestN=0,nestSpr=null,nestS=0,nestT0=-1;
+nestImg.onload=()=>{const w=nestImg.naturalWidth,h=nestImg.naturalHeight;if(!w||!h)return;nestN=Math.max(1,Math.round(w/h));nestOK=true;nestSpr=null;};
+nestImg.src='spectar_nest.png';
+function nestAt(){ // the nest building's top-left cell (screen memory index) while a Spectar is on his way out of it, else -1
+  if(!boardUp())return -1;const f=m.ram[0x3e];if(f&0x20)return -1;
+  const i=((m.ram[0xb5]<<8)|m.ram[0xb4])-0x4000;if(i<0||i>1023-33)return -1;
+  const r=i>>5,c=i&31;if(r<4||c<3||(r-4)%3||(c-3)%3)return -1;
+  const t=m.vram[i];return (f&2)||(t>=0x80&&t<0x8c)?i:-1; // bit 1 = on his way (the attract demo flashes the nest without it)
+}
+function buildNest(S){ // each frame at exactly the building's yellow square, 14 game pixels across
+  const fh=nestImg.naturalHeight,fw=nestImg.naturalWidth/nestN;nestSpr=[];nestS=S;
+  for(let f=0;f<nestN;f++){let src=document.createElement('canvas'),w=Math.round(fh);src.width=src.height=w;src.getContext('2d').drawImage(nestImg,f*fw,0,fw,fh,0,0,w,w);
+    while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;}
+    const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);nestSpr.push(c);}
+}
+function drawNest(){ // called with the overlay at 1:1 canvas pixels, right after the building tops
+  const i=nestAt();if(i<0||!nestOK){nestT0=-1;return;}
+  if(nestT0<0)nestT0=animT; // every stirring starts at the loop's first frame; runs on the animation clock (stops while paused)
+  const S=14*FXS;if(!nestSpr||nestS!==S)buildNest(S);
+  const k=Math.floor((animT-nestT0)*NEST_FPS/1000)%nestN,r=i>>5,c=i&31;
+  fx.drawImage(nestSpr[k],(c*8+1-8)*FXS,(r*8+1)*FXS); // same square as the building tops (see drawBuildings)
 }
 // When the Spectar is shot it bursts: hundreds of drops of blood fly out in every direction, far enough to cross the
 // whole board, darkening and fading as they go (after the player's-ship explosion in Defender).
@@ -990,9 +1036,8 @@ function drawMissiles(){
 // to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a small low-resolution picture's pixels crisp when it is
 // enlarged (the default is smooth scaling, which is right for photographs and for pictures at least as big as the building).
 const BUILDING_TOPS=[ // [row, col, picture]
-  [1,4,0],  [1,9,1],  [2,2,2],  [2,3,3],  [2,4,4],  [2,5,5],
-  [2,7,6],  [3,5,7],  [4,5,8],  [4,8,9],  [5,2,10], [5,8,11],
-  [7,3,12], [7,7,13], [7,8,14], [8,6,15], [9,3,16],
+  [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4],  [5,8,5],
+  [7,3,6],  [8,8,7],  [9,1,8],
 ];
 const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
 const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
@@ -1011,8 +1056,8 @@ function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, befor
   if(!bldOK||!boardUp())return;
   const v=m.vram,S=14*FXS,hyp=frozen&&frozen.type==='hyper';let env=0,f=0;if(hyp){f=frozen.f;env=rippleEnv(f);}
   for(let i=0;i<1024;i++){
-    if(v[i]!==0xba)continue;const r=i>>5,c=i&31;
-    if(c>30||r>30||v[i+1]!==0xbb||v[i+32]!==0xbc||v[i+33]!==0xbd)continue; // the whole 2x2 building must be on screen
+    const t0=v[i];if(t0!==0xba&&t0!==0x8c)continue;const r=i>>5,c=i&31; // $8C: an emptied Spectar nest - the game leaves it showing that after he comes out
+    if(c>30||r>30||v[i+1]!==t0+1||v[i+32]!==t0+2||v[i+33]!==t0+3)continue; // the whole 2x2 building must be on screen
     if((r-4)%3||(c-3)%3||r<4||c<3)continue;
     const e=BLD_MAP.get(((r-4)/3)+','+((c-3)/3));if(!e||e[0]>=bldN)continue;
     let x=(c*8+1-8)*FXS,y=(r*8+1)*FXS; // the yellow starts 1 pixel in from the tiles' corner; the picture is shown 8 pixels left of its buffer (see putImageData)
@@ -1027,7 +1072,7 @@ function drawFx(){
   if((fitTick++&31)===0)fitFx();
   {const now=performance.now();if(!paused&&!(frozen&&frozen.type==='death'))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
-  drawBuildings();
+  drawBuildings();drawNest();
   if(m.hiEnemies)drawEnemies();
   if(m.hiSpec)drawSpectar();
   drawMissiles();
@@ -1107,13 +1152,19 @@ function bonusCheck(){
   t.prev=sc;
 }
 // ---------- Spectar (cyan bonus target, tiles $C8-$DF) emerging ----------
-// The Spectar's sound plays only the first time he materializes on a screen (he keeps slipping in and out of the
-// buildings, which used to replay it every time). It is re-armed when the screen is cleared or the game ends,
-// and stays quiet in the attract-mode demo (no cars in play, $C1 = 0).
-let spectarOn=false,spectarHeard=false;
+// The Spectar's announcement (alien_announce.m4a) is a heads-up: it plays the moment his nest starts stirring (see drawNest),
+// about 4 s before he is on the board, once per Spectar. When he does come out, the game's own Spectar sound is held back
+// 1.1 s as before. If a Spectar turns up without a stirring having been announced (it began before START), it plays when he
+// appears, as it used to. Re-armed once that Spectar is over (shot, car lost, screen cleared, game over); quiet in the
+// attract-mode demo (no cars in play, $C1 = 0).
+let spectarOn=false,spectarHeard=false,spectarShown=false;
 function spectarCheck(){
+  const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e];
   let on=false;if(started&&boardUp())for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
-  if(on&&!spectarOn&&!spectarHeard&&m.ram[0xc1]>0){au.sample(au.has('announce')?'announce':'spectar','warn');au.muteSpec(1.1);spectarHeard=true;}
+  const stir=(f&2)&&nestAt()>=0;
+  if(play&&!spectarHeard&&(stir||(on&&!spectarOn))){au.sample(au.has('announce')?'announce':'spectar','warn');spectarHeard=true;}
+  if(play&&on&&!spectarShown&&(f&0x20)){au.muteSpec(1.1);spectarShown=true;}
+  if(!(f&0x22)&&!on){spectarHeard=false;spectarShown=false;} // no Spectar on his way or out: the next one is announced again
   spectarOn=on;
 }
 
@@ -1124,9 +1175,9 @@ function spectarCheck(){
 // STOMP_MS after he arrives, then every STOMP_MS he is on the board. If he is out of sight (inside a building) the clock waits;
 // out of sight for more than STOMP_GRACE frames, or shot, or the screen cleared / car lost / game over, ends it at once (a stomp
 // still sounding is faded out in 80 ms) and the next Spectar starts afresh with stomp_1. Quiet in the attract-mode demo.
-const STOMP_MS=4000,STOMP_FRAMES=Math.round(STOMP_MS*60/1000),STOMP_GATE=30,STOMP_GRACE=120;
-let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompNext=1,stompV=null;
-function stompEnd(){if(stompV){au.stop(stompV);stompV=null;}stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompNext=1;}
+const STOMP_MS=1000,STOMP_FRAMES=Math.round(STOMP_MS*60/1000),STOMP_GATE=30,STOMP_GRACE=120;
+let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompNext=1,stompV=null,stompFV=null;
+function stompEnd(){if(stompV){au.stop(stompV);stompV=null;}if(stompFV){au.stop(stompFV);stompFV=null;}stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompNext=1;}
 function stompCheck(killed){ // once per game frame
   const play=started&&boardUp()&&m.ram[0xc1]>0;
   if(killed||!play){if(stompOn||stompSeen||stompV)stompEnd();return;}
@@ -1134,7 +1185,7 @@ function stompCheck(killed){ // once per game frame
   if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=stompSeen;stompGone=0;}}else stompSeen=0;return;}
   if(!here){if(++stompGone>STOMP_GRACE)stompEnd();return;}
   stompGone=0;
-  if(++stompF>=STOMP_FRAMES){stompF=0;stompV=au.sample(stompNext===1?'stomp1':'stomp2');stompNext=3-stompNext;}
+  if(++stompF>=STOMP_FRAMES){stompF=0;stompV=au.sample(stompNext===1?'stomp1':'stomp2');stompFV=au.sample(stompNext===1?'stomp1f':'stomp2f');/* the front layer, started in the same frame */stompNext=3-stompNext;}
 }
 
 // ---------- Game Over: the game prints END OF GAME at row 16, column 12 after the last car is lost ----------
