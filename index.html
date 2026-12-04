@@ -233,6 +233,14 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 <script>
 // ---- Sound: game events from the Targ sound port ($5200 bits: 7 GAME, 6 LONG explosion, 5 CRASH, 4 /SPEC,
 // 3 /WARN, 1 SHOOT, 0 MUSIC; $5201 tone steps) re-voiced with modern synthesized effects (all original code).
+// ---------- the enemy-destroyed sound: enemy_hit.m4a, and enemy_2plus_hit.m4a when kills overlap ----------
+// A kill plays enemy_hit. If another enemy is destroyed while enemy_hit is still playing, enemy_2plus_hit plays over it instead (not a second enemy_hit).
+// Once both have finished, the next kill plays enemy_hit again. Kills that don't overlap each play enemy_hit on its own.
+// A third (or later) kill while enemy_2plus_hit is still sounding starts enemy_2plus_hit again (the old one fades out in 80 ms): never a new enemy_hit mid-chain.
+const ENEMY_HIT_RETRIGGER_FRACTION=1.0; // 1.0 = a new kill only counts as "overlapping" while enemy_hit is still playing at all.
+                                        // 0.67 = once enemy_hit is two-thirds played, a new kill starts a fresh enemy_hit instead (try 0.67 or 0.75). Range 0..1.
+const ENEMY_HIT_GAIN=0.35;   // volume of enemy_hit. The file is loud (-1 dBFS peak, about -11 LUFS); 0.35 is about 9 dB down, a few dB under the other effects. 1.0 = the file as it is.
+const ENEMY_2PLUS_GAIN=3.5;  // volume of enemy_2plus_hit. The file was exported about 22 dB quieter than enemy_hit (peak -22 dBFS), so 3.5 (+11 dB) brings it to about 2 dB under enemy_hit. 1.0 = the file as it is.
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
@@ -314,6 +322,16 @@ function TargAudio(){
     if(s&&!s.failed&&!delay){s.want=performance.now();return null;} // still decoding: play it the moment it is ready
     if(fallback){A.play(fallback);return voices[voices.length-1];}return null;};
   A.has=k=>!!(S[k]&&S[k].data);
+  // ENEMY-HIT STATE MACHINE (see ENEMY_HIT_RETRIGGER_FRACTION above). vo.t is how many seconds of a sound have played so far.
+  let hit1=null,hit2=null;
+  A.enemyHit=()=>{
+    if(!A.has('ehit1')){A.sample('ehit1','crash');return null;} // file missing or not decoded yet: the old synthesized crash
+    const d1=A.dur('ehit1'),on1=A.playing(hit1)&&hit1.t<ENEMY_HIT_RETRIGGER_FRACTION*d1,on2=A.playing(hit2);
+    if((on1||on2)&&A.has('ehit2')){ // a kill while the chain is still sounding: enemy_2plus_hit, over what is playing
+      if(on2)A.stop(hit2); // third or later kill: enemy_2plus_hit starts again, the old copy fading out
+      hit2=A.sample('ehit2');return hit2;}
+    hit1=A.sample('ehit1');return hit1; // an isolated kill (or a new cycle): enemy_hit
+  };
   // loudness of a recorded sound at its loudest moment: the RMS of its loudest 400 ms (so a long tail doesn't count against it)
   A.loud=k=>{const s=S[k];if(!s||!s.data)return 0;if(s.rms==null){const d=s.data,e=s.dataR,n=d.length,W=Math.min(n,Math.round(0.4*sr));let q=0,mx=0;
     for(let i=0;i<n;i++){q+=(d[i]*d[i]+e[i]*e[i])/2;if(i>=W){const j=i-W;q-=(d[j]*d[j]+e[j]*e[j])/2;}if(i>=W-1&&q>mx)mx=q;}
@@ -391,7 +409,7 @@ function TargAudio(){
     if((a&1)===0){const r=v&~s0,f=s0&~v;
       if(r&2){if(t-lastShoot>0.05&&!A.has('fire')){A.play('shoot');}lastShoot=t;}
       // CRASH+LONG rising together = an enemy destroyed (player deaths raise LONG first, then CRASH)
-      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.sample('kill','crash');} else{if(r&0x20)A.play('crash'); if(r&0x40)A.play('long');}} if(r&0x08)A.play('warn');
+      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.enemyHit();} else{if(r&0x20)A.play('crash'); if(r&0x40)A.play('long');}} if(r&0x08)A.play('warn');
       if(f&0x80)u2a=0; spec=!(v&0x10)&&!!(v&0x80); mus=v&1; s0=v;}
     else{ if((v&1)&&!(s1&1)&&(s0&0x80))u2a=(u2a+1)&15; s1=v; }
   }
@@ -446,7 +464,7 @@ const DEATH_SCREAMS=['sounds/alien_death.wav','sounds/alien_death_throes.wav'],S
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('kill','sounds/btr.flac',0.85);au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',0.95);au.load('stomp2','sounds/stomp_2.m4a',0.5);/* his footsteps, see stompCheck; stomp_2.m4a is about twice as loud as stomp_1.m4a in the file, so it is turned down to match */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit.m4a',ENEMY_HIT_GAIN);au.load('ehit2','sounds/enemy_2plus_hit.m4a',ENEMY_2PLUS_GAIN);/* the enemy-destroyed sounds (replace btr.flac) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',0.95);au.load('stomp2','sounds/stomp_2.m4a',0.5);/* his footsteps, see stompCheck; stomp_2.m4a is about twice as loud as stomp_1.m4a in the file, so it is turned down to match */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/car_dies.m4a','sounds/player_destroyed.mp3',...names('player_destroyed','Crash','crash')],0.1);au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',0.63);/* 0.63 = +10 dB over 0.2, heard as about twice as loud */for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
