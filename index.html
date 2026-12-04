@@ -225,7 +225,7 @@ function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff
     const art=(c,i)=>m.missArt&&c>=4&&c<=7&&m.missArt(i); // its picture from MISSILE_ART is painted on the overlay instead
     {const c=(m.mol>>4)|((m.cpl&0x40)?16:0);if(!art(c,m.gameMArt))drawS(c,m.s2x,m.s2y,m.gameMCol||pal[1]);} // each missile in its own colour (see MISSILE_ART)
     if(m.extra)for(const [c,x,y,k,i] of m.extra)if(!art(c,i))drawS(c,x,y,k||pal[1]);
-    {const pc=(m.mol&15)|((m.cpl&0x20)?16:0);if(!m.hideP&&!m.hideBoom&&!(m.hiCar&&pc<4))drawS(pc,m.s1x,m.s1y,pal[0]);}
+    {const pc=(m.mol&15)|((m.cpl&0x20)?16:0);if(!m.hideP&&!m.hideBoom&&!(m.hiCar&&pc<4)&&!(m.noBlocky&&(pc&15)>=8&&(pc&15)<=13))drawS(pc,m.s1x,m.s1y,pal[0]);} // noBlocky: the car's explosion pictures are not drawn (see EXP_HIDE_BLOCKY)
   };
 }
 if(typeof module!=='undefined')module.exports=TargMachine;
@@ -233,18 +233,15 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 <script>
 // ---- Sound: game events from the Targ sound port ($5200 bits: 7 GAME, 6 LONG explosion, 5 CRASH, 4 /SPEC,
 // 3 /WARN, 1 SHOOT, 0 MUSIC; $5201 tone steps) re-voiced with modern synthesized effects (all original code).
-// ---------- the enemy-destroyed sound: enemy_hit.m4a, and enemy_2plus_hit.m4a when kills overlap ----------
-// A kill plays enemy_hit. If another enemy is destroyed while enemy_hit is still playing, enemy_2plus_hit plays over it instead (not a second enemy_hit).
-// Once both have finished, the next kill plays enemy_hit again. Kills that don't overlap each play enemy_hit on its own.
-// A third (or later) kill while enemy_2plus_hit is still sounding starts enemy_2plus_hit again (the old one fades out in 80 ms): never a new enemy_hit mid-chain.
-const ENEMY_HIT_RETRIGGER_FRACTION=1.0; // 1.0 = a new kill only counts as "overlapping" while enemy_hit is still playing at all.
-                                        // 0.67 = once enemy_hit is two-thirds played, a new kill starts a fresh enemy_hit instead (try 0.67 or 0.75). Range 0..1.
+// ---------- the enemy-destroyed sound: enemy_hit.wav, one sound only ----------
+// Every enemy hit plays enemy_hit.wav the moment it happens. Kills in quick succession each start it again from the top, over the
+// copies still sounding (no second sound, no chain). At most ENEMY_HIT_MAX copies sound at once; a new one fades the oldest out (80 ms).
+const ENEMY_HIT_MAX=4;
 // ---- LEVELS of the sounds below. A gain of 1.0 = the file as it is. Files peak at about -1 dBFS, so going above 1.0 would clip.
-// enemy_hit.wav (the user's own hit_enemy.m4a, v85), enemy_2plus_hit.wav, stomp_1_front.wav and stomp_2_front.wav are "front" sounds, levelled to about -8.8 LUFS
-// (BOMBER_HIT.wav, the user's reference, is -8.7 LUFS). enemy_2plus_hit.wav has nothing below 150 Hz; the stomp fronts (v85) have nothing below 80 Hz (v83: 150 Hz, which
+// enemy_hit.wav (the user's own hit_enemy.m4a, v86: a deep thump, about -12 LUFS with only light limiting), stomp_1_front.wav and stomp_2_front.wav (about -8.8 LUFS;
+// BOMBER_HIT.wav, the user's reference, is -8.7 LUFS) are "front" sounds; the stomp fronts (v85) have nothing below 80 Hz (v83: 150 Hz, which
 // sounded like two buzzing noises with the stomps); stomp_1/2.m4a and earth_ohm.m4a are the deep, ambient bass (earth_ohm's overtones start at 80 Hz since v85).
 const ENEMY_HIT_GAIN=1.0;      // enemy_hit.wav
-const ENEMY_2PLUS_GAIN=1.0;    // enemy_2plus_hit.wav
 const STOMP_1_GAIN=1.0;        // stomp_1.m4a: the deep furnace-like bass, as it was in v82 (about -12 LUFS)
 const STOMP_2_GAIN=1.0;        // stomp_2.m4a: ditto (about -11 LUFS)
 const STOMP_1_FRONT_GAIN=1.0;  // stomp_1_front.wav: plays together with stomp_1.m4a, 80 Hz and up
@@ -342,15 +339,13 @@ function TargAudio(){
     if(s&&!s.failed&&!delay){s.want=performance.now();return null;} // still decoding: play it the moment it is ready
     if(fallback){A.play(fallback);return voices[voices.length-1];}return null;};
   A.has=k=>!!(S[k]&&S[k].data);
-  // ENEMY-HIT STATE MACHINE (see ENEMY_HIT_RETRIGGER_FRACTION above). vo.t is how many seconds of a sound have played so far.
-  let hit1=null,hit2=null;
+  // ENEMY HIT: always the same one sound, started again for every hit (see ENEMY_HIT_MAX above)
+  const hits=[];
   A.enemyHit=()=>{
     if(!A.has('ehit1')){A.sample('ehit1','crash');return null;} // file missing or not decoded yet: the old synthesized crash
-    const d1=A.dur('ehit1'),on1=A.playing(hit1)&&hit1.t<ENEMY_HIT_RETRIGGER_FRACTION*d1,on2=A.playing(hit2);
-    if((on1||on2)&&A.has('ehit2')){ // a kill while the chain is still sounding: enemy_2plus_hit, over what is playing
-      if(on2)A.stop(hit2); // third or later kill: enemy_2plus_hit starts again, the old copy fading out
-      hit2=A.sample('ehit2');return hit2;}
-    hit1=A.sample('ehit1');return hit1; // an isolated kill (or a new cycle): enemy_hit
+    for(let i=hits.length-1;i>=0;i--)if(!A.playing(hits[i]))hits.splice(i,1); // forget copies that have finished
+    if(hits.length>=ENEMY_HIT_MAX)A.stop(hits.shift()); // too many at once: the oldest fades out
+    const v=A.sample('ehit1');if(v)hits.push(v);return v;
   };
   // loudness of a recorded sound at its loudest moment: the RMS of its loudest 400 ms (so a long tail doesn't count against it)
   A.loud=k=>{const s=S[k];if(!s||!s.data)return 0;if(s.rms==null){const d=s.data,e=s.dataR,n=d.length,W=Math.min(n,Math.round(0.4*sr));let q=0,mx=0;
@@ -484,7 +479,7 @@ const DEATH_SCREAMS=['sounds/alien_death_screech.wav'],SCREAM_MATCH=true; // the
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);au.load('ehit2','sounds/enemy_2plus_hit.wav',ENEMY_2PLUS_GAIN);/* the enemy-destroyed sounds (replace btr.flac) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',STOMP_1_GAIN);au.load('stomp2','sounds/stomp_2.m4a',STOMP_2_GAIN);au.load('stomp1f','sounds/stomp_1_front.wav',STOMP_1_FRONT_GAIN);au.load('stomp2f','sounds/stomp_2_front.wav',STOMP_2_FRONT_GAIN);/* the 80 Hz-and-up layers that play with each stomp *//* his footsteps, see stompCheck; both files are now levelled to each other, so both gains are 1.0 */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',STOMP_1_GAIN);au.load('stomp2','sounds/stomp_2.m4a',STOMP_2_GAIN);au.load('stomp1f','sounds/stomp_1_front.wav',STOMP_1_FRONT_GAIN);au.load('stomp2f','sounds/stomp_2_front.wav',STOMP_2_FRONT_GAIN);/* the 80 Hz-and-up layers that play with each stomp *//* his footsteps, see stompCheck; both files are now levelled to each other, so both gains are 1.0 */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/car_dies.m4a','sounds/player_destroyed.mp3',...names('player_destroyed','Crash','crash')],0.1);au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
@@ -1274,12 +1269,82 @@ function bonusScreenCheck(){
 }
 let bonusLen=0;
 
+// ---------- the player's car explodes like the player's ship in Williams Defender (1981) ----------
+// The game's own blocky green explosion pictures (car pictures 8-13) are never drawn (the game still runs them, so its timing is
+// untouched). Instead, the moment the car is hit: a 3-frame flash, then EXP_N points of light fly straight out from the car as a
+// filled, expanding disc with a dense rim (the "circumference"), white, then yellow, orange, red and dark red, fading out at
+// EXP_LIFE. Measured from the Defender clips: ~130 dots on screen, 3-frame flash, white for about half its life, yellow -> orange ->
+// red over the next third, gone at about 1.8 s; constant speed; square dots about 1.5 pixels; no flicker.
+// Wherever the car dies, the speed is set so the rim's slowest dot passes the board's farthest corner (plus EXP_MARGIN) at
+// EXP_REACH seconds, so it always sweeps the whole board and on to the edge of the screen.
+// Each dot punches a gap (EXP_HOLE pixels long) in the cyan line around the maze where it flies through it. The gaps stay for the
+// rest of that death and close up when the next car appears (or the board goes away).
+// Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
+const EXP_N=360;          // points of light
+const EXP_RING=0.55;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
+const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
+                          // middle of the board that is every way almost alike; in a corner it sends most dots across the board
+                          // instead of straight off the screen, so the ring is as dense there as from the middle.
+const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_LIFE=1.8;       // seconds until the last dot has faded
+const EXP_REACH=1.1;      // seconds for the slowest rim dot to pass the farthest corner of the board
+const EXP_MARGIN=10;      // ... by this many game pixels
+const EXP_DOT=1.5;        // dot size, game pixels (square)
+const EXP_FLASH=3;        // frames of the opening flash (0 = none)
+const EXP_FLASH_ALPHA=0.55;
+const EXP_HOLE=1;         // gap a dot punches in the border line, pixels (2 = the dot's own size, but then half the line is gone after a death in the middle)
+const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
+// colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
+const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
+const BORDER={L:7,R:232,T:23,B:248}; // the cyan line around the maze, overlay (canvas) coordinates; in the game's buffer x is 8 more
+const EXP_BINS=90,expCDF=new Float32Array(EXP_BINS),expDX=new Float32Array(EXP_N),expDY=new Float32Array(EXP_N),expHT=new Float32Array(EXP_N),expHA=new Int32Array(EXP_N),expHV=new Uint8Array(EXP_N);
+const EXP_LUT=(()=>{const n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<EXP_COLS.length-2&&EXP_COLS[k+1][0]<u)k++;
+  const a=EXP_COLS[k],b=EXP_COLS[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
+  o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
+let boom=null; // {x,y,v,f,holes}: x,y the centre (canvas coords), v top speed (game px/s), f game frames since the hit
+const boomState={x:0,y:0,v:0,f:0,on:false,holes:false};
+function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
+  const b=BORDER;let D=0;for(const [px,py] of [[b.L,b.T],[b.R,b.T],[b.L,b.B],[b.R,b.B]])D=Math.max(D,Math.hypot(px-cx,py-cy));
+  const v=(D+EXP_MARGIN)/(EXP_RIM_MIN*EXP_REACH);
+  let tot=0;for(let k=0;k<EXP_BINS;k++){const a=(k+0.5)/EXP_BINS*Math.PI*2,c=Math.cos(a),s=Math.sin(a); // how far the board reaches each way
+    const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;tot+=Math.max(0,Math.min(tx,ty));expCDF[k]=tot;}
+  const aim=()=>{const q=Math.random()*tot;let k=0;while(k<EXP_BINS-1&&expCDF[k]<q)k++;return (k+Math.random())/EXP_BINS*Math.PI*2;};
+  for(let i=0;i<EXP_N;i++){const a=(tot>0&&Math.random()<EXP_AIM)?aim():Math.random()*Math.PI*2,fr=i<EXP_N*EXP_RING?EXP_RIM_MIN+(1-EXP_RIM_MIN)*Math.random():EXP_RIM_MIN*Math.sqrt(Math.random());
+    const c=Math.cos(a),s=Math.sin(a);expDX[i]=c*fr;expDY[i]=s*fr;
+    // where (and when) this dot leaves the box drawn by the border line: that is where it punches its gap
+    const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9,d=Math.min(tx,ty);
+    expHT[i]=fr>0?d/(fr*v):1e9;
+    if(tx<ty){const y=Math.round(cy+s*d);expHA[i]=Math.min(b.B,Math.max(b.T,y))*256+(c>0?b.R:b.L)+8;expHV[i]=1;} // a vertical side: the gap runs down it
+    else{const x=Math.round(cx+c*d);expHA[i]=(s>0?b.B:b.T)*256+Math.min(b.R,Math.max(b.L,x))+8;expHV[i]=0;}}
+  Object.assign(boomState,{x:cx,y:cy,v,f:0,on:true,holes:true});boom=boomState;
+}
+function boomTick(){ // once per game step, frozen or not
+  if(!boom)return;boom.f++;
+  if(boom.f>EXP_LIFE*60)boom.on=false;
+  if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // next car on the board (or the board gone): the border is whole again
+}
+function boomHoles(img){ // gaps in the border line, painted into the game's own picture after it is drawn
+  if(!boom||!boom.holes)return;const t=boom.f/60,line=0xff000000|(m.palette[5][2]<<16)|(m.palette[5][1]<<8)|m.palette[5][0],bg=0xff000000|(m.palette[7][2]<<16)|(m.palette[7][1]<<8)|m.palette[7][0];
+  for(let i=0;i<EXP_N;i++){if(expHT[i]>t)continue;const a=expHA[i],st=expHV[i]?256:1;
+    for(let k=0;k<EXP_HOLE;k++){const j=a+k*st;if(j>=0&&j<65536&&img[j]===line>>>0)img[j]=bg;}}
+}
+function drawBoom(){ // the points of light, on top of everything
+  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;
+  fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
+  if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
+  const [col,al]=EXP_LUT[Math.min(127,Math.round(u*127))];if(al<=0)return;
+  fx.globalAlpha=al;fx.fillStyle=col;const sz=Math.max(2,Math.round(EXP_DOT*FXS)),h=sz/2,r=boom.v*t,X=boom.x*FXS,Y=boom.y*FXS,k=r*FXS;
+  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-sz||y<-sz||x>W||y>H)continue;fx.fillRect(x,y,sz,sz);}
+  fx.globalAlpha=1;
+}
+
 // ---------- main loop ----------
 let paused=false,last=performance.now(),acc=0;
 const SPEC_KILL_HOLD=62; // frames (60 a second): the shortest the board is held still when a Spectar is shot, on top of the game's own pause
 const SPEC_KILL_MAX=720;  // ...and it is held until the death scream has played to its end, but never longer than this (720 = 12 s)
 const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: [picture, frames], measured from the game itself
 function step(){
+  boomTick();m.noBlocky=EXP_HIDE_BLOCKY;
   if(cd>0)cd--;
   freeDuck();ohmCheck();
   if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
@@ -1299,6 +1364,7 @@ function step(){
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
   // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
   const pc=m.mol&15;
+  if(wasAlive&&boardUp()&&pc>=8&&pc<=13)boomStart(228-m.s1x,244-m.s1y); // the car's centre: the Defender-style explosion (also in the attract demo)
   if(started&&wasAlive&&boardUp()&&pc>=8&&pc<=13){
     const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();au.playerDeath(last);
     fireOff();if(!last&&au.has('crash')){frozen={type:'death',f:0,dur:Math.max(1,Math.round(au.dur('crash')*60)),pc0:pc};au.hold=true;}}
@@ -1314,8 +1380,8 @@ function loop(t){acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
-  m.render(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
-  try{drawFx();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
+  m.render(buf);boomHoles(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
+  try{drawFx();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 const I=m.inp;
