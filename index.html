@@ -242,11 +242,18 @@ const ENEMY_HIT_MAX=4;
 // enemy_hit.wav (v89: the user's Targ_hit_enemy.m4a, a pure 26-31 Hz thump, about -14.6 LUFS with light limiting - felt on headphones, all
 // but silent on phone speakers); stomp_master.wav / stomp_lower.wav (v89) and earth_ohm.m4a are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
 // 40 / 47.8 Hz, no overtones): felt more than heard on headphones, and not reproduced at all by phone speakers.
-const ENEMY_HIT_GAIN=1.0;      // enemy_hit.wav
+// v91 (the user: "I'm not hearing the enemy hit sound at all"): the code did start it on every kill (checked in headless runs), but the sound itself is
+// inaudible on a phone/tablet: v90's enemy_hit.wav was 99% below 40 Hz and the file the user sent, 90% below 10 Hz (a slow pressure swell, no pitch) -
+// neither a speaker nor the page's own DC blocker (cutoff about 38 Hz, stops drift) lets that through. enemy_hit_v91.wav = the user's file, with its
+// sub-18 Hz drift taken out, plus a short kick (100 -> 45 Hz and its 2nd harmonic, 0.6 s) that follows the same envelope, so that it can be heard
+// on a speaker; a 16-bit 44.1 kHz stereo WAV (the safest kind for Safari). ENEMY_HIT_GAIN: 1.0.
+const ENEMY_HIT_GAIN=1.0;      // enemy_hit_v91.wav
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=0.7;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
-const PLAYER_HIT_GAIN=1.0;     // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
+const PLAYER_HIT_GAIN=0.5;  /* v91: was 1.0 - the user: cut it about in half */
+const CAR_DIES_GAIN=3.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
+// player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); 0.5 = 6 dB quieter
 const OHM_GAIN=0.5;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
@@ -310,7 +317,7 @@ function TargAudio(){
         for(let i=0;i<B.length;i++){const [st,n]=B[i];const u=t-st;if(u<0||u>1)continue;bph[i]+=mtof(n)/sr;y+=Math.sin(TAU*bph[i])*Math.exp(-u*5)*0.07;}
         return y*1.35;};}
   };
-  A.play=name=>{if(!ctx||A.silence)return;const f=V[name]();voices.push({f,t:0,dry:name==='fanfare'?0.85:1});};
+  A.play=name=>{if(!ctx||A.silence)return;const f=V[name]();voices.push({k:'synth:'+name,f,t:0,dry:name==='fanfare'?0.85:1});};
   // recorded sound files (decoded once audio is unlocked; resampled to the device rate by the browser)
   const S={};let specMute=0;
   const wavInfo=ab=>{try{const v=new DataView(ab);if(v.byteLength<44||v.getUint32(0)!==0x52494646)return null;let p=12,rate=0,ch=0,bits=0;
@@ -341,13 +348,16 @@ function TargAudio(){
   // play a recorded sound; falls back to a synthesized voice if the file could not be loaded/decoded
   // returns the voice so it can be faded out early with A.stop(voice)
   // delay (seconds, optional) starts it later with sample accuracy; vo.amp can be changed at any time (eased in ~15 ms)
-  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
+  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'&&k!=='carDies'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
     const s=S[k];
     if(s&&s.data){const d=s.data,dR=s.dataR,g=s.gain/32767;let i=-Math.round((delay||0)*sr);
-      const vo={f:()=>{if(i<0){i++;vo.r=0;return 0;}if(i>=d.length)return null;vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;},t:0,dry:1,clean:true,amp:1,g:1,st:true};voices.push(vo);return vo;}
+      const vo={k,f:()=>{if(i<0){i++;vo.r=0;return 0;}if(i>=d.length)return null;vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;},t:0,dry:1,clean:true,amp:1,g:1,st:true};voices.push(vo);return vo;}
     if(s&&!s.failed&&!delay){s.want=performance.now();return null;} // still decoding: play it the moment it is ready
     if(fallback){A.play(fallback);return voices[voices.length-1];}return null;};
   A.has=k=>!!(S[k]&&S[k].data);
+  A.echoLevel=()=>{let m=0;for(let i=0;i<DL.length;i++)m=Math.max(m,Math.abs(DL[i]));return m;}; // loudest sample in the echo line (test)
+  A.gainOf=k=>S[k]?S[k].gain:0;
+  A.playingKeys=()=>{const o={};for(const v of voices)if(v.k)o[v.k]=(o[v.k]||0)+1;return o;}; // for the ?snd overlay
   // ENEMY HIT: always the same one sound, started again for every hit (see ENEMY_HIT_MAX above)
   const hits=[];
   // v88: the hit sound starts on the very frame the enemy is seen to be destroyed (A.hitSeen, from enemyBoomScan), not when the
@@ -400,7 +410,7 @@ function TargAudio(){
       for(let E=Math.max(B+N,n-Math.round(0.25*sr));E<=n-N-Math.round(0.05*sr);E++){let q=0;for(let j=0;j<N&&q<bs;j++){const u=d[E+j]-d[B+j];q+=u*u;}if(q<bs){bs=q;best=E;}}
       s.seamB=B;s.seamE=best;}return [s.seamB,s.seamE];};
   A.repeat=(k,delay,skipLead,seam)=>{if(!ctx||A.silence)return null;const s=S[k];if(!s||!s.data)return null;const d=s.data,dR=s.dataR,g=s.gain/32767,E=seam?A.seam(k)[1]:Math.max(1,Math.min(d.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=seam?A.seam(k)[0]:skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;let i=delay?-Math.round(delay*sr):B;
-    const vo={t:0,dry:1,clean:true,amp:1,g:1,held:true,st:true};
+    const vo={k,t:0,dry:1,clean:true,amp:1,g:1,held:true,st:true};
     vo.f=()=>{if(i<0){if(++i===0)i=B;vo.r=0;return 0;}if(i>=E){if(!vo.held)return null;i=B;}vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;};
     voices.push(vo);return vo;};
   A.dur=k=>S[k]&&S[k].data?S[k].data.length/sr:0; // length of a recorded sound in seconds (0 if not loaded)
@@ -424,7 +434,12 @@ function TargAudio(){
   A.longTick=()=>{if(A.longPend&&--A.longPend===0&&!A.silence)A.play('long');}; // v90: the game's LONG rumble (synthesized, a deep growl) only in a real game - set from the page (realGame)
   A.deathStart=last=>{A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
     A.silence=true;for(let i=voices.length-1;i>=0;i--)if(!voices[i].bg)voices.splice(i,1); // everything already playing stops at once (masked by the crash starting)
-    const v=A.sample('crash','crash');if(v){v.pri=true;v.solo=true;v.keep=true;}
+    // v91 (the user heard the tail of the car's skid after the explosion): cutting the voices is not enough - what they had already
+    // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
+    // repeat) played on. Both are emptied here, so the very next sound is the car's own.
+    rd=wr;DL.fill(0);dw=0;
+    const v=last&&A.has('carDies')?A.sample('carDies'):A.sample('crash','crash'); // the last car: the old nuclear rumble (car_dies.m4a); the others: player_hit.wav
+if(v){v.pri=true;v.solo=true;v.keep=true;}
     if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});}}
     return v;};
   A.deathEnd=()=>{if(!A.silence)return;A.silence=false;deathMute=tick+Math.round(sr*0.5);
@@ -518,9 +533,9 @@ const DEATH_SCREAMS=['sounds/alien_death_screech.wav'],SCREAM_MATCH=true; // the
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit_v91.wav',ENEMY_HIT_GAIN);/* v91: the user's attached subsonic thump + an audible 45-100 Hz kick layer (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
-au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
+au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
 const unlock=()=>{au.unlock();fwPrime();};['pointerdown','touchstart','pointerup','touchend','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true}));
 document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock();e.target.textContent=au.toggle()?'🔊':'🔇';});
@@ -1286,6 +1301,7 @@ function gameOverCheck(){const a=16*32+12,on=m.vram[a]===0x45&&m.vram[a+1]===0x4
 // ---------- skid: the game itself makes the car brake before it can reverse; play a skid while it does ----------
 let skidV=null,skidding=false,skHx=0,skHy=0;
 function skidCheck(){
+  if(au.silence)return; // v91: never during the car's death (nothing may start before GET READY / GAME OVER)
   const d=I.up?'up':I.down?'down':I.left?'left':I.right?'right':null;
   const rev=!!d&&alive()&&!!(headX||headY)&&MOVES[d][0]===-headX&&MOVES[d][1]===-headY;
   if(rev&&!skidding){skidV=au.sample('skid','skid');skHx=headX;skHy=headY;}
@@ -1487,11 +1503,13 @@ const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_GRID=6;           // points per side of the formation (6 x 6 = 36; v88: 4 x 4 at half the size - more points so the bigger square stays a lattice, about 9 px apart)
 const EEX_SIZE=48;          // game pixels: width of the formation at its largest, points included (the maze is 226 wide; v88: 24)
 const EEX_DOT=1.5;          // point size, game pixels (square)
-const EEX_LIFE=0.7;         // seconds until the last point is gone (v89: 0.6, v88: 0.5; v90 a little longer so the slow crawl at the end is seen)
-const EEX_T0=0.02;          // seconds: v90 decaying momentum, as the car's explosion (EXP_T0): the formation's size grows as log(1 + t/EEX_T0) -
-                            // its speed falls as EEX_T0/(EEX_T0 + t): a third of the way out in 0.05 s, half in 0.1 s, 80% by 0.33 s, and by
-                            // the end it moves at 1/36 of its opening speed. (v88/v89: a steady pace.)
-const EEX_HOLD=0.55;        // share of the life at full brightness; then a fade to nothing
+const EEX_LIFE=1.0;         // seconds until the last point is gone (v90: 0.7, v89: 0.6, v88: 0.5; v91 longer so that the slow drift at the edge is seen)
+const EEX_TAU=0.045;        // seconds: v91 momentum. The formation's size follows (1-EEX_CREEP) x (1 - e^(-t/TAU)) + EEX_CREEP x sqrt(t/LIFE): an explosion at
+                            // 835 px/s (of the 40 px it grows) that has lost 90% of its speed by 0.1 s and is 95% out by 0.2 s (v90's logarithm was still creeping
+                            // at 1/36 of its opening speed at the end - a steady-looking crawl, as the user saw on the iPad) ...
+const EEX_CREEP=0.06;       // ... and the last 6% of the radius (2.4 px) is covered by a slow drift over the rest of the life (about 1-2 px a second), the dots
+                            // hanging at 95-100% of their radius, until they fizzle out
+const EEX_HOLD=0.62;        // share of the life at full brightness; then the dots flicker out one by one (and dim) until none is left
 const EEX_RED=[250,15,75],EEX_HOT=[255,255,255]; // the enemy's crimson (the average of enemy.png's body) / the white of its ring (the middle 2 x 2 points)
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Int32Array(EEX_POOL).fill(-1);
@@ -1516,15 +1534,15 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
   eexPrev.set(v);eexReady=true;m.noEnemyBlob=EEX;return n;
 }
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.round(EEX_LIFE*60);for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0&&++eexF[k]>L)eexF[k]=-1;}
-const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
+const eexU=t=>(1-EEX_CREEP)*(1-Math.exp(-t/EEX_TAU))+EEX_CREEP*Math.sqrt(Math.min(1,t/EEX_LIFE)); // fraction of the way out, t seconds in
 function eexBox(k,t){ // [half width of the formation, point spacing] at t seconds: from the enemy's own 8 pixels out to EEX_SIZE (reached as it vanishes)
-  const u=Math.min(1,eexG(Math.max(0,t))/EEX_G1),w=8+(EEX_SIZE-8)*u,sp=(w-EEX_DOT)/(EEX_GRID-1);return [w/2,sp];}
+  const u=Math.min(1,eexU(Math.max(0,t))),w=8+(EEX_SIZE-8)*u,sp=(w-EEX_DOT)/(EEX_GRID-1);return [w/2,sp];}
 function drawEnemyBooms(){
   if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS));let any=false;
   for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexF[k]/60,u=t/EEX_LIFE;if(u>=1)continue;
     const a=u<EEX_HOLD?1:Math.max(0,1-(u-EEX_HOLD)/(1-EEX_HOLD));if(a<=0)continue;any=true;fx.globalAlpha=a;
     const [hw,sp]=eexBox(k,t),x0=(eexX[k]-hw+EEX_DOT/2)*FXS,y0=(eexY[k]-hw+EEX_DOT/2)*FXS,h=sz/2,G=EEX_GRID,c0=(G-2)/2;
-    for(let gy=0;gy<G;gy++)for(let gx=0;gx<G;gx++){const hot=gx>=c0&&gx<c0+2&&gy>=c0&&gy<c0+2;fx.fillStyle=eexCol[hot?1:0];
+    for(let gy=0;gy<G;gy++)for(let gx=0;gx<G;gx++){const hot=gx>=c0&&gx<c0+2&&gy>=c0&&gy<c0+2;if(a<1&&((((gx*73856093)^(gy*19349663)^(k*83492791)^(eexF[k]*2654435761))>>>0)%1000)/1000>Math.min(1,a*1.4))continue; /* fizzle: a dot drops out at random, more and more of them */fx.fillStyle=eexCol[hot?1:0];
       fx.fillRect(Math.round(x0+gx*sp*FXS-h),Math.round(y0+gy*sp*FXS-h),sz,sz);}}
   if(any)fx.globalAlpha=1;
 }
@@ -1624,7 +1642,12 @@ function step(){
   if(fireV&&m.ram[0xb1]===0)fireOff();
   clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();deathScreenCheck();
 }
-function loop(t){acc+=Math.min(100,t-last);last=t;
+// v91: add ?snd to the page address to see, top left, every sound playing right now (name x copies) - to tell on the device which one is
+// really heard (stomp_lower, earth_ohm 'ohm', ...). Off unless asked for.
+let sndDbg=null,sndDbgT=0;
+if(/[?&]snd\b/.test(location.search)){sndDbg=document.createElement('div');sndDbg.style.cssText='position:fixed;left:4px;top:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:3px 5px;white-space:pre;pointer-events:none';document.body.appendChild(sndDbg);}
+function sndDbgUpdate(t){if(!sndDbg||t-sndDbgT<100)return;sndDbgT=t;const o=au.playingKeys();sndDbg.textContent=(Object.keys(o).map(k=>k+(o[k]>1?' x'+o[k]:'')).join('\n')||'(silent)')+'\n'+(stompOn?'stomps ON':'stomps off')+(au.silence?' | death-mute':'');}
+function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
