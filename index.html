@@ -268,6 +268,24 @@ const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231,
 // 150 ms stall left 90 ms of extra lag that never went away. Now the queue is never allowed to hold more than the hardware buffer plus
 // AUDIO_LAG_MAX seconds: past that a frame's sound is simply made a frame later (no click, nothing lost), so the lag drains in a few frames.
 const AUDIO_LAG_MAX=0.034; // seconds (2 game frames) of sound queued on top of the 2048-sample hardware buffer (was 0.25 s in all)
+// v95 - THE POPS ON THE GAME OVER SCREEN (the user's clip pops_gameover_music.mp4: a pop every 0.650 s from the car's death, through the
+// thunder and the ASMR music, until 20.8 s). The clip's audio shows, at each pop, ~7 samples of silence cut into the music, both sides at
+// once, every 0.6502 s. The sounds' files are fine (Game_Over.mp3 and Targ_ASMR.m4a decode with no errors and have no clicks of their own).
+// The cause is the queue: the game writes 735 samples (44.1 kHz iPad; 800 at 48 kHz) a game frame into a queue that the hardware empties
+// 2048 at a time (ScriptProcessor). Since v91 the car's hit EMPTIES that queue (so the skid's tail is not heard), and nothing ever filled it
+// up again: it only had a ceiling (AUDIO_LAG_MAX above), no floor. Left empty, the queue sits exactly on the edge: it touches its lowest
+// point once every 14 callbacks (= 39 game frames = 14 x 46.44 ms = 0.650 s at 44.1 kHz, the pops' period), where it holds 2041 samples and
+// the hardware wants 2048 - the last 7 are zeros; any drift between the game's clock and the hardware's, or a jitter of a fraction of a
+// millisecond, repeats that every time (and the first callbacks after the flush, 400-600 samples short, are the loudest pops). Only a late frame (a hitch that makes the game catch up) put some
+// sound back in the queue, which is why the pops stopped by themselves partway through the music. Reproduced to the sample in a model of
+// the queue (period 0.650 s, gap 7 samples) and in headless Chrome at 44.1 kHz (queue emptied at the hit: gaps of 421 and 107 samples, then 7).
+// The fix has three parts: (1) a FLOOR: when a frame leaves less than 2048 + AUDIO_MARGIN of sound queued, the game writes the difference
+// (up to 4096 samples) from the same voices at once, so the queue always has a cushion; the ceiling still drains any surplus, and nothing is
+// added in the normal case (the queue is then well above the floor); (2) when the hardware does find the queue empty anyway (a real stall),
+// it no longer cuts to zero: the sound is held and fades (x0.985 a sample) and, when the sound returns, it is joined smoothly (the jump is
+// eased out over ~1 ms) - a soft dip, not a click; the same smoothing joins the flush at the car's hit; (3) A.stat counts the empty-queue
+// callbacks (shown by ?snd as "queue: N dry, longest M samples") so any pop that still happens can be seen on the device.
+const AUDIO_MARGIN=0.012;  // seconds (about 530 samples, 11 ms) the queue must hold above the hardware's 2048 after every game frame (v95)
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
   let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,spec=false,specE=0,specP=0,specM=0,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,sr=48000;
@@ -277,6 +295,10 @@ function TargAudio(){
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
   A.hold=false; // while true (Hyperspace / fanfare freeze) the game's own music & siren are silenced
   const voices=[];const DL=new Float32Array(16384);let dw=0;
+  let outL=0,outR=0,offL=0,offR=0,joinFix=false,dryN=0,dryLoud=false; // v95: the last value sent, the join smoothing
+  const stat=A.stat={dry:0,drySamples:0,dryMax:0,last:0,minQ:1e9,topUp:0,topUpSamples:0}; // v95: queue health (shown by ?snd)
+  A.rt=()=>true; // the page sets this to "not paused": the floor below is for the real clock; a test that steps by hand keeps the old behaviour
+  A.flushQ=()=>{rd=wr;joinFix=true;}; // empty the queue; the next sound is joined smoothly to where the output was
   const TAU=Math.PI*2,nz=()=>Math.random()*2-1,mtof=n=>440*Math.pow(2,(n-69)/12);
   // --- voice factories: each returns a per-sample function f(t) -> sample, or null when finished
   const V={
@@ -442,7 +464,7 @@ function TargAudio(){
     // v91 (the user heard the tail of the car's skid after the explosion): cutting the voices is not enough - what they had already
     // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
     // repeat) played on. Both are emptied here, so the very next sound is the car's own.
-    rd=wr;DL.fill(0);dw=0;
+    A.flushQ();DL.fill(0);dw=0; // (v95: flushQ = rd=wr, plus a smooth join)
     // v93: the car's own death sound, from the collision frame, and ONLY that one: player_hit.wav for a car that is not the last;
     // for the last car A.lastSound - 'gameover' (Game_Over.mp3, the big low boom that played at the final crash up to v87, -6 LUFS) or
     // 'carDies' (car_dies.m4a, a flat noise rumble) - and never player_hit. See the note by LAST_CAR_SOUND in the page.
@@ -460,10 +482,24 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
   A.tauntStale=15; // seconds: a taunt held back longer than this (a very long death) is dropped instead
   A.muteSpec=sec=>{specMute=tick+Math.round(sec*sr);};
   let lastCb=0; // when the audio hardware last asked for sound (performance.now())
+  // v95: will the hardware ask for sound again before the next game frame (a frame is 16.7 ms; 8 ms allowed for the callbacks' jitter)? If it has not been
+  // heard from for a long while, or is late, yes (the safe answer)
+  A.cbSoon=()=>{const per=2048/sr*1000,since=performance.now()-lastCb;return lastCb===0||since>per*1.6||per-since<1000/60+8;};
   A.create=rate=>{if(ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
     try{ctx=rate?new C({sampleRate:rate}):new C();}catch(e){try{ctx=new C();}catch(e2){return;}}sr=ctx.sampleRate;
     node=ctx.createScriptProcessor(2048,0,2);node.onaudioprocess=e=>{lastCb=performance.now();const o=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1); // stereo out
-      for(let i=0;i<o.length;i++){if(rd!==wr){o[i]=on?RB[rd]:0;oR[i]=on?RBR[rd]:0;rd=(rd+1)&32767;}else{o[i]=0;oR[i]=0;}}};
+      // v95: never a hard cut to zero. outL/outR: the last value sent. If the queue runs dry the sound is held and fades; when sound comes
+      // back (or after a flush - joinFix) the difference between where the output was and where the new sound starts is added on and eased out
+      // (offL/offR x0.97 a sample = gone in ~1 ms), so the join is continuous: a soft dip instead of a click.
+      for(let i=0;i<o.length;i++){
+        if(rd!==wr){let l=on?RB[rd]:0,r=on?RBR[rd]:0;rd=(rd+1)&32767;
+          if(dryN||joinFix){offL=outL-l;offR=outR-r;
+            if(dryN&&dryLoud){stat.dry++;stat.drySamples+=dryN;if(dryN>stat.dryMax)stat.dryMax=dryN;stat.last=dryN;} // an empty queue while sound was playing: counted when it ends
+            dryN=0;joinFix=false;}
+          if(offL!==0||offR!==0){l+=offL;r+=offR;offL*=0.97;offR*=0.97;if(Math.abs(offL)<1e-5)offL=0;if(Math.abs(offR)<1e-5)offR=0;}
+          o[i]=outL=l;oR[i]=outR=r;}
+        else{if(!dryN)dryLoud=Math.abs(outL)>1e-3||Math.abs(outR)>1e-3;dryN++;outL*=0.985;outR*=0.985;o[i]=outL;oR[i]=outR;}} // (dryN carries over from block to block)
+      stat.minQ=Math.min(stat.minQ,((wr-rd+32768)&32767));};
     node.connect(ctx.destination);for(const k in S)decode(k);};
   let woke=false;
   // iOS can leave the audio dead after switching apps (most of all after another app, like YouTube, has played
@@ -495,7 +531,12 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
   A.lat=()=>((wr-rd+32768)&32767)/sr; // sound queued but not yet heard, in seconds (output latency on top of the 2048-sample hardware buffer)
   A.frame=(ev,cyc)=>{ if(!ctx)return; acc+=sr/60; const n=Math.floor(acc); acc-=n;
     const buffered=(wr-rd+32768)&32767; if(buffered>2048+sr*AUDIO_LAG_MAX){for(const e of ev)w(e[1],e[2],tick/sr);return;} let ei=0;
-    for(let k=0;k<n;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
+    // v95: the floor - after this frame there must be 2048 (what the hardware takes next) + AUDIO_MARGIN queued; if not, write the missing sound now,
+    // continuing the same voices (extra = 0 whenever the queue is healthy, so nothing changes then; none in a hand-stepped test, see A.rt).
+    // Only when the hardware's next call (every 2048 samples) falls before the next game frame (A.cbSoon): a frame right AFTER a call needs no
+    // cushion - the next frame adds to it before the next call - and asking for one there would only add delay to every sound (measured: +30 ms).
+    let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}}
+    for(let k=0;k<n+extra;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
       tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
       if(!A.hold&&!A.quiet&&!A.silence){
         // game music: 1-bit line + tone generator, softened through low-pass filters into a mellow synth tone
@@ -532,7 +573,7 @@ for(const [n,o] of parts)prog.set(await get(n),o);
 // but stops at 9 (90 points). Its limit check (CMP #$09 at $1D10) is raised to $99, so it carries on 100, 110, 120 ...
 if(prog[0x1D10-0x1800]===0xC9&&prog[0x1D11-0x1800]===0x09)prog[0x1D11-0x1800]=0x99;
 const m=new TargMachine({prog,sprites:await get('hrl_11d-1.11d')});m.reset();window.m=m;
-const au=new TargAudio();window.au=au;au.create();
+const au=new TargAudio();window.au=au;au.create();au.rt=()=>!paused; // (paused: the page's pause flag; hand-stepped tests set it)
 // robot taunts: when a car is lost and the screen has to be played again, TAUNT_ODDS is the chance (0.2 = 1 in 5) that
 // one of these is heard, picked at random (never the same one twice in a row). It starts TAUNT_GAP s after the crash
 // sound has finished. [file, volume]: the volumes even out the files' different loudness.
@@ -920,12 +961,24 @@ const NEST_FPS=30;     // pictures of spectar_nest.jpg per second
 const NEST_FRAME=96;   // each picture's size in the sheet, pixels (the building's yellow is at most 14*6=84 screen pixels across)
 const NEST_PINGPONG=false; // false: the loop runs straight round (the clip joins up); true: forward then backward
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
-// yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
+// (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
 const ANTS_DASH=10,ANTS_GAP=5; // game pixels (v93: LONG - 2 of 3 of a side, so a dash turns a corner and covers both sides at once; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path round the square is 4 x 15 = 60 px, so 4 dashes (one per side-length: 10 + 5 = 15) join up exactly at the start
 const ANTS_SPEED=15;          // game pixels a second along the path (v94: 15 - the pattern repeats every 1.00 s and a dash passes a point in 0.67 s; v87-v93: 12, 1.25 s)
 const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
+// v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
+//   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
+//   state 1: white  #FFFFFF dashes on black #000000 gaps.
+// "Flashing three times in one second": read as 3 full cycles a second (state 0 then state 1, 3 times), so the period is 1/3 s and each
+// colour state lasts half of that, 166.7 ms = exactly 10 game frames (60 a second) - slow enough to be seen as a flash, not a blur
+// (the fastest flicker the eye fuses into a blur is above ~15-20 changes a second; this is 6 changes a second). 1 s is also the marching
+// loop (the 15-px dash+gap pattern at 15 px a second repeats every 1000 ms), so a whole second holds exactly 3 flash cycles and 1 march loop.
+// The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
+// and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
+const ANTS_FLASH_PERIOD=1/3;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (3 flashes a second)
+const ANTS_WHITE='#FFFFFF',ANTS_BLACK='#000000';
+const antsState=ms=>Math.floor(ms/1000/(ANTS_FLASH_PERIOD/2)+1e-9)&1; // 0 = yellow on red, 1 = white on black, from ms since the nest began
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
 const nestImg=new Image();let nestOK=false,nestN=0,nestCols=0,nestSpr=null,nestS=0,nestT0=-1;
 nestImg.onload=()=>{const w=nestImg.naturalWidth,h=nestImg.naturalHeight;if(w<NEST_FRAME||h<NEST_FRAME)return;nestCols=Math.floor(w/NEST_FRAME);nestN=nestCols*Math.floor(h/NEST_FRAME);nestOK=nestN>0;nestSpr=null;};
@@ -949,10 +1002,11 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
   const t=Math.floor((animT-nestT0)*NEST_FPS/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1)
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
   if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
-    fx.lineWidth=FXS;fx.lineCap='butt';fx.lineJoin='miter';fx.setLineDash([]);fx.strokeStyle=ANTS_RED;fx.strokeRect(X-o,Y-o,w,w);
+    const flip=antsState(animT-nestT0); // 0: yellow dashes / red gaps, 1: white dashes / black gaps (v95)
+    fx.lineWidth=FXS;fx.lineCap='butt';fx.lineJoin='miter';fx.setLineDash([]);fx.strokeStyle=flip?ANTS_BLACK:ANTS_RED;fx.strokeRect(X-o,Y-o,w,w);
     // strokeRect runs clockwise from the top-left corner; a growing dash offset moves the dashes back along it (anticlockwise)
     const per=(ANTS_DASH+ANTS_GAP)*FXS,d=((animT-nestT0)/1000*ANTS_SPEED*FXS)%per;
-    fx.setLineDash([ANTS_DASH*FXS,ANTS_GAP*FXS]);fx.lineDashOffset=ANTS_CW?-d:d;fx.strokeStyle=ANTS_YELLOW;fx.strokeRect(X-o,Y-o,w,w);
+    fx.setLineDash([ANTS_DASH*FXS,ANTS_GAP*FXS]);fx.lineDashOffset=ANTS_CW?-d:d;fx.strokeStyle=flip?ANTS_WHITE:ANTS_YELLOW;fx.strokeRect(X-o,Y-o,w,w);
     fx.setLineDash([]);fx.lineDashOffset=0;}
 }
 // When the Spectar is shot it bursts: hundreds of drops of blood fly out in every direction, far enough to cross the
@@ -1513,7 +1567,7 @@ function drawBoom(){ // the points of light, on top of everything
 //    fills in instead of moving as one rigid ring: half of them on the rim (88-100% of the top speed, spaced evenly round the square),
 //    half filling the inside (jittered grid, so no clumps and no holes);
 //  - the distance a point has flown is its share x ln(1 + t/EEX_T0) / ln(1 + EEX_LIFE/EEX_T0): the same curve as the car's
-//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time. Its speed falls in proportion to the distance already flown, ending
+//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time (v95: 0.8 s). Its speed falls in proportion to the distance already flown, ending
 //    at 1/74 of the opening speed, so the points are almost still near the edge;
 //  - the shape is a SQUARE: a point's direction is on a square, not a circle (and the speed share is its Chebyshev distance), so the
 //    formation is a filled square and the rim is the square's outline; it reaches EEX_FRAC of the board's width across as it ends;
@@ -1528,9 +1582,16 @@ const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_
 const EEX_N=40;             // points (the car: 360 over a board 30x the area; fewer here: cleaner)
 const EEX_RING=0.5;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
-const EEX_SCALE=0.5;        // times shorter than the car's explosion: life 2.2 s -> 1.1 s, drag constant 0.03 s -> 0.015 s
-const EEX_LIFE=EXP_LIFE*EEX_SCALE;   // seconds until the last point is gone (1.1 s)
-const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant, scaled (0.015 s)
+// v95 (the user: "from 1,100 ms to 800 ms, from the hit until the last point disappears"): the burst lasts EEX_LIFE = 0.8 s = exactly 48
+// game frames (the point that fades last is gone on the 48th frame after the hit; the sound and the burst start on the same frame).
+// The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
+// same factor as the life. The car's own numbers are EXP_LIFE 2.2 s and EXP_T0 0.03 s (ratio 73.3); here 0.8 s and 0.8/2.2*0.03 =
+// 0.010909 s (the same ratio 73.3, speed again falling to 1/74 of the opening speed by the end). v93/v94 used life 1.1 s, T0 0.015 s.
+// What changes with it is only the pace: every point reaches each share of its final distance in 0.8/1.1 = 73% of the old time (it is
+// 62% of the way at 0.147 s, was 0.2 s; 82% at 0.364 s, was 0.5 s) and the opening speed rises from 244 to 336 px/s.
+const EEX_LIFE=0.8;                  // seconds, hit to the last point gone (was 1.1 s in v93/v94)
+const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.3636: times shorter than the car's explosion (the car's 2.2 s -> 0.8 s)
+const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.010909 s), so the curve keeps its shape
 const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
 const EEX_RED=[250,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 const EEX_POOL=12;
@@ -1689,7 +1750,7 @@ function step(){
 // really heard (stomp_lower, earth_ohm 'ohm', ...). Off unless asked for.
 let sndDbg=null,sndDbgT=0;
 if(/[?&]snd\b/.test(location.search)){sndDbg=document.createElement('div');sndDbg.style.cssText='position:fixed;left:4px;top:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:3px 5px;white-space:pre;pointer-events:none';document.body.appendChild(sndDbg);}
-function sndDbgUpdate(t){if(!sndDbg||t-sndDbgT<100)return;sndDbgT=t;const o=au.playingKeys();sndDbg.textContent=(Object.keys(o).map(k=>k+(o[k]>1?' x'+o[k]:'')).join('\n')||'(silent)')+'\n'+(stompOn?'stomps ON':'stomps off')+(au.silence?' | death-mute':'');}
+function sndDbgUpdate(t){if(!sndDbg||t-sndDbgT<100)return;sndDbgT=t;const o=au.playingKeys();sndDbg.textContent=(Object.keys(o).map(k=>k+(o[k]>1?' x'+o[k]:'')).join('\n')||'(silent)')+'\n'+(stompOn?'stomps ON':'stomps off')+(au.silence?' | death-mute':'')+(()=>{const q=au.stat;return '\nqueue: '+q.dry+' dry (longest '+q.dryMax+' samples), floor top-ups '+q.topUp+', now '+Math.round(au.lat()*1000)+' ms';})();}
 function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
