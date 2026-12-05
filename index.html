@@ -310,7 +310,7 @@ function TargAudio(){
         for(let i=0;i<B.length;i++){const [st,n]=B[i];const u=t-st;if(u<0||u>1)continue;bph[i]+=mtof(n)/sr;y+=Math.sin(TAU*bph[i])*Math.exp(-u*5)*0.07;}
         return y*1.35;};}
   };
-  A.play=name=>{if(!ctx)return;const f=V[name]();voices.push({f,t:0,dry:name==='fanfare'?0.85:1});};
+  A.play=name=>{if(!ctx||A.silence)return;const f=V[name]();voices.push({f,t:0,dry:name==='fanfare'?0.85:1});};
   // recorded sound files (decoded once audio is unlocked; resampled to the device rate by the browser)
   const S={};let specMute=0;
   const wavInfo=ab=>{try{const v=new DataView(ab);if(v.byteLength<44||v.getUint32(0)!==0x52494646)return null;let p=12,rate=0,ch=0,bits=0;
@@ -341,7 +341,8 @@ function TargAudio(){
   // play a recorded sound; falls back to a synthesized voice if the file could not be loaded/decoded
   // returns the voice so it can be faded out early with A.stop(voice)
   // delay (seconds, optional) starts it later with sample accuracy; vo.amp can be changed at any time (eased in ~15 ms)
-  A.sample=(k,fallback,delay)=>{if(!ctx)return null;const s=S[k];
+  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
+    const s=S[k];
     if(s&&s.data){const d=s.data,dR=s.dataR,g=s.gain/32767;let i=-Math.round((delay||0)*sr);
       const vo={f:()=>{if(i<0){i++;vo.r=0;return 0;}if(i>=d.length)return null;vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;},t:0,dry:1,clean:true,amp:1,g:1,st:true};voices.push(vo);return vo;}
     if(s&&!s.failed&&!delay){s.want=performance.now();return null;} // still decoding: play it the moment it is ready
@@ -398,7 +399,7 @@ function TargAudio(){
   A.seam=k=>{const s=S[k];if(!s||!s.data)return [0,0];if(s.seamE==null){const d=s.data,n=d.length,N=256,B=Math.min(Math.round(0.1*sr),n>>2);let best=n,bs=Infinity;
       for(let E=Math.max(B+N,n-Math.round(0.25*sr));E<=n-N-Math.round(0.05*sr);E++){let q=0;for(let j=0;j<N&&q<bs;j++){const u=d[E+j]-d[B+j];q+=u*u;}if(q<bs){bs=q;best=E;}}
       s.seamB=B;s.seamE=best;}return [s.seamB,s.seamE];};
-  A.repeat=(k,delay,skipLead,seam)=>{if(!ctx)return null;const s=S[k];if(!s||!s.data)return null;const d=s.data,dR=s.dataR,g=s.gain/32767,E=seam?A.seam(k)[1]:Math.max(1,Math.min(d.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=seam?A.seam(k)[0]:skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;let i=delay?-Math.round(delay*sr):B;
+  A.repeat=(k,delay,skipLead,seam)=>{if(!ctx||A.silence)return null;const s=S[k];if(!s||!s.data)return null;const d=s.data,dR=s.dataR,g=s.gain/32767,E=seam?A.seam(k)[1]:Math.max(1,Math.min(d.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=seam?A.seam(k)[0]:skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;let i=delay?-Math.round(delay*sr):B;
     const vo={t:0,dry:1,clean:true,amp:1,g:1,held:true,st:true};
     vo.f=()=>{if(i<0){if(++i===0)i=B;vo.r=0;return 0;}if(i>=E){if(!vo.held)return null;i=B;}vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;};
     voices.push(vo);return vo;};
@@ -412,13 +413,25 @@ function TargAudio(){
   // effects quiet while the car's death plays out (it is the player who died, not an enemy)
   // on the last car the Game Over sound replaces the Crash sound and rings on through the END OF GAME screen
   A.taunts=[];A.lastTaunt=null;A.tauntOdds=0.2;A.tauntGap=0.5; // filled in where the sounds are loaded (TAUNTS)
-  let deathMute=0;A.deathHold=()=>{deathMute=Infinity;}; // the car has been hit: the game's own noises wait for the explosion (playerDeath)
-  A.playerDeath=last=>{
-    if(last){deathMute=tick+Math.round(sr*4);A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));return;}
-    const v=A.sample('crash','crash');if(v){v.pri=true;v.solo=true;} // the crash plays alone: every other game sound is silent until it ends
-    {const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){ /* never while the after-game ASMR loop plays (attract mode) */let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];
-      const tv=A.sample(ok[i],null,A.dur('crash')+A.tauntGap);if(tv)tv.pri=true;}} // ... sometimes followed by a robot taunt
-    deathMute=tick+Math.round(sr*(A.dur('crash')+2.5));}; // ... and the game's own explosion noises stay quiet after the freeze too
+  let deathMute=0; // the game's own explosion / hit noises wait until this tick (Infinity while the car's death plays out, see A.deathStart)
+  // v90: the car's death, from the very frame it is hit until the next screen (GET READY / game over) is up: player_hit.wav
+  // (key 'crash') starts at once and is the ONLY sound - every other sound playing is cut at once, nothing new may start (A.sample,
+  // A.play, A.repeat refuse while A.silence is set; the game's own music, siren and effects are silent too). A robot taunt picked
+  // for this death waits (A.deferred) and plays when the next screen is up; a sound asked for meanwhile is simply dropped.
+  // On the last car the Game Over sound (and the after-game loop) starts with the game over screen instead of with the crash.
+  A.silence=false;A.deferred=[];A.lastDeath=false;
+  A.longOK=true;A.longPend=0; // v90: the LONG growl waits 2 frames: in a real game the ROM only sends it as the car is hit (the frame before or the same frame), so a death that follows cancels it
+  A.longTick=()=>{if(A.longPend&&--A.longPend===0&&!A.silence)A.play('long');}; // v90: the game's LONG rumble (synthesized, a deep growl) only in a real game - set from the page (realGame)
+  A.deathStart=last=>{A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
+    A.silence=true;for(let i=voices.length-1;i>=0;i--)if(!voices[i].bg)voices.splice(i,1); // everything already playing stops at once (masked by the crash starting)
+    const v=A.sample('crash','crash');if(v){v.pri=true;v.solo=true;v.keep=true;}
+    if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});}}
+    return v;};
+  A.deathEnd=()=>{if(!A.silence)return;A.silence=false;deathMute=tick+Math.round(sr*0.5);
+    if(A.lastDeath){A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));}
+    else{const t=A.deferred.filter(d=>tick-d.at<sr*A.tauntStale).pop();if(t){const tv=A.sample(t.k,null,A.tauntGap);if(tv)tv.pri=true;}}
+    A.deferred=[];};
+  A.tauntStale=15; // seconds: a taunt held back longer than this (a very long death) is dropped instead
   A.muteSpec=sec=>{specMute=tick+Math.round(sec*sr);};
   let lastCb=0; // when the audio hardware last asked for sound (performance.now())
   A.create=rate=>{if(ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
@@ -449,7 +462,7 @@ function TargAudio(){
     if((a&1)===0){const r=v&~s0,f=s0&~v;
       if(r&2){if(t-lastShoot>0.05&&!A.has('fire')){A.play('shoot');}lastShoot=t;}
       // CRASH+LONG rising together = an enemy destroyed (player deaths raise LONG first, then CRASH)
-      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.hitRom();} else{if(r&0x20)A.play('crash'); if(r&0x40)A.play('long');}} if(r&0x08)A.play('warn');
+      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.hitRom();} else{if(r&0x20)A.play('crash'); if((r&0x40)&&A.longOK)A.longPend=3;}} if(r&0x08)A.play('warn');
       if(f&0x80)u2a=0; spec=!(v&0x10)&&!!(v&0x80); mus=v&1; s0=v;}
     else{ if((v&1)&&!(s1&1)&&(s0&0x80))u2a=(u2a+1)&15; s1=v; }
   }
@@ -458,7 +471,7 @@ function TargAudio(){
     const buffered=(wr-rd+32768)&32767; if(buffered>2048+sr*AUDIO_LAG_MAX){for(const e of ev)w(e[1],e[2],tick/sr);return;} let ei=0;
     for(let k=0;k<n;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
       tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
-      if(!A.hold&&!A.quiet){
+      if(!A.hold&&!A.quiet&&!A.silence){
         // game music: 1-bit line + tone generator, softened through low-pass filters into a mellow synth tone
         mLP+=(((mus?1:-1)*0.14)-mLP)*0.08; x+=mLP;
         if((s0&0x80)&&(s1&1)){const div=256-TONEPROM[((s1&2)<<3)|u2a];const f=9938/div/2;toneP=(toneP+f/sr)%1;
@@ -466,11 +479,11 @@ function TargAudio(){
         x+=tLP;
       }
       // special-target alert: modern pulsing FM arpeggio while active
-      const sOn=spec&&!A.hold&&tick>=specMute; specE+=((sOn?1:0)-specE)*0.002;
+      const sOn=spec&&!A.hold&&!A.silence&&tick>=specMute; specE+=((sOn?1:0)-specE)*0.002;
       if(specE>0.001){const st=tick/sr;const step=[1,1.26,1.5,2][Math.floor(st*10)%4];const f=523*step;
         specM+=f*2/sr;specP+=f/sr;const gate=0.5+0.5*Math.cos(TAU*((st*10)%1));
         fx+=Math.sin(TAU*specP+1.2*Math.sin(TAU*specM))*gate*specE*0.09;}
-      for(let i=voices.length-1;i>=0;i--){const vo=voices[i];const s=vo.f(vo.t);vo.t+=1/sr;if(s===null){voices.splice(i,1);continue;}const r=vo.st?vo.r*(vo.sg===undefined?1:vo.sg):s;
+      for(let i=voices.length-1;i>=0;i--){const vo=voices[i];const s=vo.f(vo.t);vo.t+=1/sr;if(s===null){voices.splice(i,1);continue;}if(A.silence&&!vo.keep)continue;const r=vo.st?vo.r*(vo.sg===undefined?1:vo.sg):s;
         if(vo.bg){bg+=s;bgR+=r;continue;}if(vo.pri){pr+=s;prR+=r;prOn=true;if(vo.solo)soloOn=true;}else if(vo.clean){cl+=s;clR+=r;}else fx+=s*vo.dry;}
       // short stereo-less echo for a modern "space" feel on effects
       const di=(dw-Math.floor(sr*0.15)+16384)&16383;const echo=DL[di];DL[dw]=fx+echo*0.32;dw=(dw+1)&16383;
@@ -642,7 +655,7 @@ function clearCheck(){
   const b=m.ram[0xb1];
   if(started&&boardUp()&&prevB1===1&&b===0&&!fanfareIn){fanfareIn=24;} // let the last explosion show first
   prevB1=b;
-  if(fanfareIn&&--fanfareIn===0){frozen={type:'fan',f:0,dur:FAN_DUR,parts:[],arm:false,skip:false};au.hold=true;
+  if(fanfareIn&&--fanfareIn===0){if(annV){au.stop(annV);annV=null;}frozen={type:'fan',f:0,dur:FAN_DUR,parts:[],arm:false,skip:false};au.hold=true;
     // recorded trumpet fanfare (once) + fireworks booms/crackle, and DayTrip10 started so that it ends exactly where the trumpets end
     const off=au.has('fanfare')&&au.has('daytrip')?au.audEnd('fanfare')-au.audEnd('daytrip'):0;
     frozen.snd=[au.sample('fanfare','fanfare',off<0?-off:0),au.sample('fireworks'),au.sample('fwboom')];if(au.has('daytrip'))frozen.snd.push(au.sample('daytrip',null,off>0?off:0));fwStart();}
@@ -883,8 +896,8 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
-const ANTS_DASH=3,ANTS_GAP=3; // game pixels; the path round the square is 60 px, so 10 dashes join up exactly at the start
-const ANTS_SPEED=12;          // game pixels a second along the path (2 dashes pass a point each second)
+const ANTS_DASH=1.5,ANTS_GAP=1.5; // game pixels (v90: shorter - v87-v89: 3 and 3); the path round the square is 60 px, so 20 dashes join up exactly at the start
+const ANTS_SPEED=12;          // game pixels a second along the path (unchanged in v90: 4 dashes now pass a point each second)
 const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
 const nestImg=new Image();let nestOK=false,nestN=0,nestCols=0,nestSpr=null,nestS=0,nestT0=-1;
@@ -1201,18 +1214,27 @@ function bonusCheck(){
 // v87: it used to play too whenever a Spectar tile ($C8-$DF) turned up on the board with no stirring announced. About 64 frames
 // after every Spectar is shot the game writes one of his tiles back onto the board for a moment (with no Spectar flags set; the
 // page hides it, see specDead), and that played a stray announcement with nothing stirring and nothing coming out.
+// v90 "disembodied roars": long runs logging every sound with the game's state found no roar (announce, death screech) started
+// without a stirring nest, a Spectar out or a kill. What can sound like one: (1) the announcement for a stirring the game then calls
+// off - the screen is cleared or the car lost in the ~4 s before he would come out - so the roar plays and nobody ever comes: it is
+// now cut (80 ms fade) the moment such a stirring stops; (2) the game's own LONG noise, a synthesized 2-s growl falling from 120 to
+// 26 Hz, which the attract-mode demo sets off when its car dies (and which played in the demo before a coin went in): now only in a
+// real game, where the car's death silences it anyway; (3) announcements and footsteps that ran on while the car was being destroyed
+// (au.deathStart now silences them).
 const ANNOUNCE_GAP=180;   // frames (3 s): the shortest time between two announcements
 const ANNOUNCE_REARM=30;  // frames the nest must be quiet (no stirring) before the next stirring is announced again
 // A second stray: on the frame a Spectar is shot the game clears his "out" flag one frame before his "on his way" flag, so for that
 // single frame the emptied nest looked like a new stirring. NEST_CONFIRM: a stirring only counts (video and announcement) once it
 // has lasted this many frames in a row.
 const NEST_CONFIRM=6;     // frames (0.1 s)
-let spectarShown=false,nestRun=0,nestLiveWas=-1,nestQuiet=999,annLast=-1e9;
+let spectarShown=false,nestRun=0,nestLiveWas=-1,nestQuiet=999,annLast=-1e9,annV=null;
 function nestLive(){return nestRun>=NEST_CONFIRM?nestAt():-1;} // the stirring nest, once confirmed (drawNest and the announcement both use this)
 function spectarCheck(){
   const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e],n0=nestAt();
   nestRun=n0>=0?nestRun+1:0;const n=nestLive();
-  if(n>=0&&nestLiveWas<0&&nestQuiet>=ANNOUNCE_REARM&&play&&frameNo-annLast>=ANNOUNCE_GAP){au.sample(au.has('announce')?'announce':'spectar','warn');annLast=frameNo;}
+  if(n>=0&&nestLiveWas<0&&nestQuiet>=ANNOUNCE_REARM&&play&&realGame&&frameNo-annLast>=ANNOUNCE_GAP){annV=au.sample(au.has('announce')?'announce':'spectar','warn');annLast=frameNo;}
+  if(annV&&n<0&&nestLiveWas>=0&&!(f&0x20)){au.stop(annV);annV=null;} // v90: the stirring stopped and nobody came out (screen cleared, car lost): the roar stops too
+  if(annV&&!au.playing(annV))annV=null;au.longOK=realGame;
   if(n>=0)nestQuiet=0;else if(n0<0)nestQuiet++;nestLiveWas=n;
   let on=false;if(play&&(f&0x20)&&!spectarShown)for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
   if(on){au.muteSpec(1.1);spectarShown=true;}
@@ -1227,16 +1249,27 @@ function spectarCheck(){
 // first stomp (stomp_lower) comes 1 s after he arrives, the first pair 2 s after. If he is out of sight (inside a building) the clock
 // waits; out of sight for more than STOMP_GRACE frames, or shot, or the screen cleared / car lost / game over, ends it at once (a stomp
 // still sounding is faded out in 80 ms) and the next Spectar starts afresh. Quiet in the attract-mode demo.
+// v90 (the user: "ONLY when the Spectar/alien is on the screen"): the footsteps now need ALL of these, checked every frame (stompHere):
+// a real game (realGame - not the attract demo, which runs on after a game with 'started' still set), the car alive and the game not
+// held still, the game's own "Spectar out" flag ($3E bit 5) - seen to come on while the board is up (stompHatch: a flag already set
+// when a game starts does not count) - and the creature itself found on the board and not shot. Out of
+// sight for more than STOMP_HIDE frames (into a building), the stomps still sounding are cut (80 ms fade) and the count starts again
+// when he is back. Shot: cut on that very frame. The car hit: cut on that frame too (au.deathStart silences everything but the crash).
+// v89 checked only "creature on the board", with the game merely needing a car count ($C1) > 0: so the stomps rang on while the car was
+// being destroyed and, with 2.2-s sounds every second, through a Spectar's trip into a building (STOMP_GRACE 2 s, sounds not cut).
 // (v88 and before: stomp_1.m4a / stomp_2.m4a taking turns every second, each with a stomp_*_front.wav layer - all retired.)
-const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=2,STOMP_GATE=30,STOMP_GRACE=120; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
-let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[];
+const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=2,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
+let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[],stompHatch=false,stompOutWas=false;
+function stompHere(){return specOut()&&stompHatch&&!!specPos&&!specDead;} // the creature on the board, out of his nest this board, not shot
 function stompEnd(){for(const v of stompV)au.stop(v);stompV=[];stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompN=0;}
 function stompCheck(killed){ // once per game frame
-  const play=started&&boardUp()&&m.ram[0xc1]>0;
+  const play=realGame&&started&&boardUp()&&m.ram[0xc1]>0&&alive()&&!frozen,out=specOut();
+  if(!boardUp()||!out)stompHatch=false;else if(play&&!stompOutWas)stompHatch=true; // he hatches: the flag comes on while we watch
+  stompOutWas=out&&boardUp();
   if(killed||!play){if(stompOn||stompSeen||stompV.length)stompEnd();return;}
-  const here=!!specPos&&!specDead;
+  const here=stompHere();
   if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=0;stompN=0;stompGone=0;}}else stompSeen=0;return;}
-  if(!here){if(++stompGone>STOMP_GRACE)stompEnd();return;}
+  if(!here){if(++stompGone>STOMP_HIDE)stompEnd();return;}
   stompGone=0;
   if(++stompF>=STOMP_LOWER_FRAMES){stompF=0;stompN++;for(let i=stompV.length-1;i>=0;i--)if(!au.playing(stompV[i]))stompV.splice(i,1);
     const lo=au.sample('stompLower');if(lo)stompV.push(lo);
@@ -1454,7 +1487,10 @@ const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_GRID=6;           // points per side of the formation (6 x 6 = 36; v88: 4 x 4 at half the size - more points so the bigger square stays a lattice, about 9 px apart)
 const EEX_SIZE=48;          // game pixels: width of the formation at its largest, points included (the maze is 226 wide; v88: 24)
 const EEX_DOT=1.5;          // point size, game pixels (square)
-const EEX_LIFE=0.6;         // seconds until the last point is gone (v88: 0.5; a little longer for the longer flight)
+const EEX_LIFE=0.7;         // seconds until the last point is gone (v89: 0.6, v88: 0.5; v90 a little longer so the slow crawl at the end is seen)
+const EEX_T0=0.02;          // seconds: v90 decaying momentum, as the car's explosion (EXP_T0): the formation's size grows as log(1 + t/EEX_T0) -
+                            // its speed falls as EEX_T0/(EEX_T0 + t): a third of the way out in 0.05 s, half in 0.1 s, 80% by 0.33 s, and by
+                            // the end it moves at 1/36 of its opening speed. (v88/v89: a steady pace.)
 const EEX_HOLD=0.55;        // share of the life at full brightness; then a fade to nothing
 const EEX_RED=[250,15,75],EEX_HOT=[255,255,255]; // the enemy's crimson (the average of enemy.png's body) / the white of its ring (the middle 2 x 2 points)
 const EEX_POOL=12;
@@ -1480,8 +1516,9 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
   eexPrev.set(v);eexReady=true;m.noEnemyBlob=EEX;return n;
 }
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.round(EEX_LIFE*60);for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0&&++eexF[k]>L)eexF[k]=-1;}
-function eexBox(k,t){ // [half width of the formation, point spacing] at t seconds: from the enemy's own 8 pixels out to EEX_SIZE, at a steady pace
-  const u=Math.min(1,t/(EEX_LIFE*0.9)),w=8+(EEX_SIZE-8)*u,sp=(w-EEX_DOT)/(EEX_GRID-1);return [w/2,sp];}
+const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
+function eexBox(k,t){ // [half width of the formation, point spacing] at t seconds: from the enemy's own 8 pixels out to EEX_SIZE (reached as it vanishes)
+  const u=Math.min(1,eexG(Math.max(0,t))/EEX_G1),w=8+(EEX_SIZE-8)*u,sp=(w-EEX_DOT)/(EEX_GRID-1);return [w/2,sp];}
 function drawEnemyBooms(){
   if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS));let any=false;
   for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexF[k]/60,u=t/EEX_LIFE;if(u>=1)continue;
@@ -1497,19 +1534,41 @@ let paused=false,last=performance.now(),acc=0;
 const SPEC_KILL_HOLD=62; // frames (60 a second): the shortest the board is held still when a Spectar is shot, on top of the game's own pause
 const SPEC_KILL_MAX=720;  // ...and it is held until the death scream has played to its end, but never longer than this (720 = 12 s)
 const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: [picture, frames], measured from the game itself
-// v87 lead-up to the car's death: the moment the car is hit the whole game stops (the emulated CPU is simply not run, so the game
-// cannot get out of step), the car blinks solid white DEATH_BLINKS times, and only then does the explosion start - flash, points of
-// light, the crash sound - followed by the death sequence as before. The game's own crash noise from the moment of the hit is held
-// back (deathHold) so nothing is heard before the explosion.
+// The car's death. v87: the moment the car is hit the whole game stops (the emulated CPU is simply not run, so the game cannot get
+// out of step), the car blinks solid white DEATH_BLINKS times, then the Defender-style explosion. v90 (the user: "freeze and mute all
+// sounds except for the player explosion sound through to the last frame of that game board until the next screen appears"):
+//  - player_hit.wav starts on the very frame of the hit, and from then on it is the only sound (au.deathStart);
+//  - the explosion starts with the sound's first hard re-attack: player_hit.wav is loud from its first millisecond (its absolute peak
+//    is at 0.12 s) and roars on unbroken to 1.25 s, where it drops to near silence (-51 dB at 1.29 s) and comes back 42 dB louder in
+//    10 ms at 1.30-1.31 s - its "boom" after the roar. 6 blinks x 13 frames = 78 frames = 1.300 s puts the explosion right on it
+//    (5 blinks: 1.083 s, in the middle of the roar, with no edge in the sound to meet - so DEATH_BLINKS stays 6);
+//  - the board stays frozen while the explosion plays out (DEATH_HOLD), then the game is let run on, unseen and unheard - the
+//    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
+//    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
+//    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=7;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
+const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
+const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
-function deathGo(pc){ // the explosion and the rest of the death, at the end of the white blinks
+let deathScreen=0;         // > 0 while the frozen death picture is kept up (counts frames)
+let blankFromAlive=false; // the car went from alive straight to the blank picture 14 (see the hit check in step)
+function deathHit(pc){ // the frame the car is hit
+  fireOff();
+  if(started){const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
+  if(DEATH_BLINKS>0)frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};
+  else deathGo(pc);
+}
+function deathGo(pc){ // the explosion, at the end of the white blinks
   boomStart(228-m.s1x,244-m.s1y); // from the car's centre: the Defender-style explosion (also in the attract demo)
   if(!started)return;
-  const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();au.playerDeath(last);
-  fireOff();if(!last&&au.has('crash')){frozen={type:'death',f:0,dur:Math.max(1,Math.round(au.dur('crash')*60)),pc0:pc};au.hold=true;}
+  fireOff();frozen={type:'death',f:0,dur:DEATH_HOLD,pc0:pc};au.hold=true;
+}
+function deathScreenCheck(){ // once per step while the frozen death picture is up: the next screen has come = sound and picture back
+  if(!deathScreen)return;
+  if(!boardUp()||++deathScreen>DEATH_WAIT_MAX){deathScreen=0;if(au.lastDeath)finalCrash=frameNo;au.deathEnd();}
 }
 function drawBlink(){ // the white car, on the overlay, while it blinks
   if(!frozen||frozen.type!=='blink')return;const z=frozen,per=DEATH_BLINK_ON+DEATH_BLINK_OFF,on=(z.f%per)<DEATH_BLINK_ON;
@@ -1535,22 +1594,26 @@ function step(){
       // ... while the car's explosion still plays out, with the game's own pictures (8-13) at the game's own pace
       let k=z.f,pic=15;for(const [pp,n] of BOOM){if(k<n){pic=pp;break;}k-=n;}
       m.mol=(m.mol&0xf0)|pic;
-      if(++z.f>=z.dur){m.mol=(m.mol&0xf0)|z.pc0;frozen=null;au.hold=false;m.hideBoom=true;}} // the game resumes exactly where it stopped
+      if(++z.f>=z.dur){m.mol=(m.mol&0xf0)|z.pc0;frozen=null;au.hold=false;m.hideBoom=true;deathScreen=1;}} // the game resumes exactly where it stopped - unseen (deathScreen)
     else if(frozen.type==='blink'){if(++frozen.f>=frozen.dur){const z=frozen;frozen=null;deathGo(z.pc0);}} // the white blinks, then the explosion
     else if(frozen.type==='hold'){++frozen.f;if(frozen.f>=frozen.dur&&!(frozen.spec&&frozen.f<SPEC_KILL_MAX&&au.playing(au.screamV))){if(frozen.spec)au.screamFree();frozen=null;}} // bonus screen / Spectar kill held (no button skips it); a Spectar kill waits for its scream to end
     else{const z=frozen; // screen-clear celebration: always plays in full, FIRE does not cut it short
       if(++z.f>=z.dur)fanEnd();}return;}
+  if(deathScreen){for(let k=1;k<DEATH_FAST&&boardUp();k++){m.frame();frameNo++;}sev.length=0;} // unseen, unheard: hurry the game on to its next screen
   const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;m.frame();
-  frameNo++;
+  frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; // the game adds 1 to $A8 when a Spectar is shot (and only then)
   {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
   // Car hit by an enemy: the game switches the car to its explosion pictures, 8-13. (It also briefly shows picture 14,
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
   // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
+  // v90: sometimes the hit frame shows that blank (14) first and the explosion (8) only on the next frame - the car was
+  // alive two frames ago, so that is a death too (long headless runs caught a last car lost this way with no freeze and no
+  // player_hit, only the game's own synthesized crash and LONG growl).
   const pc=m.mol&15;
-  if(wasAlive&&boardUp()&&pc>=8&&pc<=13){fireOff();
-    if(DEATH_BLINKS>0){frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};if(started)au.deathHold();}
-    else deathGo(pc);}
+  if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
+    deathHit(pc);}
+  blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
   // after the freeze the game runs its explosion (8-13) once more: the car stays hidden until it has, so it is only seen once
@@ -1559,12 +1622,13 @@ function step(){
   carRoll();
   if(ghostStep()===2&&!au.has('fire'))au.play('shoot');turnStep();skidCheck();fireCheck();
   if(fireV&&m.ram[0xb1]===0)fireOff();
-  clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();
+  clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();deathScreenCheck();
 }
 function loop(t){acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
+  if(deathScreen){updHyperUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
   m.render(buf);frameHideRom(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
   try{drawFx();drawEnemyBooms();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
