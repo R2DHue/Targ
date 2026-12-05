@@ -253,6 +253,10 @@ const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak 
 const STOMP_LOWER_GAIN=0.7;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
 const PLAYER_HIT_GAIN=0.5;  /* v91: was 1.0 - the user: cut it about in half */
+// v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
+// loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
+// 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
+const LAST_CAR_SOUND='gameover';
 const CAR_DIES_GAIN=3.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); 0.5 = 6 dB quieter
@@ -349,7 +353,7 @@ function TargAudio(){
   // play a recorded sound; falls back to a synthesized voice if the file could not be loaded/decoded
   // returns the voice so it can be faded out early with A.stop(voice)
   // delay (seconds, optional) starts it later with sample accuracy; vo.amp can be changed at any time (eased in ~15 ms)
-  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'&&k!=='carDies'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
+  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'&&k!=='carDies'&&k!=='gameover'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
     const s=S[k];
     if(s&&s.data){const d=s.data,dR=s.dataR,g=s.gain/32767;let i=-Math.round((delay||0)*sr);
       const vo={k,f:()=>{if(i<0){i++;vo.r=0;return 0;}if(i>=d.length)return null;vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;},t:0,dry:1,clean:true,amp:1,g:1,st:true};voices.push(vo);return vo;}
@@ -430,7 +434,7 @@ function TargAudio(){
   // A.play, A.repeat refuse while A.silence is set; the game's own music, siren and effects are silent too). A robot taunt picked
   // for this death waits (A.deferred) and plays when the next screen is up; a sound asked for meanwhile is simply dropped.
   // On the last car the Game Over sound (and the after-game loop) starts with the game over screen instead of with the crash.
-  A.silence=false;A.deferred=[];A.lastDeath=false;
+  A.silence=false;A.deferred=[];A.lastDeath=false;A.lastSound='gameover';A.overEnd=0;
   A.longOK=true;A.longPend=0; // v90: the LONG growl waits 2 frames: in a real game the ROM only sends it as the car is hit (the frame before or the same frame), so a death that follows cancels it
   A.longTick=()=>{if(A.longPend&&--A.longPend===0&&!A.silence)A.play('long');}; // v90: the game's LONG rumble (synthesized, a deep growl) only in a real game - set from the page (realGame)
   A.deathStart=last=>{A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
@@ -439,12 +443,18 @@ function TargAudio(){
     // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
     // repeat) played on. Both are emptied here, so the very next sound is the car's own.
     rd=wr;DL.fill(0);dw=0;
-    const v=last&&A.has('carDies')?A.sample('carDies'):A.sample('crash','crash'); // the last car: the old nuclear rumble (car_dies.m4a); the others: player_hit.wav
+    // v93: the car's own death sound, from the collision frame, and ONLY that one: player_hit.wav for a car that is not the last;
+    // for the last car A.lastSound - 'gameover' (Game_Over.mp3, the big low boom that played at the final crash up to v87, -6 LUFS) or
+    // 'carDies' (car_dies.m4a, a flat noise rumble) - and never player_hit. See the note by LAST_CAR_SOUND in the page.
+    const lk=last&&A.has(A.lastSound)?A.lastSound:'crash';
+    const v=A.sample(lk,'crash');A.overEnd=last&&lk!=='crash'?tick+Math.round(sr*A.audEnd(lk)):0; // when the last car's sound ends
 if(v){v.pri=true;v.solo=true;v.keep=true;}
     if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});}}
     return v;};
   A.deathEnd=()=>{if(!A.silence)return;A.silence=false;deathMute=tick+Math.round(sr*0.5);
-    if(A.lastDeath){A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));}
+    if(A.lastDeath){ // v93: the Game Over sound already played, from the hit; now the screen has come: the after-game loop follows it (immediately if it has ended)
+      if(!A.has(A.lastSound)||A.overEnd===0){A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));}
+      else A.endLoopOn(Math.max(0,(A.overEnd-tick)/sr));}
     else{const t=A.deferred.filter(d=>tick-d.at<sr*A.tauntStale).pop();if(t){const tv=A.sample(t.k,null,A.tauntGap);if(tv)tv.pri=true;}}
     A.deferred=[];};
   A.tauntStale=15; // seconds: a taunt held back longer than this (a very long death) is dropped instead
@@ -536,7 +546,7 @@ const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['h
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
 au.load('ehit1','sounds/enemy_hit_v92.wav',ENEMY_HIT_GAIN);/* v92: the user's hit2.m4a, DC removed, no added kick (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
-au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
+au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
 const unlock=()=>{au.unlock();fwPrime();};['pointerdown','touchstart','pointerup','touchend','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true}));
 document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock();e.target.textContent=au.toggle()?'🔊':'🔇';});
@@ -912,8 +922,9 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
-const ANTS_DASH=1.5,ANTS_GAP=1.5; // game pixels (v90: shorter - v87-v89: 3 and 3); the path round the square is 60 px, so 20 dashes join up exactly at the start
-const ANTS_SPEED=12;          // game pixels a second along the path (unchanged in v90: 4 dashes now pass a point each second)
+const ANTS_DASH=10,ANTS_GAP=5; // game pixels (v93: LONG - 2 of 3 of a side, so a dash turns a corner and covers both sides at once; v90: 1.5 and 1.5; v87-v89: 3 and 3).
+  // The path round the square is 4 x 15 = 60 px, so 4 dashes (one per side-length: 10 + 5 = 15) join up exactly at the start
+const ANTS_SPEED=12;          // game pixels a second along the path (unchanged since v87: a dash takes 0.83 s to pass a point now, and the pattern repeats every 1.25 s)
 const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
 const nestImg=new Image();let nestOK=false,nestN=0,nestCols=0,nestSpr=null,nestS=0,nestT0=-1;
@@ -1488,34 +1499,45 @@ function drawBoom(){ // the points of light, on top of everything
   fx.globalAlpha=1;
 }
 
-// ---------- v88: a destroyed enemy bursts like an enemy in Williams Defender (1981) ----------
+// ---------- a destroyed enemy bursts (v93: the same motion as the car's explosion, small and square) ----------
 // The game shows a destroyed enemy as a blob of scattered red pixels - characters $21 and $22, which it uses for nothing else - for
 // about 3 frames in the enemy's two cells. Those two characters are never drawn now, wherever they are (display only: the game
-// still writes them, so its timing is untouched), and from the enemy's own
-// position a small lattice of square points flies apart. From the Defender clip (defender_enemy_explode.mov, 60 fps): the enemy is
-// replaced by its own pixels, spread out on a regular, rectangular grid that keeps its shape while it grows - each point keeps the
-// colour of the part of the enemy it came from (the green lander: green body points, a few orange-yellow ones from its top) - and
-// after about a third of a second the points thin out and go. Here, the same with the Targ enemy's own colours (enemy.png): EEX_GRID
-// x EEX_GRID square points in its crimson, the middle 2 x 2 in the white of its ring and light, a square formation growing from the enemy's 8 pixels to EEX_SIZE
-// (v89: about a fifth of the maze - 24 px out from the enemy's centre; v88: a tenth), held for EEX_HOLD of its life and then fading
-// away to nothing by EEX_LIFE. Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
+// still writes them, so its timing is untouched), and from the enemy's own position a burst of square points flies out instead.
+// v93 (the user: the v91 lattice "looks terrible, the physics is off"; the car's and the Spectar's bursts look right): rebuilt from the
+// reference clips. Measured from the user's iPad recording of the car's explosion: the farthest dots are 37% of the way to where they
+// stop after 0.1 s, 52% after 0.2 s, 61% after 0.3 s, 73% after 0.5 s and 90% after 1 s - the log law of the car's code (EXP_T0) - and the
+// dots are scattered, not on a grid: each has its own speed, from the rim (fastest, spread out all round) down to the slow ones filling the
+// middle (a filled disc). Defender's own clips: the same filled disc of ~130 dots, each dot a constant size, no flicker, and
+// all gone together. So here, exactly the car's law in a smaller, quicker form:
+//  - EEX_N points start at the enemy's centre; each has a direction and a speed share 0..1 (a fraction of the rim's), so the burst
+//    fills in instead of moving as one rigid ring: half of them on the rim (88-100% of the top speed, spaced evenly round the square),
+//    half filling the inside (jittered grid, so no clumps and no holes);
+//  - the distance a point has flown is its share x ln(1 + t/EEX_T0) / ln(1 + EEX_LIFE/EEX_T0): the same curve as the car's
+//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time. Its speed falls in proportion to the distance already flown, ending
+//    at 1/74 of the opening speed, so the points are almost still near the edge;
+//  - the shape is a SQUARE: a point's direction is on a square, not a circle (and the speed share is its Chebyshev distance), so the
+//    formation is a filled square and the rim is the square's outline; it reaches EEX_FRAC of the board's width across as it ends;
+//  - the points that start in the middle (speed share < 0.45) are white (the enemy's ring and light), the rest its crimson #FA0F4B;
+//    constant size (EEX_DOT, square), no flicker; each fades out over its own last 8-30% of the life, so the burst fizzles away.
+// Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Game clock (counted in game steps; it stops while the game is paused or the car blinks); a fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_GRID=6;           // points per side of the formation (6 x 6 = 36; v88: 4 x 4 at half the size - more points so the bigger square stays a lattice, about 9 px apart)
-const EEX_SIZE=48;          // game pixels: width of the formation at its largest, points included (the maze is 226 wide; v88: 24)
-const EEX_DOT=1.5;          // point size, game pixels (square)
-const EEX_LIFE=1.0;         // seconds until the last point is gone (v90: 0.7, v89: 0.6, v88: 0.5; v91 longer so that the slow drift at the edge is seen)
-const EEX_TAU=0.045;        // seconds: v91 momentum. The formation's size follows (1-EEX_CREEP) x (1 - e^(-t/TAU)) + EEX_CREEP x sqrt(t/LIFE): an explosion at
-                            // 835 px/s (of the 40 px it grows) that has lost 90% of its speed by 0.1 s and is 95% out by 0.2 s (v90's logarithm was still creeping
-                            // at 1/36 of its opening speed at the end - a steady-looking crawl, as the user saw on the iPad) ...
-const EEX_CREEP=0.06;       // ... and the last 6% of the radius (2.4 px) is covered by a slow drift over the rest of the life (about 1-2 px a second), the dots
-                            // hanging at 95-100% of their radius, until they fizzle out
-const EEX_HOLD=0.62;        // share of the life at full brightness; then the dots flicker out one by one (and dim) until none is left
-const EEX_RED=[250,15,75],EEX_HOT=[255,255,255]; // the enemy's crimson (the average of enemy.png's body) / the white of its ring (the middle 2 x 2 points)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (the user: 15%; v89-v92: 48 px = 21%)
+const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
+const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_N=40;             // points (the car: 360 over a board 30x the area; fewer here: cleaner)
+const EEX_RING=0.5;         // share of them on the rim
+const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
+const EEX_SCALE=0.5;        // times shorter than the car's explosion: life 2.2 s -> 1.1 s, drag constant 0.03 s -> 0.015 s
+const EEX_LIFE=EXP_LIFE*EEX_SCALE;   // seconds until the last point is gone (1.1 s)
+const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant, scaled (0.015 s)
+const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
+const EEX_RED=[250,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Int32Array(EEX_POOL).fill(-1);
+const eexPX=new Float32Array(EEX_POOL*EEX_N),eexPY=new Float32Array(EEX_POOL*EEX_N),eexFS=new Float32Array(EEX_POOL*EEX_N),eexHotF=new Uint8Array(EEX_POOL*EEX_N); // per burst, per point: direction x speed share (-1..1 square), fade start, white?
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
-const eexCol=[EEX_RED,EEX_HOT].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
+const eexCol=[EEX_RED,EEX_WHITE].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
 function enemyPos(i,t){ // centre (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
   const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
   if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
@@ -1531,20 +1553,32 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     let same=false;for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0&&eexF[k]<4&&Math.abs(eexX[k]-x)<10&&Math.abs(eexY[k]-y)<10){same=true;break;} // the other cell of the same enemy
     if(same)continue;
     let slot=0;for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;} // a free one, or the oldest
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;n++;}
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexSpawn(slot,Math.random);n++;}
   eexPrev.set(v);eexReady=true;m.noEnemyBlob=EEX;return n;
 }
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.round(EEX_LIFE*60);for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0&&++eexF[k]>L)eexF[k]=-1;}
-const eexU=t=>(1-EEX_CREEP)*(1-Math.exp(-t/EEX_TAU))+EEX_CREEP*Math.sqrt(Math.min(1,t/EEX_LIFE)); // fraction of the way out, t seconds in
-function eexBox(k,t){ // [half width of the formation, point spacing] at t seconds: from the enemy's own 8 pixels out to EEX_SIZE (reached as it vanishes)
-  const u=Math.min(1,eexU(Math.max(0,t))),w=8+(EEX_SIZE-8)*u,sp=(w-EEX_DOT)/(EEX_GRID-1);return [w/2,sp];}
+const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
+const eexReach=t=>Math.min(1,eexG(Math.max(0,t))/EEX_G1); // the share of its final distance a point has flown after t seconds: fast at first, then slower and slower
+function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
+  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~2 px at full size), tried 12 times each
+  let n=0;const clear=(x,y)=>{for(let j=0;j<n;j++)if(Math.hypot(PX[o+j]-x,PY[o+j]-y)<SEP)return false;return true;};
+  const put=(make)=>{let x,y;for(let t=0;t<12;t++){[x,y]=make();if(clear(x,y))break;}PX[o+n]=x;PY[o+n]=y;n++;};
+  for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
+    const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=EEX_RIM_MIN+(1-EEX_RIM_MIN)*rnd();
+    return [side===0?c:side===2?-c:f*c,side===1?c:side===3?-c:f*c];});
+  const gx=Math.ceil(Math.sqrt(nf*1.25)),gy=Math.ceil(nf/gx); // the inside: a jittered grid over the square, a few cells left unused at random (no clumps, no holes)
+  const cells=[];for(let a=0;a<gx*gy;a++)cells.push(a);for(let a=cells.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=cells[a];cells[a]=cells[b];cells[b]=t;}
+  for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*EEX_RIM_MIN,((cy+rnd())/gy*2-1)*EEX_RIM_MIN]);}
+  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=0.70+0.22*rnd();}
+}
+function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);}
 function drawEnemyBooms(){
-  if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS));let any=false;
-  for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexF[k]/60,u=t/EEX_LIFE;if(u>=1)continue;
-    const a=u<EEX_HOLD?1:Math.max(0,1-(u-EEX_HOLD)/(1-EEX_HOLD));if(a<=0)continue;any=true;fx.globalAlpha=a;
-    const [hw,sp]=eexBox(k,t),x0=(eexX[k]-hw+EEX_DOT/2)*FXS,y0=(eexY[k]-hw+EEX_DOT/2)*FXS,h=sz/2,G=EEX_GRID,c0=(G-2)/2;
-    for(let gy=0;gy<G;gy++)for(let gx=0;gx<G;gx++){const hot=gx>=c0&&gx<c0+2&&gy>=c0&&gy<c0+2;if(a<1&&((((gx*73856093)^(gy*19349663)^(k*83492791)^(eexF[k]*2654435761))>>>0)%1000)/1000>Math.min(1,a*1.4))continue; /* fizzle: a dot drops out at random, more and more of them */fx.fillStyle=eexCol[hot?1:0];
-      fx.fillRect(Math.round(x0+gx*sp*FXS-h),Math.round(y0+gy*sp*FXS-h),sz,sz);}}
+  if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS)),h=sz/2,ext=(EEX_SIZE-EEX_DOT)/2;let any=false,col=-1;
+  for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexF[k]/60,u=t/EEX_LIFE;if(u>=1)continue;any=true;
+    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N;
+    for(let i=0;i<EEX_N;i++){const a=u<eexFS[o+i]?1:Math.max(0,(1-u)/(1-eexFS[o+i]));if(a<=0)continue;
+      const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=a;
+      fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}}
   if(any)fx.globalAlpha=1;
 }
 
@@ -1574,9 +1608,17 @@ const DEATH_FAST=6;        // game frames run per step while it does (unseen and
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
 let deathScreen=0;         // > 0 while the frozen death picture is kept up (counts frames)
 let blankFromAlive=false; // the car went from alive straight to the blank picture 14 (see the hit check in step)
+// v93: is the car just hit the one after which the game is over? Read from the game's own state AT THE HIT, the way its CarLost routine ($316E)
+// decides: it takes one car off (NCARS $C1) and, with 2 players, swaps to the other one; no cars for whoever comes up = GameOver.
+//   1 player ($C0 != 2): over when NCARS is 1 (or 0)
+//   2 players, player 1 is hit (PLYN $BF = 1): the game loads player 2 next and ends if player 2 has none ($D7) - whatever player 1 has left
+//     (the game's known bug: once player 2 is out, player 1's next car ends the game)
+//   2 players, player 2 is hit: over when player 2 is on the last car AND player 1 has none ($D6)
+// (v90-v92 only looked at $C1 === 1, which in a 2-player game called player 1's last car "the last" while player 2 still had cars.)
+function isLastCar(){const n=m.ram[0xc1];if(m.ram[0xc0]!==2)return n<=1;return m.ram[0xbf]===1?m.ram[0xd7]===0:(n<=1&&m.ram[0xd6]===0);}
 function deathHit(pc){ // the frame the car is hit
   fireOff();
-  if(started){const last=m.ram[0xc1]===1;if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
+  if(started){const last=realGame&&isLastCar();if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
   if(DEATH_BLINKS>0)frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};
   else deathGo(pc);
 }
