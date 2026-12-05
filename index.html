@@ -924,7 +924,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 const ANTS=true;
 const ANTS_DASH=10,ANTS_GAP=5; // game pixels (v93: LONG - 2 of 3 of a side, so a dash turns a corner and covers both sides at once; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path round the square is 4 x 15 = 60 px, so 4 dashes (one per side-length: 10 + 5 = 15) join up exactly at the start
-const ANTS_SPEED=12;          // game pixels a second along the path (unchanged since v87: a dash takes 0.83 s to pass a point now, and the pattern repeats every 1.25 s)
+const ANTS_SPEED=15;          // game pixels a second along the path (v94: 15 - the pattern repeats every 1.00 s and a dash passes a point in 0.67 s; v87-v93: 12, 1.25 s)
 const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
 const nestImg=new Image();let nestOK=false,nestN=0,nestCols=0,nestSpr=null,nestS=0,nestT0=-1;
