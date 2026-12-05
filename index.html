@@ -9,9 +9,19 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" id="manif">
 <meta name="theme-color" content="#000000">
 <title>Targ</title>
+<script>
+// v96: opening index.html?dbg or ?debug also presents as "Targ Debug" (manifest, title, Home Screen name),
+// so a shared debug link can be added to the Home Screen. The normal game (no flag) keeps manifest.webmanifest
+// and the title "Targ". debug.html is the dedicated Home Screen entry; it redirects here with ?dbg.
+if(/[?&](?:dbg|debug)\b/.test(location.search)){
+  var m=document.getElementById('manif');if(m)m.href='debug.webmanifest';
+  document.title='Targ Debug';
+  var t=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(t)t.setAttribute('content','Targ Debug');
+}
+</script>
 <style>
 html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:-apple-system,sans-serif}
 #c{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;height:min(100vh,(100vw - 2*min(22vw,240px))*256/240);height:min(100dvh,(100vw - 2*min(22vw,240px))*256/240);aspect-ratio:240/256}
@@ -286,6 +296,35 @@ const AUDIO_LAG_MAX=0.034; // seconds (2 game frames) of sound queued on top of 
 // eased out over ~1 ms) - a soft dip, not a click; the same smoothing joins the flush at the car's hit; (3) A.stat counts the empty-queue
 // callbacks (shown by ?snd as "queue: N dry, longest M samples") so any pop that still happens can be seen on the device.
 const AUDIO_MARGIN=0.012;  // seconds (about 530 samples, 11 ms) the queue must hold above the hardware's 2048 after every game frame (v95)
+// v96: a lightweight debug event bus and overlay. The user: a realtime window on the code as it runs, not just the
+// sounds. dbg('event_name', detail) records a line the moment something happens. Names match the JS function, the
+// ROM / page state or the constant (deathHit, isLastCar, LAST_CAR_SOUND, HIT_PAIR, nestLive, AIFLAG, ACTIVE, ...),
+// so a line can be mapped straight back to the code. The legend is in the comment at the end of dbgWatch.
+// Cost when the overlay is off: one boolean check and a return - no strings built, nothing stored, no DOM.
+// Switches (in the page address):
+//   ?snd            the live list of playing sounds (v91), plus the v95 queue line; no event log, dbg() is a no-op
+//   ?dbg or ?debug  that sound list AND the event log (the main switch)
+const DBG_SND=/[?&]snd\b/.test(location.search);
+const DBG_LOG=/[?&](?:dbg|debug)\b/.test(location.search);
+const DBG_ON=DBG_SND||DBG_LOG;
+const DBG_LIFE=3000;   // ms an event line stays on screen before it starts to fade
+const DBG_FADE=400;    // ms the fade lasts, then the line is dropped
+const DBG_CAP=14;      // lines shown at once (oldest still-visible ones fall off the bottom)
+const DBG_MERGE=400;   // ms: a repeat of the same name and the same detail within this becomes ×N on the same line
+const dbgLog=[];       // newest first: {name, detail, at, fr, n}
+let dbgFrame=0;          // the game's frameNo, written from dbgWatch (inside the page IIFE); dbg() itself lives outside that IIFE so it cannot read frameNo directly
+function dbg(name,detail){ // the only entry point; call from anywhere. When DBG_LOG is false this returns at once.
+  if(!DBG_LOG)return;
+  const now=performance.now(),fr=dbgFrame,d=detail==null||detail===''?'':String(detail);
+  const top=dbgLog[0];
+  if(top&&top.name===name&&top.detail===d&&now-top.at<DBG_MERGE){top.n++;top.at=now;top.fr=fr;return;}
+  dbgLog.unshift({name,detail:d,at:now,fr,n:1});
+  if(dbgLog.length>DBG_CAP+8)dbgLog.length=DBG_CAP+8;
+}
+function dbgFmt(e){ // one line: " 12.45  deathHit  last gameover ×2"
+  const sec=typeof e.fr==='number'?(e.fr/60).toFixed(2).padStart(6,' '):'  --.--';
+  return sec+'  '+e.name+(e.detail?'  '+e.detail:'')+(e.n>1?'  ×'+e.n:'');
+}
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
   let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,spec=false,specE=0,specP=0,specM=0,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,sr=48000;
@@ -295,10 +334,24 @@ function TargAudio(){
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
   A.hold=false; // while true (Hyperspace / fanfare freeze) the game's own music & siren are silenced
   const voices=[];const DL=new Float32Array(16384);let dw=0;
-  let outL=0,outR=0,offL=0,offR=0,joinFix=false,dryN=0,dryLoud=false; // v95: the last value sent, the join smoothing
-  const stat=A.stat={dry:0,drySamples:0,dryMax:0,last:0,minQ:1e9,topUp:0,topUpSamples:0}; // v95: queue health (shown by ?snd)
+  let outL=0,outR=0,offL=0,offR=0,joinFix=false,dryN=0,dryLoud=false,quietN=0,quietHold=0,stepArmed=false; // v95: the last value sent, the join smoothing; v96 quietN: consecutive quiet samples before a step glitch
+  const stat=A.stat={dry:0,drySamples:0,dryMax:0,last:0,minQ:1e9,topUp:0,topUpSamples:0,
+    flush:0,steps:0,peakStep:0,glitch:null}; // v95 queue health; v96 also latched glitches and the peak sample-to-sample step (shown by ?snd)
+  // v96: a sticky last-glitch record (kind: flush, dry, or a big sample step) plus the peak |Δ| since the page loaded.
+  // Held until the next glitch (never cleared sooner than 10 s, and in practice not auto-cleared at all, so a slow screen
+  // recording still reads the numbers). A "step" glitch is a jump of at least 0.05 from a quiet output (|x|<0.03): that
+  // is the music-start SNAP (0.17 from silence), not the Game Over thunder's own loud transients.
+  const latchGlitch=(kind,extra)=>{
+    if(kind==='flush')stat.flush++;
+    else if(kind==='step')stat.steps++;
+    const snd=[];for(const vo of voices)if(vo.k&&snd.indexOf(vo.k)<0)snd.push(vo.k);
+    const at=(A.gTime||(()=>tick/sr))();
+    stat.glitch={at,kind,step:(extra&&extra.step)||0,n:(extra&&extra.n)||0,sounds:snd,mute:!!A.silence,held:performance.now()};
+    dbg('glitch',kind+(extra&&extra.step?(' '+extra.step.toFixed(3)):'')+(extra&&extra.n?(' '+extra.n+' samples'):'')+' @ '+Number(at).toFixed(2)+'s');
+  };
+  A.gTime=()=>tick/sr; // the page sets this to frameNo/60 so the latch uses game time
   A.rt=()=>true; // the page sets this to "not paused": the floor below is for the real clock; a test that steps by hand keeps the old behaviour
-  A.flushQ=()=>{rd=wr;joinFix=true;}; // empty the queue; the next sound is joined smoothly to where the output was
+  A.flushQ=()=>{rd=wr;joinFix=true;latchGlitch('flush');dbg('flushQ');}; // empty the queue; the next sound is joined smoothly to where the output was
   const TAU=Math.PI*2,nz=()=>Math.random()*2-1,mtof=n=>440*Math.pow(2,(n-69)/12);
   // --- voice factories: each returns a per-sample function f(t) -> sample, or null when finished
   const V={
@@ -383,6 +436,8 @@ function TargAudio(){
     if(fallback){A.play(fallback);return voices[voices.length-1];}return null;};
   A.has=k=>!!(S[k]&&S[k].data);
   A.echoLevel=()=>{let m=0;for(let i=0;i<DL.length;i++)m=Math.max(m,Math.abs(DL[i]));return m;}; // loudest sample in the echo line (test)
+  // v96 test hook: read or set the 1-bit music / tone filter levels (the frozen values that caused the music-start snap)
+  A.musicFilters=(m,t)=>{if(m!=null){mLP=m;if(t!=null)tLP=t;}return [mLP,tLP];};
   A.gainOf=k=>S[k]?S[k].gain:0;
   A.playingKeys=()=>{const o={};for(const v of voices)if(v.k)o[v.k]=(o[v.k]||0)+1;return o;}; // for the ?snd overlay
   // ENEMY HIT: always the same one sound, started again for every hit (see ENEMY_HIT_MAX above)
@@ -393,8 +448,8 @@ function TargAudio(){
   // HIT_PAIR frames, is taken as the same hit.
   let romHits=[],seenHits=[];const HIT_PAIR=6;
   const pairOff=(q)=>{const lim=tick-Math.round(HIT_PAIR*sr/60);while(q.length&&q[0]<lim)q.shift();if(q.length){q.shift();return true;}return false;};
-  A.hitSeen=()=>{if(tick<deathMute)return false;if(pairOff(romHits))return false;A.enemyHit();seenHits.push(tick);return true;};
-  A.hitRom=()=>{if(pairOff(seenHits))return;A.enemyHit();romHits.push(tick);};
+  A.hitSeen=()=>{if(tick<deathMute)return false;if(pairOff(romHits)){dbg('HIT_PAIR','hitSeen');return false;}A.enemyHit();seenHits.push(tick);dbg('enemyHit','hitSeen');return true;};
+  A.hitRom=()=>{if(pairOff(seenHits)){dbg('HIT_PAIR','hitRom');return;}A.enemyHit();romHits.push(tick);dbg('enemyHit','hitRom');};
   A.enemyHit=()=>{
     if(!A.has('ehit1')){A.sample('ehit1','crash');return null;} // file missing or not decoded yet: the old synthesized crash
     for(let i=hits.length-1;i>=0;i--)if(!A.playing(hits[i]))hits.splice(i,1); // forget copies that have finished
@@ -418,7 +473,7 @@ function TargAudio(){
   // the death scream plays alone: every other sound is silent (10 ms fade) until it ends - or, with A.screamSolo
   // 'freeze', only until the board moves again (A.screamFree() is called then)
   A.screamSolo='scream';A.screamV=null;
-  A.scream=()=>{const v=A.deathScream();if(v){v.pri=true;v.solo=true;A.screamV=v;}return v;};
+  A.scream=()=>{const v=A.deathScream();if(v){v.pri=true;v.solo=true;A.screamV=v;dbg('scream',v.k||'');}return v;};
   A.screamFree=()=>{if(A.screamSolo==='freeze'&&A.screamV)A.screamV.solo=false;};
   A.playing=vo=>!!vo&&voices.includes(vo);
   // where a recorded sound becomes inaudible (below about -50 dB), in seconds: used to line sounds up end to end
@@ -444,8 +499,8 @@ function TargAudio(){
   A.stop=vo=>{if(!vo||vo.fade)return;vo.fade=true;const f=vo.f;let g=1;vo.f=t=>{g-=1/(sr*0.08);if(g<=0)return null;const s=f(t);vo.sg=g;return s===null?null:s*g;};}; // vo.sg: the fade, applied to the right side in the mixer
   // Targ_ASMR: starts when the Game Over sound ends and loops on through the attract mode, until a coin goes in or START
   // is pressed (A.endLoopOff). Only one copy ever plays.
-  let endLoop=null;A.endLoopOn=delay=>{if(endLoop&&voices.includes(endLoop))return;endLoop=A.repeat('asmr',delay);if(endLoop)endLoop.bg=true;}; // bg: crashes in the attract-mode demo play over it without cutting it out
-  A.endLoopOff=()=>{if(endLoop){A.stop(endLoop);endLoop=null;}};
+  let endLoop=null;A.endLoopOn=delay=>{if(endLoop&&voices.includes(endLoop))return;endLoop=A.repeat('asmr',delay);if(endLoop)endLoop.bg=true;dbg('endLoopOn',delay?('in '+Number(delay).toFixed(2)+' s'):'now');}; // bg: crashes in the attract-mode demo play over it without cutting it out
+  A.endLoopOff=()=>{if(endLoop){A.stop(endLoop);endLoop=null;dbg('endLoopOff');}};
   // the player's car was hit: play the Crash sound, and keep the game's own explosion/"enemy destroyed"
   // effects quiet while the car's death plays out (it is the player who died, not an enemy)
   // on the last car the Game Over sound replaces the Crash sound and rings on through the END OF GAME screen
@@ -459,25 +514,33 @@ function TargAudio(){
   A.silence=false;A.deferred=[];A.lastDeath=false;A.lastSound='gameover';A.overEnd=0;
   A.longOK=true;A.longPend=0; // v90: the LONG growl waits 2 frames: in a real game the ROM only sends it as the car is hit (the frame before or the same frame), so a death that follows cancels it
   A.longTick=()=>{if(A.longPend&&--A.longPend===0&&!A.silence)A.play('long');}; // v90: the game's LONG rumble (synthesized, a deep growl) only in a real game - set from the page (realGame)
-  A.deathStart=last=>{A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
+  A.deathStart=last=>{dbg('deathStart',last?('last '+A.lastSound):'crash');A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
     A.silence=true;for(let i=voices.length-1;i>=0;i--)if(!voices[i].bg)voices.splice(i,1); // everything already playing stops at once (masked by the crash starting)
     // v91 (the user heard the tail of the car's skid after the explosion): cutting the voices is not enough - what they had already
     // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
     // repeat) played on. Both are emptied here, so the very next sound is the car's own.
     A.flushQ();DL.fill(0);dw=0; // (v95: flushQ = rd=wr, plus a smooth join)
+    // v96: the 1-bit game-music and tone filters (mLP, tLP) were left frozen while A.silence skipped their update.
+    // When the END OF GAME screen called deathEnd, those leftover levels (up to ±0.14, plus the tone) jumped back onto
+    // the mono mid bus in one sample. The DC blocker (0.995) turned that step into a loud SNAP - a mono impulse of
+    // about 0.17 that decayed in ~10 ms - exactly as the ASMR loop started (endLoopOn is called from deathEnd; in the
+    // user's close-up, ?snd went from "(silent) | death-mute" to "asmr" with the queue still healthy: 0 dry, 38 top-ups,
+    // ~30-44 ms queued). The ASMR file itself starts near zero and is stereo; the snap was mono, so it was not the
+    // music's first sample. Clearing the filters here matches emptying the echo line: nothing leftover when sound returns.
+    mLP=0;tLP=0;
     // v93: the car's own death sound, from the collision frame, and ONLY that one: player_hit.wav for a car that is not the last;
     // for the last car A.lastSound - 'gameover' (Game_Over.mp3, the big low boom that played at the final crash up to v87, -6 LUFS) or
     // 'carDies' (car_dies.m4a, a flat noise rumble) - and never player_hit. See the note by LAST_CAR_SOUND in the page.
     const lk=last&&A.has(A.lastSound)?A.lastSound:'crash';
     const v=A.sample(lk,'crash');A.overEnd=last&&lk!=='crash'?tick+Math.round(sr*A.audEnd(lk)):0; // when the last car's sound ends
 if(v){v.pri=true;v.solo=true;v.keep=true;}
-    if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});}}
+    if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});dbg('tauntQueued',ok[i]);}}
     return v;};
-  A.deathEnd=()=>{if(!A.silence)return;A.silence=false;deathMute=tick+Math.round(sr*0.5);
+  A.deathEnd=()=>{if(!A.silence)return;A.silence=false;deathMute=tick+Math.round(sr*0.5);dbg('deathEnd',A.lastDeath?'last':'');
     if(A.lastDeath){ // v93: the Game Over sound already played, from the hit; now the screen has come: the after-game loop follows it (immediately if it has ended)
       if(!A.has(A.lastSound)||A.overEnd===0){A.sample('gameover','gameover');if(A.has('gameover'))A.endLoopOn(A.audEnd('gameover'));}
       else A.endLoopOn(Math.max(0,(A.overEnd-tick)/sr));}
-    else{const t=A.deferred.filter(d=>tick-d.at<sr*A.tauntStale).pop();if(t){const tv=A.sample(t.k,null,A.tauntGap);if(tv)tv.pri=true;}}
+    else{const kept=[],stale=A.tauntStale;for(const d of A.deferred){if(tick-d.at<sr*stale)kept.push(d);else dbg('tauntDropped',d.k+' >'+stale+' s');}const t=kept.pop();if(t){const tv=A.sample(t.k,null,A.tauntGap);if(tv){tv.pri=true;dbg('tauntPlayed',t.k);}}}
     A.deferred=[];};
   A.tauntStale=15; // seconds: a taunt held back longer than this (a very long death) is dropped instead
   A.muteSpec=sec=>{specMute=tick+Math.round(sec*sr);};
@@ -492,13 +555,23 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
       // back (or after a flush - joinFix) the difference between where the output was and where the new sound starts is added on and eased out
       // (offL/offR x0.97 a sample = gone in ~1 ms), so the join is continuous: a soft dip instead of a click.
       for(let i=0;i<o.length;i++){
+        const prevL=outL,prevR=outR;
         if(rd!==wr){let l=on?RB[rd]:0,r=on?RBR[rd]:0;rd=(rd+1)&32767;
           if(dryN||joinFix){offL=outL-l;offR=outR-r;
-            if(dryN&&dryLoud){stat.dry++;stat.drySamples+=dryN;if(dryN>stat.dryMax)stat.dryMax=dryN;stat.last=dryN;} // an empty queue while sound was playing: counted when it ends
+            if(dryN&&dryLoud){stat.dry++;stat.drySamples+=dryN;if(dryN>stat.dryMax)stat.dryMax=dryN;stat.last=dryN;latchGlitch('dry',{n:dryN});dbg('queueDry',dryN+' samples');} // an empty queue while sound was playing: counted when it ends
             dryN=0;joinFix=false;}
           if(offL!==0||offR!==0){l+=offL;r+=offR;offL*=0.97;offR*=0.97;if(Math.abs(offL)<1e-5)offL=0;if(Math.abs(offR)<1e-5)offR=0;}
           o[i]=outL=l;oR[i]=outR=r;}
-        else{if(!dryN)dryLoud=Math.abs(outL)>1e-3||Math.abs(outR)>1e-3;dryN++;outL*=0.985;outR*=0.985;o[i]=outL;oR[i]=outR;}} // (dryN carries over from block to block)
+        else{if(!dryN)dryLoud=Math.abs(outL)>1e-3||Math.abs(outR)>1e-3;dryN++;outL*=0.985;outR*=0.985;o[i]=outL;oR[i]=outR;} // (dryN carries over from block to block)
+        // v96: peak sample-to-sample step since load. A "step" glitch is a jump of at least 0.05 after at least 5 ms
+        // of quiet output - the music-start SNAP, a hard cut - not a zero-crossing in a sound that is already playing
+        // (a single sample near 0 with a 0.05 neighbour is normal for a shot or the thunder).
+        const d=Math.max(Math.abs(outL-prevL),Math.abs(outR-prevR));if(d>stat.peakStep)stat.peakStep=d;
+        if(Math.max(Math.abs(prevL),Math.abs(prevR))<0.025){quietN++;if(quietN>=Math.round(sr*0.005))stepArmed=true;quietHold=0;}
+        else{if(stepArmed&&d>=0.05){latchGlitch('step',{step:d});stepArmed=false;quietN=0;quietHold=0;}
+          // 1 ms of un-quiet output disarms (so zero-crossings in a sound already playing are not glitches);
+          // the grace keeps the SNAP's 0.025 precursor from hiding the jump
+          else if(++quietHold>=Math.round(sr*0.001)){stepArmed=false;quietN=0;quietHold=0;}}}
       stat.minQ=Math.min(stat.minQ,((wr-rd+32768)&32767));};
     node.connect(ctx.destination);for(const k in S)decode(k);};
   let woke=false;
@@ -535,7 +608,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     // continuing the same voices (extra = 0 whenever the queue is healthy, so nothing changes then; none in a hand-stepped test, see A.rt).
     // Only when the hardware's next call (every 2048 samples) falls before the next game frame (A.cbSoon): a frame right AFTER a call needs no
     // cushion - the next frame adds to it before the next call - and asking for one there would only add delay to every sound (measured: +30 ms).
-    let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}}
+    let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}} // v96: counted on the sticky ?snd line (top-ups N), not logged as an event every time - a slow recording could not catch those, and they crowded out game events
     for(let k=0;k<n+extra;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
       tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
       if(!A.hold&&!A.quiet&&!A.silence){
@@ -574,6 +647,7 @@ for(const [n,o] of parts)prog.set(await get(n),o);
 if(prog[0x1D10-0x1800]===0xC9&&prog[0x1D11-0x1800]===0x09)prog[0x1D11-0x1800]=0x99;
 const m=new TargMachine({prog,sprites:await get('hrl_11d-1.11d')});m.reset();window.m=m;
 const au=new TargAudio();window.au=au;au.create();au.rt=()=>!paused; // (paused: the page's pause flag; hand-stepped tests set it)
+au.gTime=()=>frameNo/60; // v96: last-glitch time on ?snd is game time (seconds at 60 frames)
 // robot taunts: when a car is lost and the screen has to be played again, TAUNT_ODDS is the chance (0.2 = 1 in 5) that
 // one of these is heard, picked at random (never the same one twice in a row). It starts TAUNT_GAP s after the crash
 // sound has finished. [file, volume]: the volumes even out the files' different loudness.
@@ -706,7 +780,7 @@ function hyperspace(){
   if(frozen||cd>0||!started||!alive())return;
   const to=pickSpot();if(!to)return;
   frozen={type:'hyper',f:0,dur:HY_DUR,mid:HY_MID,from:{x:m.ram[0x1c],y:m.ram[0x1d]},to,col:m.palette[0]};
-  cd=CD_FRAMES;au.hold=true;au.sample('hyper','hyper');
+  cd=CD_FRAMES;au.hold=true;au.sample('hyper','hyper');dbg('hyperspace');
 }
 function hyperTick(z){
   z.f++;
@@ -720,7 +794,7 @@ function hyperTick(z){
 let prevB1=0,fanfareIn=0;
 function clearCheck(){
   const b=m.ram[0xb1];
-  if(started&&boardUp()&&prevB1===1&&b===0&&!fanfareIn){fanfareIn=24;} // let the last explosion show first
+  if(started&&boardUp()&&prevB1===1&&b===0&&!fanfareIn){fanfareIn=24;dbg('screenClear');} // let the last explosion show first
   prevB1=b;
   if(fanfareIn&&--fanfareIn===0){if(annV){au.stop(annV);annV=null;}frozen={type:'fan',f:0,dur:FAN_DUR,parts:[],arm:false,skip:false};au.hold=true;
     // recorded trumpet fanfare (once) + fireworks booms/crackle, and DayTrip10 started so that it ends exactly where the trumpets end
@@ -963,17 +1037,18 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
-const ANTS_DASH=10,ANTS_GAP=5; // game pixels (v93: LONG - 2 of 3 of a side, so a dash turns a corner and covers both sides at once; v90: 1.5 and 1.5; v87-v89: 3 and 3).
-  // The path round the square is 4 x 15 = 60 px, so 4 dashes (one per side-length: 10 + 5 = 15) join up exactly at the start
-const ANTS_SPEED=15;          // game pixels a second along the path (v94: 15 - the pattern repeats every 1.00 s and a dash passes a point in 0.67 s; v87-v93: 12, 1.25 s)
+const ANTS_DASH=10,ANTS_GAP=10; // game pixels (v96: dash and gap the SAME length and the same thickness; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
+  // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. 10 + 10 = 20, and 60/20 = 3, so 3 dashes and 3 gaps
+  // join up exactly at the start. A 10-px dash is still 2/3 of a side, so it wraps a corner and covers both sides at once, as before.
+const ANTS_SPEED=25;          // game pixels a second along the path (v96: 25 - the 20-px pattern repeats every 800 ms, a full lap of the 60-px square takes 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
 //   state 1: white  #FFFFFF dashes on black #000000 gaps.
 // "Flashing three times in one second": read as 3 full cycles a second (state 0 then state 1, 3 times), so the period is 1/3 s and each
 // colour state lasts half of that, 166.7 ms = exactly 10 game frames (60 a second) - slow enough to be seen as a flash, not a blur
-// (the fastest flicker the eye fuses into a blur is above ~15-20 changes a second; this is 6 changes a second). 1 s is also the marching
-// loop (the 15-px dash+gap pattern at 15 px a second repeats every 1000 ms), so a whole second holds exactly 3 flash cycles and 1 march loop.
+// (the fastest flicker the eye fuses into a blur is above ~15-20 changes a second; this is 6 changes a second). The march (v96: 25 px/s, a 20-px
+// pattern, 800 ms a repeat) is independent of this flash rate: 3 flash cycles take 1 s, and a march repeat takes 0.8 s.
 // The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
 // and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
 const ANTS_FLASH_PERIOD=1/3;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (3 flashes a second)
@@ -1003,6 +1078,9 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
   if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
     const flip=antsState(animT-nestT0); // 0: yellow dashes / red gaps, 1: white dashes / black gaps (v95)
+    // both colours are the same stroke: lineWidth FXS (1 game pixel), butt caps, miter corners. The gap colour is a full strokeRect
+    // underneath; the dash colour is the same strokeRect with a dash pattern of ANTS_DASH / ANTS_GAP (equal in v96), so a gap is the
+    // under-stroke showing through - the same thickness as the dash, including at the four corners, in both flash states.
     fx.lineWidth=FXS;fx.lineCap='butt';fx.lineJoin='miter';fx.setLineDash([]);fx.strokeStyle=flip?ANTS_BLACK:ANTS_RED;fx.strokeRect(X-o,Y-o,w,w);
     // strokeRect runs clockwise from the top-left corner; a growing dash offset moves the dashes back along it (anticlockwise)
     const per=(ANTS_DASH+ANTS_GAP)*FXS,d=((animT-nestT0)/1000*ANTS_SPEED*FXS)%per;
@@ -1283,7 +1361,7 @@ function bonusCheck(){
   if(!inGame||sc<t.prev)t.won=freeReached(sc); // not playing, or the score went back down (a new game): start counting from here, award nothing
   else{const due=freeReached(sc);
     if(due>t.won){const add=due-t.won;t.won=due;
-      const n=Math.min(m.ram[0xc1]+add,9);m.ram[0xc1]=n; // the game holds at most 9 cars
+      const n=Math.min(m.ram[0xc1]+add,9);m.ram[0xc1]=n;dbg('bonusCar','+'+add+' now '+n+' (score '+sc+')'); // the game holds at most 9 cars
       if(boardUp())for(let i=0;i<6;i++)m.vram[32+10+i]=i<n?0x64:0x20; // refresh the car icons right away (on other screens the game redraws them itself)
       const v=au.sample('freeman','fanfare');if(v&&'amp' in v){freeVs.push(v);if(freeVs.length>8)freeVs.shift();freeDuck();}}}
   t.prev=sc;
@@ -1313,8 +1391,8 @@ function nestLive(){return nestRun>=NEST_CONFIRM?nestAt():-1;} // the stirring n
 function spectarCheck(){
   const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e],n0=nestAt();
   nestRun=n0>=0?nestRun+1:0;const n=nestLive();
-  if(n>=0&&nestLiveWas<0&&nestQuiet>=ANNOUNCE_REARM&&play&&realGame&&frameNo-annLast>=ANNOUNCE_GAP){annV=au.sample(au.has('announce')?'announce':'spectar','warn');annLast=frameNo;}
-  if(annV&&n<0&&nestLiveWas>=0&&!(f&0x20)){au.stop(annV);annV=null;} // v90: the stirring stopped and nobody came out (screen cleared, car lost): the roar stops too
+  if(n>=0&&nestLiveWas<0&&nestQuiet>=ANNOUNCE_REARM&&play&&realGame&&frameNo-annLast>=ANNOUNCE_GAP){annV=au.sample(au.has('announce')?'announce':'spectar','warn');annLast=frameNo;dbg('announce',annV&&annV.k||'');}
+  if(annV&&n<0&&nestLiveWas>=0&&!(f&0x20)){au.stop(annV);annV=null;dbg('announceCut');dbg('hatchCancel');} // v90: the stirring stopped and nobody came out (screen cleared, car lost): the roar stops too
   if(annV&&!au.playing(annV))annV=null;au.longOK=realGame;
   if(n>=0)nestQuiet=0;else if(n0<0)nestQuiet++;nestLiveWas=n;
   let on=false;if(play&&(f&0x20)&&!spectarShown)for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
@@ -1406,7 +1484,7 @@ function ohmCheck(){
 // ---------- coin: recorded coin-drop instead of the game's beep ----------
 let prevCoin=0,coinMute=0;
 function coinCheck(){
-  if(I.coin&&!prevCoin){au.endLoopOff();au.sample('coin');} // a coin also ends the after-game loop
+  if(I.coin&&!prevCoin){au.endLoopOff();au.sample('coin');dbg('coin');} // a coin also ends the after-game loop
   if(I.coin)coinMute=30;else if(coinMute>0)coinMute--; // the game's own coin beep stays silent until 0.5 s after the button is let go
   prevCoin=I.coin;
 }
@@ -1415,7 +1493,7 @@ function coinCheck(){
 let introArmed=false,prevStart=0,introIn=0;
 function introCheck(){
   const st=I.start1||I.start2,inGame=boardUp()&&m.ram[0xc1]>0;
-  if(st&&!prevStart){au.endLoopOff();if(!inGame)introArmed=true;} // START ends the after-game loop; pressed while no game is running, it arms the intro
+  if(st&&!prevStart){au.endLoopOff();if(!inGame)introArmed=true;dbg(I.start2&&!I.start1?'start2':'start1');} // START ends the after-game loop; pressed while no game is running, it arms the intro
   prevStart=st;
   if(introArmed&&inGame&&alive()){introArmed=false;realGame=true;const v=au.pri('alarm');introIn=v?Math.max(1,Math.round(au.dur('alarm')*60)):1;} // alarm ...
   if(introIn&&--introIn===0)au.pri('intruder'); // ... then the announcement as soon as the alarm ends
@@ -1429,7 +1507,7 @@ const BONUS_GAME_FRAMES=130;let bonusUp=false,bonusV=null,gjV=null,bonusHoldIn=0
 const bonusScreen=()=>!boardUp()&&m.vram[10*32+11]===0x45&&m.vram[10*32+12]===0x58&&m.vram[16*32+14]===0x42&&m.vram[16*32+15]===0x4f;
 function bonusScreenCheck(){
   const up=bonusScreen();
-  if(up&&!bonusUp&&started){bonusV=au.sample('bonus');let d=au.dur('bonus');
+  if(up&&!bonusUp&&started){dbg('bonusScreen','up');bonusV=au.sample('bonus');let d=au.dur('bonus');
     gjV=bonusV?au.sample('goodjob',null,d/2):null;if(gjV)d=Math.max(d,d/2+au.dur('goodjob'));// "Good Job" joins in halfway through the fanfare
     if(bonusV&&d>0){bonusHoldIn=12;bonusUp=true;bonusLen=Math.max(0,Math.round(d*60)-BONUS_GAME_FRAMES);}}
   if(up){const v=m.ram[0xc3];if(v>=0x10&&m.vram[19*32+14]===0x30){m.vram[19*32+12]=0x30|(v>>4);m.vram[19*32+13]=0x30|(v&15);}}
@@ -1567,7 +1645,7 @@ function drawBoom(){ // the points of light, on top of everything
 //    fills in instead of moving as one rigid ring: half of them on the rim (88-100% of the top speed, spaced evenly round the square),
 //    half filling the inside (jittered grid, so no clumps and no holes);
 //  - the distance a point has flown is its share x ln(1 + t/EEX_T0) / ln(1 + EEX_LIFE/EEX_T0): the same curve as the car's
-//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time (v95: 0.8 s). Its speed falls in proportion to the distance already flown, ending
+//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time (v96: 0.5 s). Its speed falls in proportion to the distance already flown, ending
 //    at 1/74 of the opening speed, so the points are almost still near the edge;
 //  - the shape is a SQUARE: a point's direction is on a square, not a circle (and the speed share is its Chebyshev distance), so the
 //    formation is a filled square and the rim is the square's outline; it reaches EEX_FRAC of the board's width across as it ends;
@@ -1582,16 +1660,16 @@ const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_
 const EEX_N=40;             // points (the car: 360 over a board 30x the area; fewer here: cleaner)
 const EEX_RING=0.5;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
-// v95 (the user: "from 1,100 ms to 800 ms, from the hit until the last point disappears"): the burst lasts EEX_LIFE = 0.8 s = exactly 48
-// game frames (the point that fades last is gone on the 48th frame after the hit; the sound and the burst start on the same frame).
+// v96 (the user: shorten the burst again): EEX_LIFE = 0.5 s = exactly 30 game frames, from the hit until the last point disappears
+// (the point that fades last is gone on the 30th frame after the hit; the sound and the burst start on the same frame).
 // The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
-// same factor as the life. The car's own numbers are EXP_LIFE 2.2 s and EXP_T0 0.03 s (ratio 73.3); here 0.8 s and 0.8/2.2*0.03 =
-// 0.010909 s (the same ratio 73.3, speed again falling to 1/74 of the opening speed by the end). v93/v94 used life 1.1 s, T0 0.015 s.
-// What changes with it is only the pace: every point reaches each share of its final distance in 0.8/1.1 = 73% of the old time (it is
-// 62% of the way at 0.147 s, was 0.2 s; 82% at 0.364 s, was 0.5 s) and the opening speed rises from 244 to 336 px/s.
-const EEX_LIFE=0.8;                  // seconds, hit to the last point gone (was 1.1 s in v93/v94)
-const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.3636: times shorter than the car's explosion (the car's 2.2 s -> 0.8 s)
-const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.010909 s), so the curve keeps its shape
+// same factor as the life. The car's own numbers are EXP_LIFE 2.2 s and EXP_T0 0.03 s (ratio 73.3); here 0.5 s and 0.5/2.2*0.03 =
+// 0.006818 s (the same ratio 73.3, speed again falling to 1/74 of the opening speed by the end). v95 used life 0.8 s, T0 0.010909 s;
+// v93/v94 used 1.1 s and 0.015 s. Only the pace changes: every point reaches each share of its final distance in 0.5/0.8 = 62.5% of
+// the v95 time, and the opening speed rises from 332 to about 531 px/s.
+const EEX_LIFE=0.5;                  // seconds, hit to the last point gone (v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
+const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.2273: times shorter than the car's explosion (the car's 2.2 s -> 0.5 s)
+const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.006818 s), so the curve keeps its shape
 const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
 const EEX_RED=[250,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 const EEX_POOL=12;
@@ -1632,7 +1710,7 @@ function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -
   for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*EEX_RIM_MIN,((cy+rnd())/gy*2-1)*EEX_RIM_MIN]);}
   for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=0.70+0.22*rnd();}
 }
-function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);}
+function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
   if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS)),h=sz/2,ext=(EEX_SIZE-EEX_DOT)/2;let any=false,col=-1;
   for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexF[k]/60,u=t/EEX_LIFE;if(u>=1)continue;any=true;
@@ -1679,11 +1757,13 @@ let blankFromAlive=false; // the car went from alive straight to the blank pictu
 function isLastCar(){const n=m.ram[0xc1];if(m.ram[0xc0]!==2)return n<=1;return m.ram[0xbf]===1?m.ram[0xd7]===0:(n<=1&&m.ram[0xd6]===0);}
 function deathHit(pc){ // the frame the car is hit
   fireOff();
-  if(started){const last=realGame&&isLastCar();if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
+  if(started){const last=realGame&&isLastCar();dbg('deathHit',(last?'last':'car')+' isLastCar='+isLastCar()+' '+LAST_CAR_SOUND+(blankFromAlive?' blankFromAlive':''));if(blankFromAlive)dbg('blankFromAlive');
+    if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
   if(DEATH_BLINKS>0)frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};
   else deathGo(pc);
 }
 function deathGo(pc){ // the explosion, at the end of the white blinks
+  dbg('deathGo');
   boomStart(228-m.s1x,244-m.s1y); // from the car's centre: the Defender-style explosion (also in the attract demo)
   if(!started)return;
   fireOff();frozen={type:'death',f:0,dur:DEATH_HOLD,pc0:pc};au.hold=true;
@@ -1708,6 +1788,7 @@ function blinkSprite(pc,S){ // a solid white silhouette of the car picture (the 
   g.globalCompositeOperation='source-in';g.fillStyle='#fff';g.fillRect(0,0,S,S);blinkSpr=c;blinkKey=key;return c;
 }
 function step(){
+  if(DBG_LOG)dbgFrame=frameNo;
   boomTick();enemyBoomTick();m.noBlocky=EXP_HIDE_BLOCKY;
   if(cd>0)cd--;
   freeDuck();ohmCheck();
@@ -1720,12 +1801,12 @@ function step(){
     else if(frozen.type==='blink'){if(++frozen.f>=frozen.dur){const z=frozen;frozen=null;deathGo(z.pc0);}} // the white blinks, then the explosion
     else if(frozen.type==='hold'){++frozen.f;if(frozen.f>=frozen.dur&&!(frozen.spec&&frozen.f<SPEC_KILL_MAX&&au.playing(au.screamV))){if(frozen.spec)au.screamFree();frozen=null;}} // bonus screen / Spectar kill held (no button skips it); a Spectar kill waits for its scream to end
     else{const z=frozen; // screen-clear celebration: always plays in full, FIRE does not cut it short
-      if(++z.f>=z.dur)fanEnd();}return;}
+      if(++z.f>=z.dur)fanEnd();}dbgWatch();return;}
   if(deathScreen){for(let k=1;k<DEATH_FAST&&boardUp();k++){m.frame();frameNo++;}sev.length=0;} // unseen, unheard: hurry the game on to its next screen
   const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;m.frame();
   frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; // the game adds 1 to $A8 when a Spectar is shot (and only then)
-  {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
+  {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){dbg('spectarKill');const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen){frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};dbg('killHold',SPEC_KILL_HOLD+' frames');}}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
   // Car hit by an enemy: the game switches the car to its explosion pictures, 8-13. (It also briefly shows picture 14,
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
   // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
@@ -1745,12 +1826,142 @@ function step(){
   if(ghostStep()===2&&!au.has('fire'))au.play('shoot');turnStep();skidCheck();fireCheck();
   if(fireV&&m.ram[0xb1]===0)fireOff();
   clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();deathScreenCheck();
+  dbgWatch();
 }
 // v91: add ?snd to the page address to see, top left, every sound playing right now (name x copies) - to tell on the device which one is
 // really heard (stomp_lower, earth_ohm 'ohm', ...). Off unless asked for.
-let sndDbg=null,sndDbgT=0;
-if(/[?&]snd\b/.test(location.search)){sndDbg=document.createElement('div');sndDbg.style.cssText='position:fixed;left:4px;top:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:3px 5px;white-space:pre;pointer-events:none';document.body.appendChild(sndDbg);}
-function sndDbgUpdate(t){if(!sndDbg||t-sndDbgT<100)return;sndDbgT=t;const o=au.playingKeys();sndDbg.textContent=(Object.keys(o).map(k=>k+(o[k]>1?' x'+o[k]:'')).join('\n')||'(silent)')+'\n'+(stompOn?'stomps ON':'stomps off')+(au.silence?' | death-mute':'')+(()=>{const q=au.stat;return '\nqueue: '+q.dry+' dry (longest '+q.dryMax+' samples), floor top-ups '+q.topUp+', now '+Math.round(au.lat()*1000)+' ms';})();}
+// v96: ?dbg / ?debug shows that list AND a live event log (see the dbg() bus at the top of this script). The overlay is a
+// column at the top left, small monospace on a translucent background, pointer-events none, so it can be read on an iPad
+// in landscape without covering the controls or eating taps. Events fade after DBG_LIFE ms; at most DBG_CAP lines show.
+let sndDbg=null,sndDbgT=0,sndDbgEv=null,sndDbgSnd=null;
+if(DBG_ON){sndDbg=document.createElement('div');sndDbg.style.cssText='position:fixed;left:4px;top:4px;z-index:99;font:9px/1.25 ui-monospace,Menlo,Consolas,monospace;color:#b8ffb8;background:rgba(0,0,0,.72);padding:4px 6px;pointer-events:none;max-width:min(230px,20vw);max-height:92vh;overflow:hidden;border-radius:3px;white-space:pre-wrap;word-break:break-word';
+  sndDbgSnd=document.createElement('div');sndDbg.appendChild(sndDbgSnd);
+  if(DBG_LOG){const h=document.createElement('div');h.textContent='— events —';h.style.cssText='color:#8cf;margin:4px 0 2px';sndDbg.appendChild(h);sndDbgEv=document.createElement('div');sndDbgEv.style.color='#e8e8e8';sndDbg.appendChild(sndDbgEv);}
+  document.body.appendChild(sndDbg);}
+function sndDbgUpdate(t){if(!sndDbg||t-sndDbgT<80)return;sndDbgT=t;
+  const o=au.playingKeys(),q=au.stat;
+  // v96: latched audio diagnostics - cumulative counts, peak sample-to-sample step, and the last glitch (kind, game time,
+  // sounds that were playing). No live queue-latency in milliseconds: that number changes every frame and a slow screen
+  // recorder never catches it. These values stay put for at least 10 s, and the last-glitch line until the next glitch.
+  const g=q.glitch,snds=g&&g.sounds&&g.sounds.length?g.sounds.join(','):(g?'(silent)':'');
+  const last=g?('last glitch  '+Number(g.at).toFixed(2)+' s  '+g.kind+(g.kind==='step'?(' '+g.step.toFixed(3)):'')+(g.kind==='dry'?(' '+g.n+' samples'):'')+'\n  '+snds+(g.mute?' | death-mute':'')):'last glitch  (none)';
+  sndDbgSnd.textContent='— sounds —\n'+(Object.keys(o).map(k=>k+(o[k]>1?' x'+o[k]:'')).join('\n')||'(silent)')+'\n'+(stompOn?'stomps ON':'stomps off')+(au.silence?' | death-mute':'')+'\nflushes '+((q.flush||0)|0)+'  dry '+(q.dry|0)+'  steps '+((q.steps||0)|0)+'\ntop-ups '+(q.topUp|0)+'  longest dry '+(q.dryMax|0)+'\npeak step '+(q.peakStep||0).toFixed(3)+'\n'+last;
+  if(!sndDbgEv)return;
+  const now=performance.now();
+  for(let i=dbgLog.length-1;i>=0;i--)if(now-dbgLog[i].at>DBG_LIFE+DBG_FADE)dbgLog.splice(i,1);
+  const vis=dbgLog.filter(e=>now-e.at<=DBG_LIFE+DBG_FADE).slice(0,DBG_CAP);
+  let html='';for(const e of vis){const age=now-e.at,op=age<=DBG_LIFE?1:Math.max(0,1-(age-DBG_LIFE)/DBG_FADE);
+    html+='<div style="opacity:'+op.toFixed(2)+'">'+dbgFmt(e).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';}
+  sndDbgEv.innerHTML=html||'<div style="opacity:.45">(no events yet)</div>';}
+
+// v96: once per game step (and once per freeze tick), watch the ROM and page state and dbg() a line when something changes.
+// This is how credits, the wave (NPOINT), whose turn, enemies left, hunt / redMode, attract vs a real game, the nest and the
+// ants, GET READY / GAME OVER, freezes, skid / stomp / ohm, and pause all show up without a hook in every writer.
+// dbg() itself is a no-op when ?dbg is off, and this function returns at once then too.
+let dbgPrev=null;
+function dbgWatch(){
+  if(!DBG_LOG)return;
+  dbgFrame=frameNo;
+  const r=m.ram,bcd=v=>(v>>4)*10+(v&15);
+  // a few rows of the current screen's text, enough to see GET READY / END OF GAME / EXTRA CREDIT / EXTENDED PLAY
+  let txt='';if(!boardUp()){const bits=[];for(let row=8;row<24;row++){let s='';for(let c=4;c<28;c++){const t=m.vram[row*32+c];s+=t>=0x20&&t<0x5b?String.fromCharCode(t):' ';}s=s.replace(/\s+/g,' ').trim();if(/GET READY|END OF GAME|EXTRA CREDIT|EXTENDED PLAY/.test(s)&&bits.indexOf(s)<0)bits.push(s);}txt=bits.join(' | ');}
+  const cur={
+    CREDITS:bcd(r[0xa1]),COINCNT:r[0xa0],
+    gameInProgress:!!(r[0xa7]&0x80),
+    hatch:!!(r[0x3e]&0x20),
+    ACTIVE:r[0xb1],NPOINT:r[0xc3],
+    PLYN:r[0xbf],NPLYRS:r[0xc0],NCARS:r[0xc1],
+    board:boardUp(),alive:alive(),
+    realGame:!!realGame,started:!!started,
+    freeze:frozen?frozen.type+(frozen.spec?' spec':''):'',
+    deathScreen:deathScreen>0,
+    bonusScreen:!!bonusUp,
+    nest:nestLive(),
+    redMode:!!(typeof redMode!=='undefined'&&redMode),
+    paused:!!paused,stompOn:!!stompOn,skid:!!skidding,ohm:!!ohmV
+  };
+  const p=dbgPrev;dbgPrev=cur;if(!p){return;} // the first snapshot is the baseline; nothing is "new" yet
+  const ch=(k,fmt)=>{if(p[k]!==cur[k])dbg(k,fmt?fmt(cur[k],p[k]):cur[k]);};
+  ch('CREDITS');ch('COINCNT');
+  if(p.gameInProgress!==cur.gameInProgress)dbg(cur.gameInProgress?'gameInProgress':'attract');
+  if(p.hatch!==cur.hatch)dbg(cur.hatch?'hatch':'hatchEnd','AIFLAG b5');
+  ch('ACTIVE',v=>'left '+v);ch('NPOINT',v=>v+'0 pts / Targ (wave)');
+  ch('PLYN',v=>'player '+v);ch('NPLYRS',v=>v+'P');ch('NCARS',v=>'cars '+v);
+  if(p.board!==cur.board)dbg(cur.board?'boardUp':'boardDown');
+  if(p.alive!==cur.alive)dbg(cur.alive?'alive':'dead');
+  if(p.realGame!==cur.realGame)dbg(cur.realGame?'realGame':'realGameEnd');
+  if(p.started!==cur.started)dbg('started',cur.started?'true':'false');
+  if(p.freeze!==cur.freeze){if(cur.freeze)dbg('freeze',cur.freeze);else dbg('freezeEnd',p.freeze);}
+  if(p.deathScreen!==cur.deathScreen)dbg('deathScreen',cur.deathScreen?'hold picture':'done');
+  if(p.bonusScreen!==cur.bonusScreen&&!cur.bonusScreen)dbg('bonusScreen','down');
+  if(p.nest!==cur.nest){if(cur.nest>=0){dbg('nestStir','cell '+cur.nest);if(typeof ANTS!=='undefined'&&ANTS)dbg('antsStart');}
+    else{dbg('nestStop');if(typeof ANTS!=='undefined'&&ANTS)dbg('antsStop');}}
+  if(p.redMode!==cur.redMode)dbg('redMode',cur.redMode?'hunt (ACTIVE <= '+ENEMY_RED_AT+')':'white lights');
+  if(p.paused!==cur.paused)dbg('paused',cur.paused?'true':'false');
+  if(p.stompOn!==cur.stompOn)dbg(cur.stompOn?'stompOn':'stompEnd');
+  if(p.skid!==cur.skid)dbg(cur.skid?'skidStart':'skidStop');
+  if(p.ohm!==cur.ohm)dbg(cur.ohm?'ohmStart':'ohmStop');
+  if(p.txt!==txt&&txt){cur.txt=txt;if(/GET READY/.test(txt))dbg('getReady',txt);if(/END OF GAME/.test(txt))dbg('gameOver',txt);if(/EXTRA CREDIT/.test(txt))dbg('extraCredit',txt);if(/EXTENDED PLAY/.test(txt))dbg('extendedPlay',txt);}
+  else cur.txt=txt;
+}
+// Event-name legend (v96), one line each - what the overlay shows, and where it comes from:
+//   started            the page's started flag became true (1P / 2P START was pressed)
+//   realGame           realGame became true: the board is up after START (a real game, not the attract demo)
+//   realGameEnd        realGame became false (the last car, or END OF GAME)
+//   attract            ROM GFLAGS ($A7) bit 7 fell: the attract demo is running
+//   gameInProgress     ROM GFLAGS ($A7) bit 7 rose: the ROM itself says a game is in progress
+//   coin               the COIN button was just pressed (coinCheck)
+//   CREDITS            ROM CREDITS ($A1, BCD) changed
+//   COINCNT            ROM COINCNT ($A0) changed (coins toward the next credit)
+//   start1 / start2    1P or 2P START was just pressed (introCheck)
+//   NPLYRS             ROM NPLYRS ($C0) changed (1 or 2 players)
+//   PLYN               ROM PLYN ($BF) changed (whose turn)
+//   NCARS              ROM NCARS ($C1) changed (cars left for the current player)
+//   NPOINT             ROM NPOINT ($C3) changed (points per Targ in tens; +1 per screen = the wave)
+//   ACTIVE             ROM ACTIVE ($B1) changed (enemies left on this screen)
+//   redMode            the hunting look: enemy lights went red or back to white (ENEMY_RED_AT, ACTIVE <= 4). AIFLAG ($3E) bit 7 is per-object and too noisy to log raw.
+//   paused             the page's paused flag changed
+//   boardUp / boardDown the maze board appeared or left
+//   alive / dead       the car became alive or not (alive())
+//   deathHit           deathHit(): the car was just hit (detail: last or not, isLastCar, LAST_CAR_SOUND, blankFromAlive)
+//   blankFromAlive     this death started on the blank picture 14 and the explosion followed on the next frame
+//   deathStart         au.deathStart(last): the death mute and the last-car sound choice
+//   deathGo            deathGo(): the white blinks ended, the Defender explosion starts
+//   deathScreen        the frozen death picture is being held (or that hold ended)
+//   deathEnd           au.deathEnd(): the next screen is up, sounds may start again
+//   freeze / freezeEnd frozen became a new type (blink, death, hold, hold spec, hyper, fan) or became null
+//   getReady           the GET READY screen is showing
+//   gameOver           END OF GAME is showing
+//   extraCredit        EXTRA CREDIT is showing
+//   extendedPlay       EXTENDED PLAY is showing
+//   bonusCar           bonusCheck() awarded one or more free cars
+//   bonusScreen        the EXTRA POINTS / BONUS screen appeared or left (bonusScreenCheck)
+//   screenClear        clearCheck(): the last enemy of the screen was destroyed
+//   hyperspace         hyperspace() started
+//   enemyHit           au.enemyHit() really played the hit sound (detail: hitSeen or hitRom)
+//   HIT_PAIR           a second hit report arrived within HIT_PAIR frames and was folded into the first
+//   eexSpawn           eexSpawn(): an enemy burst was started (slot, ACTIVE left)
+//   nestStir / nestStop nestLive() just became a building, or went back to -1 (stirring confirmed, NEST_CONFIRM)
+//   antsStart / antsStop the marching ants started or stopped with the nest (the same condition as drawNest)
+//   hatch / hatchEnd   ROM AIFLAG ($3E) bit 5 rose or fell: the Spectar is out on the lanes (specOut), or no longer
+//   hatchCancel        the nest stopped stirring and bit 5 never rose (the game called the hatch off)
+//   announce           the nest announcement / roar started (spectarCheck)
+//   announceCut        that roar was cut (the stirring stopped, nobody came out)
+//   spectarKill        au.specKill: the Spectar was shot ($A8 went up by 1)
+//   scream             au.scream(): the death scream started
+//   killHold           the board was held after a Spectar kill (SPEC_KILL_HOLD)
+//   tauntQueued        a robot taunt was picked and held for after this death
+//   tauntPlayed        that taunt started on the next screen
+//   tauntDropped       it was held longer than tauntStale and was dropped
+//   skidStart / skidStop skidCheck(): the tyre skid started or stopped
+//   stompOn / stompEnd stompCheck(): footsteps gated on or were cut
+//   ohmStart / ohmStop ohmCheck(): the earth_ohm background tone started or stopped
+//   endLoopOn / endLoopOff au.endLoopOn / endLoopOff: the ASMR after-game loop started or stopped
+//   queueDry           the output queue ran empty (A.stat.dry, v95)
+//   queueTopUp         (removed as a live event in v96: the sticky ?snd line keeps the cumulative top-up count instead)
+//   flushQ             au.flushQ() emptied the output queue (the car's hit)
+//   glitch             a latched audio glitch (flush, dry, or a quiet-to-loud sample step) for the ?snd last-glitch line
+
 function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);

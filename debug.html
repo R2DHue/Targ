@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Targ Debug">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex,nofollow">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="debug.webmanifest">
+<title>Targ Debug</title>
+<script>
+// v96: the Home Screen entry for debug mode. This page holds NO game code - it only exists so an iPad icon can
+// open straight into the overlay (name and short_name "Targ Debug", start_url this page with ?dbg). It then
+// hands off to index.html?dbg in the same folder. That move stays inside the manifest's scope (./), so
+// standalone / Home Screen mode is kept. The normal Targ icon (manifest.webmanifest, start_url "./") is
+// unchanged. index.html also swaps its own manifest link to this one when ?dbg / ?debug is in the address,
+// so a shared debug link can be added to the Home Screen the same way.
+(function(){
+  var q=location.search||'';
+  if(!/[?&](?:dbg|debug|snd)\b/.test(q)) q+=(q?'&':'?')+'dbg';
+  location.replace('index.html'+q+location.hash);
+})();
+</script>
+</head>
+<body style="margin:0;background:#000;color:#8f8;font:14px ui-monospace,Menlo,Consolas,monospace;padding:16px">Opening Targ Debug…</body>
+</html>
