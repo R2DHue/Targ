@@ -239,15 +239,13 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 // copies still sounding (no second sound, no chain). At most ENEMY_HIT_MAX copies sound at once; a new one fades the oldest out (80 ms).
 const ENEMY_HIT_MAX=4;
 // ---- LEVELS of the sounds below. A gain of 1.0 = the file as it is. Files peak at about -1 dBFS, so going above 1.0 would clip.
-// enemy_hit.wav (the user's own hit_enemy.m4a, v86: a deep thump, about -12 LUFS with only light limiting), stomp_1_front.wav and stomp_2_front.wav (about -8.8 LUFS;
-// BOMBER_HIT.wav, the user's reference, is -8.7 LUFS) are "front" sounds; the stomp fronts (v85) have nothing below 80 Hz (v83: 150 Hz, which
-// sounded like two buzzing noises with the stomps); stomp_1/2.m4a and earth_ohm.m4a are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
+// enemy_hit.wav (v89: the user's Targ_hit_enemy.m4a, a pure 26-31 Hz thump, about -14.6 LUFS with light limiting - felt on headphones, all
+// but silent on phone speakers); stomp_master.wav / stomp_lower.wav (v89) and earth_ohm.m4a are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
 // 40 / 47.8 Hz, no overtones): felt more than heard on headphones, and not reproduced at all by phone speakers.
 const ENEMY_HIT_GAIN=1.0;      // enemy_hit.wav
-const STOMP_1_GAIN=1.0;        // stomp_1.m4a: the deep furnace-like bass, as it was in v82 (about -12 LUFS)
-const STOMP_2_GAIN=1.0;        // stomp_2.m4a: ditto (about -11 LUFS)
-const STOMP_1_FRONT_GAIN=1.0;  // stomp_1_front.wav: plays together with stomp_1.m4a, 80 Hz and up
-const STOMP_2_FRONT_GAIN=1.0;  // stomp_2_front.wav: plays together with stomp_2.m4a, 80 Hz and up
+const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
+const STOMP_LOWER_GAIN=0.7;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
+                               // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
 const PLAYER_HIT_GAIN=1.0;     // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); 0.5 = 6 dB quieter
 const OHM_GAIN=0.5;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
@@ -507,7 +505,7 @@ const DEATH_SCREAMS=['sounds/alien_death_screech.wav'],SCREAM_MATCH=true; // the
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stomp1','sounds/stomp_1.m4a',STOMP_1_GAIN);au.load('stomp2','sounds/stomp_2.m4a',STOMP_2_GAIN);au.load('stomp1f','sounds/stomp_1_front.wav',STOMP_1_FRONT_GAIN);au.load('stomp2f','sounds/stomp_2_front.wav',STOMP_2_FRONT_GAIN);/* the 80 Hz-and-up layers that play with each stomp *//* his footsteps, see stompCheck; both files are now levelled to each other, so both gains are 1.0 */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
@@ -1075,12 +1073,15 @@ function drawMissiles(){
 // TO EDIT: BUILDING_TOPS is a list of [row, col, picture]. Row and col count the buildings 1-9 from the top left (row 1 = top
 // row, col 1 = left column); picture is which frame of buildings.png it shows (0 = the first). To change a top, edit its picture
 // number or swap the frame in buildings.png; to add one, append the picture to the right end of the strip and add a line;
-// to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a small low-resolution picture's pixels crisp when it is
-// enlarged (the default is smooth scaling, which is right for photographs and for pictures at least as big as the building).
-const BUILDING_TOPS=[ // [row, col, picture]
-  [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4],  [5,8,5],
+// to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a block / pixel-art picture's pixels crisp at every size
+// (nearest-neighbour; v89: when made smaller too). The default is smooth scaling, which is right for photographs.
+const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
+  [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4,1],[5,8,5,1],
   [7,3,6],  [8,8,7],  [9,1,8],
 ];
+// v89: picture 4 (row 5, col 2) is the new pixel JFK (jfk_art.jpg: its own 13 x 19 blocks, 4 x 4 pixels each, the oval nearly filling
+// the building) in place of the spiral, which is gone; picture 5 (row 5, col 8) is the mini Targ board redrawn cleanly at 84 x 84.
+// Both are crisp (block art).
 const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
 const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
 bldImg.onload=()=>{const w=bldImg.naturalWidth,h=bldImg.naturalHeight;if(!w||!h)return;bldN=Math.max(1,Math.round(w/h));bldOK=true;bldSpr={};};
@@ -1091,7 +1092,7 @@ function bldSprite(f,crisp){ // one picture at exactly 14 game pixels (14*FXS ca
   src.width=src.height=w;src.getContext('2d').drawImage(bldImg,f*fw,0,fw,fh,0,0,w,w);
   if(!crisp)while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;} // halve step by step for a clean reduction
   const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
-  g.imageSmoothingEnabled=!(crisp&&w<S);g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);
+  g.imageSmoothingEnabled=!crisp;g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);
   return bldSpr[key]=c;
 }
 function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, before anything else
@@ -1114,7 +1115,7 @@ function drawFx(){
   if((fitTick++&31)===0)fitFx();
   {const now=performance.now();if(!paused&&!(frozen&&(frozen.type==='death'||frozen.type==='blink')))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
-  drawBuildings();drawNest();
+  drawFrame();drawBuildings();drawNest();
   if(m.hiEnemies)drawEnemies();
   if(m.hiSpec)drawSpectar();
   drawMissiles();
@@ -1218,24 +1219,28 @@ function spectarCheck(){
   if(!(f&0x20))spectarShown=false;
 }
 
-// ---------- the Spectar's footsteps: stomp_1.m4a and stomp_2.m4a, one every STOMP_MS, taking turns ----------
-// Counted in game frames (60 a second), so it stands still when the game is paused or held still (a car lost, Hyperspace, the
-// fanfare) - the sounds do too. The Spectar counts as "arrived" once he has been on the board for STOMP_GATE frames in a row
-// (the game shows a Spectar-like blip for a frame or two when a screen is set up; that is not him). The first stomp comes
-// STOMP_MS after he arrives, then every STOMP_MS he is on the board. If he is out of sight (inside a building) the clock waits;
-// out of sight for more than STOMP_GRACE frames, or shot, or the screen cleared / car lost / game over, ends it at once (a stomp
-// still sounding is faded out in 80 ms) and the next Spectar starts afresh with stomp_1. Quiet in the attract-mode demo.
-const STOMP_MS=1000,STOMP_FRAMES=Math.round(STOMP_MS*60/1000),STOMP_GATE=30,STOMP_GRACE=120;
-let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompNext=1,stompV=null,stompFV=null;
-function stompEnd(){if(stompV){au.stop(stompV);stompV=null;}if(stompFV){au.stop(stompFV);stompFV=null;}stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompNext=1;}
+// ---------- the Spectar's footsteps (v89): stomp_lower.wav every second, stomp_master.wav every 2 seconds ----------
+// While the Spectar is out and about, stomp_lower plays once a second and stomp_master every other second, so on the even seconds the
+// two start together (as the user asked). Counted in game frames (60 a second), so it stands still when the game is paused or held
+// still (a car lost, Hyperspace, the fanfare) - the sounds do too. The Spectar counts as "arrived" once he has been on the board for
+// STOMP_GATE frames in a row (the game shows a Spectar-like blip for a frame or two when a screen is set up; that is not him). The
+// first stomp (stomp_lower) comes 1 s after he arrives, the first pair 2 s after. If he is out of sight (inside a building) the clock
+// waits; out of sight for more than STOMP_GRACE frames, or shot, or the screen cleared / car lost / game over, ends it at once (a stomp
+// still sounding is faded out in 80 ms) and the next Spectar starts afresh. Quiet in the attract-mode demo.
+// (v88 and before: stomp_1.m4a / stomp_2.m4a taking turns every second, each with a stomp_*_front.wav layer - all retired.)
+const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=2,STOMP_GATE=30,STOMP_GRACE=120; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
+let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[];
+function stompEnd(){for(const v of stompV)au.stop(v);stompV=[];stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompN=0;}
 function stompCheck(killed){ // once per game frame
   const play=started&&boardUp()&&m.ram[0xc1]>0;
-  if(killed||!play){if(stompOn||stompSeen||stompV)stompEnd();return;}
+  if(killed||!play){if(stompOn||stompSeen||stompV.length)stompEnd();return;}
   const here=!!specPos&&!specDead;
-  if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=stompSeen;stompGone=0;}}else stompSeen=0;return;}
+  if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=0;stompN=0;stompGone=0;}}else stompSeen=0;return;}
   if(!here){if(++stompGone>STOMP_GRACE)stompEnd();return;}
   stompGone=0;
-  if(++stompF>=STOMP_FRAMES){stompF=0;stompV=au.sample(stompNext===1?'stomp1':'stomp2');stompFV=au.sample(stompNext===1?'stomp1f':'stomp2f');/* the front layer, started in the same frame */stompNext=3-stompNext;}
+  if(++stompF>=STOMP_LOWER_FRAMES){stompF=0;stompN++;for(let i=stompV.length-1;i>=0;i--)if(!au.playing(stompV[i]))stompV.splice(i,1);
+    const lo=au.sample('stompLower');if(lo)stompV.push(lo);
+    if(stompN%STOMP_MASTER_EVERY===0){const ma=au.sample('stompMaster');if(ma)stompV.push(ma);}} // the even seconds: both, started in the same frame
 }
 
 // ---------- Game Over: the game prints END OF GAME at row 16, column 12 after the last car is lost ----------
@@ -1329,13 +1334,12 @@ let bonusLen=0;
 // by the same share for every pixel it travels (speed = start speed x e^(-distance/L)), so the farther out it is, the more it has
 // lost: distance = log(1 + t/EXP_T0). With EXP_T0 = 0.03 s half the way is flown in 0.18 s, 80% by 0.67 s, and the rest is a crawl
 // at 1/50 of the opening speed. EXP_LIFE and EXP_REACH are a little longer so the crawl is seen.
-// v88 black trails: every dot also cuts a black line, 1 game pixel wide, through everything it flies across inside the maze -
-// the buildings and their rooftop art, the nest - but never the blue roadway (blue stays blue; the road is read once, when the
-// explosion starts, from the game's own picture). The lines stay for the rest of that death and heal with the border gaps.
+// (v88's black trails through the buildings were taken out again in v89: the dots only punch the border.)
 // Wherever the car dies, the speed is set so the rim's slowest dot passes the board's farthest corner (plus EXP_MARGIN) at
 // EXP_REACH seconds, so it always sweeps the whole board and on to the edge of the screen.
-// Each dot punches a gap (EXP_HOLE pixels long) in the cyan line around the maze where it flies through it. The gaps stay for the
-// rest of that death and close up when the next car appears (or the board goes away).
+// Each dot punches a gap (EXP_HOLE pixels long) in the border around the maze (v89: the fuchsia frame, FRAME below) where it
+// flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
+// when the next car appears (or the board goes away).
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
 const EXP_N=360;          // points of light
 const EXP_RING=0.55;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
@@ -1347,20 +1351,54 @@ const EXP_LIFE=2.2;       // seconds until the last dot has faded (v87: 1.8)
 const EXP_REACH=1.5;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
 const EXP_T0=0.03;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
-const EXP_TRAILS=true;    // the black lines cut by the dots (false = none)
-const EXP_TRAIL_RGB=[0,0,0]; // their colour
-const EXP_TRAIL_SHARE=1.0;  // share of the dots that cut one (1 = every dot, as asked; near the car that blackens the buildings almost
-                            // completely - 0.5 or 0.3 leaves more yellow between the lines)
 const EXP_MARGIN=10;      // ... by this many game pixels
 const EXP_DOT=1.5;        // dot size, game pixels (square)
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.55;
-const EXP_HOLE=1;         // gap a dot punches in the border line, pixels (2 = the dot's own size, but then half the line is gone after a death in the middle)
+const EXP_HOLE=1;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
 // colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
-const BORDER={L:7,R:232,T:23,B:248}; // the cyan line around the maze, overlay (canvas) coordinates; in the game's buffer x is 8 more
-const EXP_BINS=90,expCDF=new Float32Array(EXP_BINS),expDX=new Float32Array(EXP_N),expDY=new Float32Array(EXP_N),expHT=new Float32Array(EXP_N),expHA=new Int32Array(EXP_N),expHV=new Uint8Array(EXP_N);
+// ---- v89: the border around the maze - the user's fuchsia frame with rounded corners (boundary.png) instead of the game's 1-pixel cyan line ----
+// The game still writes its cyan line (characters in the maze's edge cells); the page leaves those pixels blue (frameHideRom) and
+// draws this frame on the overlay instead, smooth at the overlay's resolution. From boundary.png (1178 x 1165 px box, cropped):
+// colour #D52EE1, stroke 7.5 px = 0.64% of its width, outer corner radius 25 px = 2.1% of its width; in the game that is a 1.5 px
+// stroke and a 4.9 px outer radius. Metrics: every lane in the maze is 10 game pixels between the buildings (they are 14 wide, every
+// 24). The game's own line leaves the outermost lanes 9 (its pixel sits in the lane), and the user's overlay screenshot had them
+// 10 / 12.3 / 10.1 / 11.1 (left / right / top / bottom). So the frame's INNER edge is put exactly 10 px out from the outer buildings
+// on all four sides (FRAME.L/T/R/B, overlay coordinates: x 7..233, y 23..249, a 226-px square round the maze's centre (120, 136)), and the
+// stroke goes outward from there (to 5.5 / 21.5 / 234.5 / 250.5, up to 1.5 px past where the cyan line was). Cars and enemies are 8 x 8
+// and drive 1 px off the frame, so in a corner turn their square's outer corner is 1 px in from both edges: an inner corner radius up
+// to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
+// 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
+const FRAME={L:7,T:23,R:233,B:249,W:1.5,RI:3.0,RGB:[213,46,225]}; // inner edges, stroke width, inner corner radius (game px), colour
+const FRAME_ON=true; // false: the game's own cyan line (and gaps punched in it as in v86-v88 are then not shown)
+const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
+// where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
+function frameHit(cx,cy,c,s){const b=BORDER,r=b.RC;
+  const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;let d=Math.min(tx,ty),x=cx+c*d,y=cy+s*d,ang=tx<ty?Math.PI/2:0;
+  const kx=x<b.L+r?b.L+r:x>b.R-r?b.R-r:null,ky=y<b.T+r?b.T+r:y>b.B-r?b.B-r:null;
+  if(kx!==null&&ky!==null){const ox=cx-kx,oy=cy-ky,B2=ox*c+oy*s,C2=ox*ox+oy*oy-r*r,D2=B2*B2-C2; // inside the corner's square: the arc
+    if(D2>=0){d=-B2+Math.sqrt(D2);x=cx+c*d;y=cy+s*d;ang=Math.atan2(y-ky,x-kx)+Math.PI/2;}}
+  return [d,x,y,ang];}
+// the frame, drawn once into its own canvas (overlay resolution) and copied onto the overlay each frame; gaps are cut into that canvas
+const frameC=document.createElement('canvas'),frameG=frameC.getContext('2d');let frameFXS=0,frameCut=0;
+function framePath(g,S){const b=BORDER,r=b.RC;g.beginPath();g.moveTo((b.L+r)*S,b.T*S);g.lineTo((b.R-r)*S,b.T*S);g.arcTo(b.R*S,b.T*S,b.R*S,(b.T+r)*S,r*S);
+  g.lineTo(b.R*S,(b.B-r)*S);g.arcTo(b.R*S,b.B*S,(b.R-r)*S,b.B*S,r*S);g.lineTo((b.L+r)*S,b.B*S);g.arcTo(b.L*S,b.B*S,b.L*S,(b.B-r)*S,r*S);
+  g.lineTo(b.L*S,(b.T+r)*S);g.arcTo(b.L*S,b.T*S,(b.L+r)*S,b.T*S,r*S);g.closePath();}
+function frameBuild(){frameC.width=240*FXS;frameC.height=256*FXS;const g=frameG;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,frameC.width,frameC.height);
+  framePath(g,FXS);g.lineWidth=FRAME.W*FXS;g.strokeStyle=`rgb(${FRAME.RGB[0]},${FRAME.RGB[1]},${FRAME.RGB[2]})`;g.stroke();frameFXS=FXS;expHP.fill(0);frameCut=0;}
+function frameHideRom(img){ // the game's cyan line around the maze is left out of its picture (the fuchsia frame replaces it)
+  if(!FRAME_ON||!boardUp())return;const line=(0xff000000|(m.palette[5][2]<<16)|(m.palette[5][1]<<8)|m.palette[5][0])>>>0,bg=0xff000000|(m.palette[7][2]<<16)|(m.palette[7][1]<<8)|m.palette[7][0];
+  for(let x=7;x<=232;x++)for(const y of [23,248]){const j=y*256+x+8;if(img[j]>>>0===line)img[j]=bg;}
+  for(let y=23;y<=248;y++)for(const x of [7,232]){const j=y*256+x+8;if(img[j]>>>0===line)img[j]=bg;}}
+function drawFrame(){ // on the overlay, under everything else; gaps that are due are cut first
+  if(!FRAME_ON||!boardUp())return;if(frameFXS!==FXS||(frameCut&&!(boom&&boom.holes)))frameBuild();
+  if(boom&&boom.holes){const t=boom.f/60,g=frameG,S=FXS,hl=EXP_HOLE*S,hw=(FRAME.W+1)*S;g.globalCompositeOperation='destination-out';g.fillStyle='#000';
+    for(let i=0;i<EXP_N;i++){if(expHP[i]||expHT[i]>t)continue;expHP[i]=1;frameCut++;g.setTransform(Math.cos(expHA[i]),Math.sin(expHA[i]),-Math.sin(expHA[i]),Math.cos(expHA[i]),expHX[i]*S,expHY[i]*S);g.fillRect(-hl/2,-hw/2,hl,hw);}
+    g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';}
+  fx.setTransform(1,0,0,1,0,0);fx.drawImage(frameC,0,0);}
+const EXP_BINS=90,expCDF=new Float32Array(EXP_BINS),expDX=new Float32Array(EXP_N),expDY=new Float32Array(EXP_N),expHT=new Float32Array(EXP_N),expHX=new Float32Array(EXP_N),expHY=new Float32Array(EXP_N),expHA=new Float32Array(EXP_N),expHP=new Uint8Array(EXP_N);
 const EXP_LUT=(()=>{const n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<EXP_COLS.length-2&&EXP_COLS[k+1][0]<u)k++;
   const a=EXP_COLS[k],b=EXP_COLS[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
   o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
@@ -1380,49 +1418,15 @@ function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
   const aim=()=>{const q=Math.random()*tot;let k=0;while(k<EXP_BINS-1&&expCDF[k]<q)k++;return (k+Math.random())/EXP_BINS*Math.PI*2;};
   for(let i=0;i<EXP_N;i++){const a=(tot>0&&Math.random()<EXP_AIM)?aim():Math.random()*Math.PI*2,fr=i<EXP_N*EXP_RING?EXP_RIM_MIN+(1-EXP_RIM_MIN)*Math.random():EXP_RIM_MIN*Math.sqrt(Math.random());
     const c=Math.cos(a),s=Math.sin(a);expDX[i]=c*fr;expDY[i]=s*fr;
-    // where (and when) this dot leaves the box drawn by the border line: that is where it punches its gap
-    const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9,d=Math.min(tx,ty);
-    expHT[i]=fr>0?expTimeAt(d/(fr*v)):1e9;
-    if(tx<ty){const y=Math.round(cy+s*d);expHA[i]=Math.min(b.B,Math.max(b.T,y))*256+(c>0?b.R:b.L)+8;expHV[i]=1;} // a vertical side: the gap runs down it
-    else{const x=Math.round(cx+c*d);expHA[i]=(s>0?b.B:b.T)*256+Math.min(b.R,Math.max(b.L,x))+8;expHV[i]=0;}}
-  Object.assign(boomState,{x:cx,y:cy,v,f:0,on:true,holes:true});boom=boomState;scarStart();
+    // where (and when) this dot crosses the frame round the maze: that is where it punches its gap
+    const [d,hx,hy,ha]=frameHit(cx,cy,c,s);expHT[i]=fr>0?expTimeAt(d/(fr*v)):1e9;expHX[i]=hx;expHY[i]=hy;expHA[i]=ha;}
+  expHP.fill(0);if(frameCut)frameFXS=0; // a fresh frame for the new death
+  Object.assign(boomState,{x:cx,y:cy,v,f:0,on:true,holes:true});boom=boomState;
 }
 function boomTick(){ // once per game step, frozen or not
   if(!boom)return;boom.f++;
   if(boom.f>EXP_LIFE*60)boom.on=false;
-  if(boom.on)scarGrow();
-  if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;scarClear();} // next car on the board (or the board gone): the border is whole again, the black lines gone
-}
-// the black trails (EXP_TRAILS): scarRoad marks the pixels (game buffer, 256 x 256) the lines may darken - everything inside the
-// border line that is not the blue road; scarImg is a 240 x 256 picture, one pixel per game pixel, holding the lines cut so far.
-// Each step every dot's path is walked from where it was to where it is now (half a pixel at a time) and the new pixels are
-// set in scarImg; it is sent to its canvas once per step and drawn over the overlay, scaled up, in one drawImage.
-const scarRoad=new Uint8Array(65536),scarC=document.createElement('canvas');scarC.width=240;scarC.height=256;
-const scarG=scarC.getContext('2d'),scarID=scarG.createImageData(240,256),scarImg=new Uint32Array(scarID.data.buffer),expR=new Float32Array(EXP_N);
-let scarOn=false,scarDirty=false,scarN=0;
-function scarStart(){ // at the start of an explosion: which pixels are not road (read once from the last picture of the game)
-  scarImg.fill(0);scarN=0;scarDirty=true;expR.fill(0);scarOn=EXP_TRAILS;if(!scarOn)return;
-  const bg=(0xff000000|(m.palette[7][2]<<16)|(m.palette[7][1]<<8)|m.palette[7][0])>>>0,line=(0xff000000|(m.palette[5][2]<<16)|(m.palette[5][1]<<8)|m.palette[5][0])>>>0,b=BORDER;
-  scarRoad.fill(0);for(let y=b.T+1;y<b.B;y++)for(let x=b.L+1+8;x<b.R+8;x++){const v=buf[y*256+x]>>>0;if(v!==bg&&v!==line)scarRoad[y*256+x]=1;}
-}
-function scarGrow(){ // once per step while the dots fly
-  if(!scarOn)return;const t=boom.f/60,K=boomK(t),col=(0xff000000|(EXP_TRAIL_RGB[2]<<16)|(EXP_TRAIL_RGB[1]<<8)|EXP_TRAIL_RGB[0])>>>0,b=BORDER;
-  for(let i=0;i<EXP_N;i++){if(EXP_TRAIL_SHARE<1&&(i*0.6180339887)%1>=EXP_TRAIL_SHARE)continue;const dx=expDX[i],dy=expDY[i],L=Math.hypot(dx,dy);if(L<=0)continue;const r1=L*K,r0=expR[i];if(r1<=r0)continue;
-    const ux=dx/L,uy=dy/L;let r=r0;
-    for(;r<=r1;r+=0.5){const x=Math.floor(boom.x+ux*r),y=Math.floor(boom.y+uy*r);
-      if(x<=b.L||x>=b.R||y<=b.T||y>=b.B)break; // past the border line: nothing more to cut on this path
-      const j=y*256+x+8;if(scarRoad[j]===1){scarRoad[j]=2;scarImg[y*240+x]=col;scarN++;scarDirty=true;}}
-    expR[i]=r>r1?r1:1e9;} // 1e9: this dot has left the maze
-}
-function scarClear(){if(scarOn||scarN){scarImg.fill(0);scarN=0;scarDirty=true;}scarOn=false;}
-function drawScar(){ // the black lines, over the buildings and their art, under the points of light
-  if(!boom||!scarOn)return;if(scarDirty){scarG.putImageData(scarID,0,0);scarDirty=false;}if(!scarN)return;
-  fx.setTransform(1,0,0,1,0,0);fx.imageSmoothingEnabled=false;fx.drawImage(scarC,0,0,240*FXS,256*FXS);fx.imageSmoothingEnabled=true;
-}
-function boomHoles(img){ // gaps in the border line, painted into the game's own picture after it is drawn
-  if(!boom||!boom.holes)return;const t=boom.f/60,line=0xff000000|(m.palette[5][2]<<16)|(m.palette[5][1]<<8)|m.palette[5][0],bg=0xff000000|(m.palette[7][2]<<16)|(m.palette[7][1]<<8)|m.palette[7][0];
-  for(let i=0;i<EXP_N;i++){if(expHT[i]>t)continue;const a=expHA[i],st=expHV[i]?256:1;
-    for(let k=0;k<EXP_HOLE;k++){const j=a+k*st;if(j>=0&&j<65536&&img[j]===line>>>0)img[j]=bg;}}
+  if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // next car on the board (or the board gone): the border is whole again
 }
 function drawBoom(){ // the points of light, on top of everything
   if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;const K=boomK(t);
@@ -1443,14 +1447,14 @@ function drawBoom(){ // the points of light, on top of everything
 // colour of the part of the enemy it came from (the green lander: green body points, a few orange-yellow ones from its top) - and
 // after about a third of a second the points thin out and go. Here, the same with the Targ enemy's own colours (enemy.png): EEX_GRID
 // x EEX_GRID square points in its crimson, the middle 2 x 2 in the white of its ring and light, a square formation growing from the enemy's 8 pixels to EEX_SIZE
-// (about a tenth of the maze), held for EEX_HOLD of its life and then fading away to nothing by EEX_LIFE. Self-contained: it
-// draws only its own points, on the overlay, and never touches the maze, the border, the trails or anything else.
+// (v89: about a fifth of the maze - 24 px out from the enemy's centre; v88: a tenth), held for EEX_HOLD of its life and then fading
+// away to nothing by EEX_LIFE. Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Game clock (counted in game steps; it stops while the game is paused or the car blinks); a fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_GRID=4;           // points per side of the formation (4 x 4 = 16)
-const EEX_SIZE=24;          // game pixels: width of the formation at its largest, points included (the maze is about 225 wide)
+const EEX_GRID=6;           // points per side of the formation (6 x 6 = 36; v88: 4 x 4 at half the size - more points so the bigger square stays a lattice, about 9 px apart)
+const EEX_SIZE=48;          // game pixels: width of the formation at its largest, points included (the maze is 226 wide; v88: 24)
 const EEX_DOT=1.5;          // point size, game pixels (square)
-const EEX_LIFE=0.5;         // seconds until the last point is gone
+const EEX_LIFE=0.6;         // seconds until the last point is gone (v88: 0.5; a little longer for the longer flight)
 const EEX_HOLD=0.55;        // share of the life at full brightness; then a fade to nothing
 const EEX_RED=[250,15,75],EEX_HOT=[255,255,255]; // the enemy's crimson (the average of enemy.png's body) / the white of its ring (the middle 2 x 2 points)
 const EEX_POOL=12;
@@ -1561,8 +1565,8 @@ function loop(t){acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
-  m.render(buf);boomHoles(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
-  try{drawFx();drawScar();drawEnemyBooms();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
+  m.render(buf);frameHideRom(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
+  try{drawFx();drawEnemyBooms();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 const I=m.inp;
