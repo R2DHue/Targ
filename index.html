@@ -258,24 +258,26 @@ const ENEMY_HIT_MAX=4;
 // enemy_hit.wav (v89: the user's Targ_hit_enemy.m4a, a pure 26-31 Hz thump, about -14.6 LUFS with light limiting - felt on headphones, all
 // but silent on phone speakers); stomp_master.wav / stomp_lower.wav (v89) and earth_ohm.m4a are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
 // 40 / 47.8 Hz, no overtones): felt more than heard on headphones, and not reproduced at all by phone speakers.
-// v92: enemy_hit_v92.wav is the user's hit2.m4a (they said it sounds fine), DC removed with a gentle 15 Hz high-pass, peak normalised to 0.89,
-// no added kick, 16-bit 44.1 kHz stereo WAV (the safest kind for Safari). The "below 10 Hz" energy in earlier files was a large DC offset (hit2's
-// mean was -0.20, and one side peaked past 1.0 and clipped), not the hit itself: after the offset is gone the sound is a ~99 Hz thump, about 62% of
-// its energy in 80-150 Hz. At gain 1.0 it measures -12.2 LUFS (about -13.5 after an 80 Hz "phone speaker" high-pass, -17 after 150 Hz) — a little
-// louder than player_hit at 0.5 (-16.4 LUFS) and a little quieter than the skid at 0.9. The v90 file (Targ_hit_enemy, a 26-31 Hz thump) really was
-// inaudible on an iPad/iPhone speaker (about -31 LUFS after 80 Hz, -41 after 150 Hz) and the page's own ~38 Hz DC blocker cut it by another 4 dB.
-const ENEMY_HIT_GAIN=1.0;      // enemy_hit_v92.wav
+// v99: sounds/enemy_hit.wav is the user's attached enemy_hit.wav (1.4856 s of 24-bit 44.1 kHz stereo), written as 16-bit 44.1 kHz stereo
+// WAV (the same format as the other hit files, the safest kind for Safari), with no high-pass, no peak-normalising and no start trim: the
+// point of this take is that it is already loud at the moment of impact (the file's own peak, 0.988, is at 3.6 ms; sample 0 is 0, so it
+// does not click). Playback starts at sample 0 of the same frame as the hit (A.sample, A.enemyHit, A.hitSeen): there is no fade-in, no
+// attack ramp, no audStart skip, and vo.g starts at 1 (the 0.0015 ease only follows a later change of vo.amp). A modest DC of about -0.04
+// is left in the file; the mixer's existing DC blocker takes it off. HIT_PAIR (6 frames) still only folds a late ROM report of the SAME
+// hit into the first; it is far shorter than 1.49 s, so a real second kill still starts a new copy. ENEMY_HIT_MAX stays 4: a tight burst
+// of kills still overlaps, and a fifth fades the oldest out over 80 ms. The previous file, enemy_hit_v92.wav (0.81 s), is unused.
+const ENEMY_HIT_GAIN=1.0;      // v99: sounds/enemy_hit.wav (the file as it is)
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=0.7;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
-const PLAYER_HIT_GAIN=0.5;  /* v91: was 1.0 - the user: cut it about in half */
+const PLAYER_HIT_GAIN=0.25; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
 const LAST_CAR_SOUND='gameover';
 const CAR_DIES_GAIN=3.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
-                               // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); 0.5 = 6 dB quieter
+                               // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); v99: 0.25 = 12 dB quieter than the file, half the v91-v98 gain of 0.5
 const OHM_GAIN=0.5;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 // v88 sound timing: every game sound is made one game frame at a time into a queue that the audio hardware empties 2048 samples
@@ -672,7 +674,7 @@ const DEATH_SCREAMS=['sounds/alien_death_screech.wav'],SCREAM_MATCH=true; // the
 const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the death scream ends; 'freeze': only until the board moves again
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
-au.load('ehit1','sounds/enemy_hit_v92.wav',ENEMY_HIT_GAIN);/* v92: the user's hit2.m4a, DC removed, no added kick (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
+au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_hit.wav, 16-bit 44.1 kHz stereo, loud from the first milliseconds (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.m4a',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
@@ -1043,10 +1045,24 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // spectar_nest.jpg (v87): the user's clip nest_new.mov (a spinning spiral, turning CLOCKWISE on screen) as a grid of NEST_FRAME-pixel
 // square frames, left to right then top to bottom, in play order. Its 300 different pictures (10 s at 30 a second; the last 4 frames
 // of the file were repeats and are dropped) join up with each other, so it loops straight round. Twice as fast, as asked: every
-// second picture, 150 of them (15 x 10) at 30 a second, 5 s a turn of the loop.
-const NEST_FPS=30;     // pictures of spectar_nest.jpg per second
+// second picture, 150 of them (15 x 10) at 30 a second, 5 s a turn of the loop (through v98).
+const NEST_FPS=30;     // the sheet's own frame rate: pictures of spectar_nest.jpg per second at NEST_SPEED 1
 const NEST_FRAME=96;   // each picture's size in the sheet, pixels (the building's yellow is at most 14*6=84 screen pixels across)
 const NEST_PINGPONG=false; // false: the loop runs straight round (the clip joins up); true: forward then backward
+// v99: how fast the birthing-building loop plays, as a multiple of the sheet's own frame rate. Tune this number.
+//   1    = the 150 pictures of spectar_nest.jpg at NEST_FPS (30 a second) = 5.00 s a turn (v87-v98).
+//   1.25 = 25% faster, 0.8x the duration: 37.5 pictures a second, 4.00 s a turn.
+// This is a time-base scale only, the same animT clock, every source picture kept and shown in order - no frames
+// are dropped, and the file is not re-encoded. There is no HTML <video> (the overlay draws one still of the
+// sheet per display refresh), so nothing depends on Safari honouring video.playbackRate; a 60 Hz screen can
+// show all 37.5 pictures a second (240 display frames a turn), a 120 Hz screen more than twice (480 display
+// frames a turn, every source picture held about 3.2 refreshes).
+// The hatch (ROM AIFLAG $3E bit 5), the announcement / roar, the /WARN sound and the marching ants are not
+// scaled with this: they are timed from the ROM and from animT at their own rates (ants: 37.5 px/s and a flash
+// of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
+// key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
+// spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
+const NEST_SPEED=1.25;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
@@ -1088,7 +1104,7 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
   const i=nestLive();if(i<0||!nestOK){nestT0=-1;return;}
   if(nestT0<0)nestT0=animT; // every stirring starts at the loop's first frame; runs on the animation clock (stops while paused)
   const S=14*FXS;if(!nestSpr||nestS!==S)buildNest(S);
-  const t=Math.floor((animT-nestT0)*NEST_FPS/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1)
+  const t=Math.floor((animT-nestT0)*NEST_FPS*NEST_SPEED/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1); v99: NEST_SPEED scales the time base (1.25 = 37.5 fps, every picture kept)
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
   if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
     const flip=antsState(animT-nestT0); // 0: yellow dashes / red gaps, 1: white dashes / black gaps (v95)
@@ -1266,8 +1282,16 @@ const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
   [7,3,6],  [8,8,7],  [9,1,8],
 ];
 // v89: picture 4 (row 5, col 2) is the new pixel JFK (jfk_art.jpg: its own 13 x 19 blocks, 4 x 4 pixels each, the oval nearly filling
-// the building) in place of the spiral, which is gone; picture 5 (row 5, col 8) is the mini Targ board redrawn cleanly at 84 x 84.
-// Both are crisp (block art).
+// the building) in place of the spiral, which is gone; both picture 4 and picture 5 are crisp (nearest-neighbour at display size).
+// v99: picture 5 (row 5, col 8) is the user's new mini-Targ rooftop (a yellow border, a blue field, a 4x4 of pale-yellow squares,
+// a green player triangle and two red enemy triangles). The source is rooftop_upright.png, 4096 x 4096, already upright: a red
+// triangle pointing up at the upper left, a red triangle pointing down at the right, and a green triangle pointing up at the lower
+// left. It is not rotated. It is Lanczos-downscaled to 252 x 252 - 3x the largest the building is ever drawn (14 game pixels x
+// FXS 6 = 84 device pixels on a Retina iPad/iPhone; fitFx already folds in devicePixelRatio and caps FXS at 6). The whole
+// buildings.png strip is 252 px tall (the 8 other frames were scaled up to match; JFK by nearest-neighbour, the photographs by
+// Lanczos). The image is used as drawn: its yellow border is already about 13% of each side, and drawBuildings paints the picture
+// over the whole 14 x 14 yellow square with no extra outline of its own, so the visible border is the artwork's. The marching ants,
+// nest stir and hatch still run in the 1-pixel blue margin just outside that same 14 x 14 square.
 const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
 const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
 bldImg.onload=()=>{const w=bldImg.naturalWidth,h=bldImg.naturalHeight;if(!w||!h)return;bldN=Math.max(1,Math.round(w/h));bldOK=true;bldSpr={};};
@@ -1665,19 +1689,19 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (the user: 15%; v89-v92: 48 px = 21%)
+const EEX_FRAC=0.10;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=40;             // points (the car: 360 over a board 30x the area; fewer here: cleaner)
+const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.5;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
-// the v96 500 ms burst: the same log-law curve, the same 15% board-width square, every point, fade and phase still happens, only sooner.
+// the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
 // The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
 // same factor as the life. The car's own numbers are EXP_LIFE 2.2 s and EXP_T0 0.03 s (ratio 73.3); here 0.3 s and 0.03 x 0.3/2.2 =
 // 0.004091 s (the same ratio 73.3, speed again falling to 1/74 of the opening speed by the end). v96 used life 0.5 s, T0 0.006818 s;
 // v95 used 0.8 s / 0.010909 s; v93/v94 used 1.1 s / 0.015 s. Only the pace changes: every point reaches each share of its final
-// distance in 0.3/0.5 = 60% of the v96 time, and the opening speed rises from about 531 to about 828 px/s.
+// distance in 0.3/0.5 = 60% of the v96 time, and the opening speed (at the then-15% size) rose from about 531 to about 828 px/s. v99's 10% square is 2/3 of that width, so the opening speed is about 552 px/s; the curve shape is unchanged.
 // Display frames in 300 ms: 18 on a 60 Hz screen, 36 on a 120 Hz ProMotion screen. A 60 Hz game-step counter (v93-v96: t = eexF/60,
 // L = round(LIFE*60)) would only ever produce 18 samples of the curve, even on a 120 Hz display, and would drop or merge stages of the
 // 30-sample 500 ms version. So a live burst is now timed from animT (the same real-time clock as the ants; it stops while paused or
@@ -1721,9 +1745,9 @@ function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.ro
 const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
 const eexReach=t=>Math.min(1,eexG(Math.max(0,t))/EEX_G1); // the share of its final distance a point has flown after t seconds: fast at first, then slower and slower
 function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
-  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~2 px at full size), tried 12 times each
-  let n=0;const clear=(x,y)=>{for(let j=0;j<n;j++)if(Math.hypot(PX[o+j]-x,PY[o+j]-y)<SEP)return false;return true;};
-  const put=(make)=>{let x,y;for(let t=0;t<12;t++){[x,y]=make();if(clear(x,y))break;}PX[o+n]=x;PY[o+n]=y;n++;};
+  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
+  let n=0;const minD=(x,y)=>{let d=99;for(let j=0;j<n;j++)d=Math.min(d,Math.hypot(PX[o+j]-x,PY[o+j]-y));return d;};
+  const put=(make)=>{let x,y,bx,by,bd=-1;for(let t=0;t<48;t++){[x,y]=make();const d=minD(x,y);if(d>bd){bd=d;bx=x;by=y;if(d>=SEP)break;}}PX[o+n]=bx;PY[o+n]=by;n++;}; // keep the farthest-from-existing try if SEP cannot be met
   for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
     const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=EEX_RIM_MIN+(1-EEX_RIM_MIN)*rnd();
     return [side===0?c:side===2?-c:f*c,side===1?c:side===3?-c:f*c];});
