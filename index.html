@@ -244,6 +244,12 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 <script>
 // ---- Sound: game events from the Targ sound port ($5200 bits: 7 GAME, 6 LONG explosion, 5 CRASH, 4 /SPEC,
 // 3 /WARN, 1 SHOOT, 0 MUSIC; $5201 tone steps) re-voiced with modern synthesized effects (all original code).
+// v98: bit 4 (/SPEC, the arcade's "a Spectar is out" alert) is no longer a sound at all - see w() in TargAudio. WHY IT SEEMED RANDOM: the ROM holds
+// bit 4 low (with the GAME bit 7 high) the whole time a Spectar is out on the board - 10-30 s, from when he hatches until he is shot or the car
+// is hit - and v82-v97 voiced that as a pulsing synth arpeggio. It was only ever held back by masks: A.hold (fanfare/hyperspace freeze), A.silence
+// (the car's death), and a 1.1 s hold-off (A.muteSpec) after the Spectar appeared so the roar could be heard first. When a mask ended - the hold-off
+// ran out a second after he appeared, the death mute ended with the Spectar still out, a freeze ended - the arpeggio simply came in under the
+// game, with no event on screen that matched it. Masks lapse; so the sound is gone, not masked.
 // ---------- the enemy-destroyed sound: enemy_hit.wav, one sound only ----------
 // Every enemy hit plays enemy_hit.wav the moment it happens. Kills in quick succession each start it again from the top, over the
 // copies still sounding (no second sound, no chain). At most ENEMY_HIT_MAX copies sound at once; a new one fades the oldest out (80 ms).
@@ -327,11 +333,12 @@ function dbgFmt(e){ // one line: " 12.45  deathHit  last gameover ×2"
 }
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
-  let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,spec=false,specE=0,specP=0,specM=0,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,sr=48000;
+  let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,specLow=false,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,mg=0,mdc=0,sr=48000;
   A.DUCK=0.6; // level of all other game sound while the alarm / "Intruder alert" announcement plays (1 = no change)
   let duck=1;
   A.pri=k=>{const v=A.sample(k);if(v)v.pri=true;return v;}; // a recorded sound the rest of the mix makes room for
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
+  A.specSeen=0; // v98: how many times the ROM raised its /SPEC (Spectar out) alert line; the line is ignored, this is only for the debug overlay and the test
   A.hold=false; // while true (Hyperspace / fanfare freeze) the game's own music & siren are silenced
   const voices=[];const DL=new Float32Array(16384);let dw=0;
   let outL=0,outR=0,offL=0,offR=0,joinFix=false,dryN=0,dryLoud=false,quietN=0,quietHold=0,stepArmed=false; // v95: the last value sent, the join smoothing; v96 quietN: consecutive quiet samples before a step glitch
@@ -399,7 +406,7 @@ function TargAudio(){
   };
   A.play=name=>{if(!ctx||A.silence)return;const f=V[name]();voices.push({k:'synth:'+name,f,t:0,dry:name==='fanfare'?0.85:1});};
   // recorded sound files (decoded once audio is unlocked; resampled to the device rate by the browser)
-  const S={};let specMute=0;
+  const S={};
   const wavInfo=ab=>{try{const v=new DataView(ab);if(v.byteLength<44||v.getUint32(0)!==0x52494646)return null;let p=12,rate=0,ch=0,bits=0;
     while(p+8<=v.byteLength){const id=v.getUint32(p),sz=v.getUint32(p+4,true);if(id===0x666d7420){ch=v.getUint16(p+10,true);rate=v.getUint32(p+12,true);bits=v.getUint16(p+22,true);}
       else if(id===0x64617461){if(!rate||!ch||!bits)return null;return {rate,frames:Math.floor(Math.min(sz,v.byteLength-p-8)/(ch*bits/8))};}
@@ -520,14 +527,11 @@ function TargAudio(){
     // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
     // repeat) played on. Both are emptied here, so the very next sound is the car's own.
     A.flushQ();DL.fill(0);dw=0; // (v95: flushQ = rd=wr, plus a smooth join)
-    // v96: the 1-bit game-music and tone filters (mLP, tLP) were left frozen while A.silence skipped their update.
-    // When the END OF GAME screen called deathEnd, those leftover levels (up to ±0.14, plus the tone) jumped back onto
-    // the mono mid bus in one sample. The DC blocker (0.995) turned that step into a loud SNAP - a mono impulse of
-    // about 0.17 that decayed in ~10 ms - exactly as the ASMR loop started (endLoopOn is called from deathEnd; in the
-    // user's close-up, ?snd went from "(silent) | death-mute" to "asmr" with the queue still healthy: 0 dry, 38 top-ups,
-    // ~30-44 ms queued). The ASMR file itself starts near zero and is stereo; the snap was mono, so it was not the
-    // music's first sample. Clearing the filters here matches emptying the echo line: nothing leftover when sound returns.
-    mLP=0;tLP=0;
+    // v98: nothing to clear here any more. v96 zeroed the 1-bit music / tone filters (mLP, tLP) at this point, which only changed HOW the
+    // click at the end of the mute was made: the music line's idle level is -0.14 (music bit low) or +0.14 (high), and when the mute ended
+    // (GET READY, or END OF GAME with the ASMR loop) the filter ran from 0 up to that level in 36 samples - a mono -0.13 step through the
+    // DC blocker, a click 0.14 s after the screen appeared (the user's v97 iPad clip: 8.5456 s and 18.9938 s, identical, mono). The filters now
+    // keep tracking the ROM's lines during the mute, and the music is faded in/out through a gate with its DC taken off (see A.frame).
     // v93: the car's own death sound, from the collision frame, and ONLY that one: player_hit.wav for a car that is not the last;
     // for the last car A.lastSound - 'gameover' (Game_Over.mp3, the big low boom that played at the final crash up to v87, -6 LUFS) or
     // 'carDies' (car_dies.m4a, a flat noise rumble) - and never player_hit. See the note by LAST_CAR_SOUND in the page.
@@ -543,7 +547,6 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     else{const kept=[],stale=A.tauntStale;for(const d of A.deferred){if(tick-d.at<sr*stale)kept.push(d);else dbg('tauntDropped',d.k+' >'+stale+' s');}const t=kept.pop();if(t){const tv=A.sample(t.k,null,A.tauntGap);if(tv){tv.pri=true;dbg('tauntPlayed',t.k);}}}
     A.deferred=[];};
   A.tauntStale=15; // seconds: a taunt held back longer than this (a very long death) is dropped instead
-  A.muteSpec=sec=>{specMute=tick+Math.round(sec*sr);};
   let lastCb=0; // when the audio hardware last asked for sound (performance.now())
   // v95: will the hardware ask for sound again before the next game frame (a frame is 16.7 ms; 8 ms allowed for the callbacks' jitter)? If it has not been
   // heard from for a long while, or is late, yes (the safe answer)
@@ -598,7 +601,11 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
       if(r&2){if(t-lastShoot>0.05&&!A.has('fire')){A.play('shoot');}lastShoot=t;}
       // CRASH+LONG rising together = an enemy destroyed (player deaths raise LONG first, then CRASH)
       if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.hitRom();} else{if(r&0x20)A.play('crash'); if((r&0x40)&&A.longOK)A.longPend=3;}} if(r&0x08)A.play('warn');
-      if(f&0x80)u2a=0; spec=!(v&0x10)&&!!(v&0x80); mus=v&1; s0=v;}
+      // v98: ROM bit 4 (/SPEC, the arcade's "Spectar is out" alert) is REMOVED here, at the only place it enters the page. Nothing below reads bit 4
+      // any more - s0 is stored with bit 4 forced high (= off), and there is no synthesized or recorded sound for it - so no command, mute lapse
+      // or unmute can make it audible. The edge is only counted (A.specSeen) and logged (dbg 'romSpec') so the ROM's calls can still be seen.
+      {const low=!(v&0x10)&&!!(v&0x80);if(low&&!specLow){A.specSeen++;dbg('romSpec','ROM /SPEC low (Spectar alert) - ignored, no sound exists for it');}specLow=low;}
+      if(f&0x80)u2a=0; mus=v&1; s0=v|0x10;}
     else{ if((v&1)&&!(s1&1)&&(s0&0x80))u2a=(u2a+1)&15; s1=v; }
   }
   A.lat=()=>((wr-rd+32768)&32767)/sr; // sound queued but not yet heard, in seconds (output latency on top of the 2048-sample hardware buffer)
@@ -609,20 +616,26 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     // Only when the hardware's next call (every 2048 samples) falls before the next game frame (A.cbSoon): a frame right AFTER a call needs no
     // cushion - the next frame adds to it before the next call - and asking for one there would only add delay to every sound (measured: +30 ms).
     let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}} // v96: counted on the sticky ?snd line (top-ups N), not logged as an event every time - a slow recording could not catch those, and they crowded out game events
+    const mgUp=1/(0.03*sr),mgDn=1/(0.003*sr),mdcR=1/(0.25*sr); // v98: music gate fade-in 30 ms / fade-out 3 ms, DC leak 0.25 s
     for(let k=0;k<n+extra;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
       tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
-      if(!A.hold&&!A.quiet&&!A.silence){
-        // game music: 1-bit line + tone generator, softened through low-pass filters into a mellow synth tone
-        mLP+=(((mus?1:-1)*0.14)-mLP)*0.08; x+=mLP;
-        if((s0&0x80)&&(s1&1)){const div=256-TONEPROM[((s1&2)<<3)|u2a];const f=9938/div/2;toneP=(toneP+f/sr)%1;
-          const tri=4*Math.abs(toneP-0.5)-1;tLP+=((tri*0.15+(toneP<0.5?0.04:-0.04))-tLP)*0.3;} else tLP*=0.995;
-        x+=tLP;
-      }
-      // special-target alert: modern pulsing FM arpeggio while active
-      const sOn=spec&&!A.hold&&!A.silence&&tick>=specMute; specE+=((sOn?1:0)-specE)*0.002;
-      if(specE>0.001){const st=tick/sr;const step=[1,1.26,1.5,2][Math.floor(st*10)%4];const f=523*step;
-        specM+=f*2/sr;specP+=f/sr;const gate=0.5+0.5*Math.cos(TAU*((st*10)%1));
-        fx+=Math.sin(TAU*specP+1.2*Math.sin(TAU*specM))*gate*specE*0.09;}
+      // v98 - THE TWO CLICKS (GET READY, and the start of the ASMR loop): the game's own music is the 1-bit line (mLP, a low-passed +/-0.14 level that
+      // idles at -0.14 while the music bit is low) plus the tone generator (tLP). Up to v97 the sum was simply switched on and off by the masks
+      // (A.silence at a car death, A.hold at hyperspace / fanfare, A.quiet) and the filters were frozen or cleared meanwhile. The line's idle level
+      // is a DC offset: switching it in is a step of 0.14 (x1.15 out) at the mono mid bus - the DC blocker below turns it into a click that peaks at
+      // 0.13 and fades in ~10 ms. It was heard when the death mute ended (deathEnd) on the GET READY screen and again, 0.15 s after the END OF GAME
+      // screen appeared, as ASMR began; v96's clear only made the step 36 samples long instead of 1. Now: (1) the filters are ALWAYS tracked, mask or
+      // not, so they are never stale; (2) mdc is the music line's own DC level: it follows mLP exactly while the music is masked and leaks toward it
+      // (0.25 s) while playing, so the line enters and leaves the mix with its offset already taken off - the music itself is unchanged, the final
+      // DC blocker was removing the offset anyway; (3) mg is a gate that fades the music out in 3 ms and back in over 30 ms, so a musical note
+      // that is cut or restored (hyperspace, fanfare) does not step either.
+      const mOn=!A.hold&&!A.quiet&&!A.silence;
+      mLP+=(((mus?1:-1)*0.14)-mLP)*0.08;
+      if((s0&0x80)&&(s1&1)){const div=256-TONEPROM[((s1&2)<<3)|u2a];const f=9938/div/2;toneP=(toneP+f/sr)%1;
+        const tri=4*Math.abs(toneP-0.5)-1;tLP+=((tri*0.15+(toneP<0.5?0.04:-0.04))-tLP)*0.3;} else tLP*=0.995;
+      mg+=((mOn?1:0)-mg)*(mOn?mgUp:mgDn);mdc=mOn?mdc+(mLP-mdc)*mdcR:mLP;
+      x+=(mLP-mdc+tLP)*mg;
+      // (v98: the special-target alert - a pulsing FM arpeggio for ROM bit 4 - is gone; see w(). There is no generator for it left to run.)
       for(let i=voices.length-1;i>=0;i--){const vo=voices[i];const s=vo.f(vo.t);vo.t+=1/sr;if(s===null){voices.splice(i,1);continue;}if(A.silence&&!vo.keep)continue;const r=vo.st?vo.r*(vo.sg===undefined?1:vo.sg):s;
         if(vo.bg){bg+=s;bgR+=r;continue;}if(vo.pri){pr+=s;prR+=r;prOn=true;if(vo.solo)soloOn=true;}else if(vo.clean){cl+=s;clR+=r;}else fx+=s*vo.dry;}
       // short stereo-less echo for a modern "space" feel on effects
@@ -1387,7 +1400,7 @@ const ANNOUNCE_REARM=30;  // frames the nest must be quiet (no stirring) before 
 // single frame the emptied nest looked like a new stirring. NEST_CONFIRM: a stirring only counts (video and announcement) once it
 // has lasted this many frames in a row.
 const NEST_CONFIRM=6;     // frames (0.1 s)
-let spectarShown=false,nestRun=0,nestLiveWas=-1,nestQuiet=999,annLast=-1e9,annV=null;
+let nestRun=0,nestLiveWas=-1,nestQuiet=999,annLast=-1e9,annV=null;
 function nestLive(){return nestRun>=NEST_CONFIRM?nestAt():-1;} // the stirring nest, once confirmed (drawNest and the announcement both use this)
 function spectarCheck(){
   const play=started&&boardUp()&&m.ram[0xc1]>0,f=m.ram[0x3e],n0=nestAt();
@@ -1396,9 +1409,6 @@ function spectarCheck(){
   if(annV&&n<0&&nestLiveWas>=0&&!(f&0x20)){au.stop(annV);annV=null;dbg('announceCut');dbg('hatchCancel');} // v90: the stirring stopped and nobody came out (screen cleared, car lost): the roar stops too
   if(annV&&!au.playing(annV))annV=null;au.longOK=realGame;
   if(n>=0)nestQuiet=0;else if(n0<0)nestQuiet++;nestLiveWas=n;
-  let on=false;if(play&&(f&0x20)&&!spectarShown)for(let r=3;r<31&&!on;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(t>=0xc8&&t<=0xdf){on=true;break;}}
-  if(on){au.muteSpec(1.1);spectarShown=true;}
-  if(!(f&0x20))spectarShown=false;
 }
 
 // ---------- the Spectar's footsteps (v89): stomp_lower.wav every second, stomp_master.wav every 2 seconds ----------
@@ -1969,6 +1979,7 @@ function dbgWatch(){
 //   stompOn / stompEnd stompCheck(): footsteps gated on or were cut
 //   ohmStart / ohmStop ohmCheck(): the earth_ohm background tone started or stopped
 //   endLoopOn / endLoopOff au.endLoopOn / endLoopOff: the ASMR after-game loop started or stopped
+//   romSpec            the ROM raised its /SPEC (Spectar out) alert line; it is ignored, v98 has no sound for it (counted in au.specSeen)
 //   queueDry           the output queue ran empty (A.stat.dry, v95)
 //   queueTopUp         (removed as a live event in v96: the sticky ?snd line keeps the cumulative top-up count instead)
 //   flushQ             au.flushQ() emptied the output queue (the car's hit)
