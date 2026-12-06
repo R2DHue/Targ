@@ -1,5 +1,5 @@
 // v93/v95 test (headless Chrome, the page's own code): the enemy burst follows the car's explosion law (log drag, per-point speeds, filled square,
-// 15% of the board; v97: lasting 0.3 s, timed from animT so a 120 Hz screen can show every stage of the 500 ms version). Prints the radius-vs-time curves of both. Usage: node tools/test_v93_burst.js <t_index.html url>
+// 10% of the board (v99; v93-v98: 15%); v97: lasting 0.3 s, timed from animT so a 120 Hz screen can show every stage of the 500 ms version). Prints the radius-vs-time curves of both. Usage: node tools/test_v93_burst.js <t_index.html url>
 const p=require('puppeteer-core');const URL=process.argv[2];
 let bad=0;const ok=(c,msg)=>{console.log(c?'ok  ':'FAIL',msg);if(!c){bad++;process.exitCode=1;}};
 (async()=>{const b=await p.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox']});
@@ -34,13 +34,14 @@ const R=await pg.evaluate(()=>window.__E(`(()=>{
   // draw one without errors
   eexF.fill(-1);eexX[0]=100;eexY[0]=100;eexF[0]=12;eexSpawn(0,Math.random);drawEnemyBooms();o.drew=true;eexF.fill(-1);
   return o;})()`));
-ok(Math.abs(R.size-0.15*R.bw)<1e-9,`square ${R.size.toFixed(1)} px across = ${(100*R.size/R.bw).toFixed(1)}% of the board's ${R.bw} px width (points included)`);
+ok(Math.abs(R.size-0.10*R.bw)<1e-9,`square ${R.size.toFixed(1)} px across = ${(100*R.size/R.bw).toFixed(1)}% of the board's ${R.bw} px width (points included; v99: 10%)`);
+ok(R.n===80,`v99: ${R.n} particles (was 40)`);
 ok(R.carT0/R.carLife-R.t0/R.life<1e-12&&Math.abs(R.life-0.3)<1e-9,`same law as the car, scaled in time: life ${R.life} s (car ${R.carLife}), drag constant ${R.t0} s (car ${R.carT0}): ratio ${(R.life/R.carLife).toFixed(2)}`);
 ok(R.same.every(x=>x),'distance-vs-time is exactly the car\'s curve at twice the speed (checked at four times)');
 console.log('burst radius (px from the enemy centre to the rim) vs time:',R.curveE.map(c=>c[0]+' s: '+c[1]+' px ('+Math.round(c[2]*100)+'%)').join(' | '));
 console.log('car rim as a share of its end distance vs time:',R.curveC.map(c=>c[0]+' s: '+Math.round(c[1]*100)+'%').join(' | '));
 console.log('burst rim speed (px/s):',R.speed.map(c=>c[0]+' s: '+c[1]).join(' | '));
-ok(R.speed[0][1]>700&&R.speed[3][1]<30&&R.speed[0][1]/R.speed[4][1]>30,`very fast at first (${R.speed[0][1]} px/s), almost still near the edge (${R.speed[2][1]} at 0.09 s, ${R.speed[3][1]} at 0.18 s, ${R.speed[4][1]} at 0.27 s; 1/${(R.speed[0][1]/R.speed[4][1]).toFixed(0)} of the opening speed at the end)`);
+ok(R.speed[0][1]>450&&R.speed[0][1]<650&&R.speed[3][1]<25&&R.speed[0][1]/R.speed[4][1]>30,`very fast at first (${R.speed[0][1]} px/s, ~2/3 of the 15% size's 828), almost still near the edge (${R.speed[2][1]} at 0.09 s, ${R.speed[3][1]} at 0.18 s, ${R.speed[4][1]} at 0.27 s; 1/${(R.speed[0][1]/R.speed[4][1]).toFixed(0)} of the opening speed at the end)`);
 ok(R.lifeFrames===18&&R.cnt[0]>0&&R.cnt[17]>0&&R.cnt[18]===0&&R.cnt[19]===0,`the burst is on screen from the hit (frame 0) and the last point is gone on frame ${R.cnt.findIndex((n,i)=>i>0&&n===0)} = ${(R.cnt.findIndex((n,i)=>i>0&&n===0)/60*1000).toFixed(0)} ms (life ${R.lifeFrames} frames at 60 Hz; 300 ms is 18 display frames at 60 Hz, 36 at 120 Hz); painted pixels at frames 0/9/16/17/18: ${[0,9,16,17,18].map(i=>R.cnt[i]).join('/')}`);
 ok(R.freedAt===19,`the pool slot is freed on frame ${R.freedAt} (the tick after the last drawn frame; 18 at 60 Hz, gone, free on 19)`);
 ok(Math.abs(R.t0-0.03*0.3/2.2)<1e-12,`T0 = ${R.t0.toFixed(6)} s = 0.03 x 0.3/2.2 (car's 0.03 s scaled; ratio life/T0 = ${(R.life/R.t0).toFixed(1)} like the car's ${(R.carLife/R.carT0).toFixed(1)})`);
