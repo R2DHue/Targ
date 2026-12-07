@@ -909,7 +909,7 @@ function rippleCrests(f){const out=[],env=rippleEnv(f);
   return out;}
 function rippleWarp(src,dst,f){
   rDisp.fill(0);const env=rippleEnv(f);
-  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED,amp=4.2*str*env*Math.exp(-t/120);
+  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED,amp=5.2*str*env*Math.exp(-t/120);
     for(let r=0;r<=RN;r++){if(r>front)break;const edge=Math.min(1,(front-r)/10);
       rDisp[r]+=amp*edge*Math.sin(RIP_K*(front-r))/(1+r/90);}}
   const sh=1.1*env,ph=f*0.35; // gentle shimmering heat haze on top of the rings
