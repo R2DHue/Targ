@@ -266,19 +266,19 @@ const ENEMY_HIT_MAX=4;
 // is left in the file; the mixer's existing DC blocker takes it off. HIT_PAIR (6 frames) still only folds a late ROM report of the SAME
 // hit into the first; it is far shorter than 1.49 s, so a real second kill still starts a new copy. ENEMY_HIT_MAX stays 4: a tight burst
 // of kills still overlaps, and a fifth fades the oldest out over 80 ms. The previous file, enemy_hit_v92.wav (0.81 s), is unused.
-const ENEMY_HIT_GAIN=1.0;      // v99: sounds/enemy_hit.wav (the file as it is)
+const ENEMY_HIT_GAIN=0.5;      // v99: sounds/enemy_hit.wav (the file as it is)
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
-const STOMP_LOWER_GAIN=0.7;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
+const STOMP_LOWER_GAIN=0.8;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
 const PLAYER_HIT_GAIN=0.25; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
 const LAST_CAR_SOUND='gameover';
-const CAR_DIES_GAIN=3.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
+const CAR_DIES_GAIN=3.5;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); v99: 0.25 = 12 dB quieter than the file, half the v91-v98 gain of 0.5
-const OHM_GAIN=0.5;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
+const OHM_GAIN=0.6;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 // v88 sound timing: every game sound is made one game frame at a time into a queue that the audio hardware empties 2048 samples
 // (about 43 ms) at a time. After any hiccup (a busy moment, a tab switch, a slow frame) the game catches up but the hardware does not,
@@ -739,7 +739,7 @@ function moveGhost(g){ // advance one extra missile; returns false when it is sp
   return true;
 }
 const PIC_DIR=[[0,1],[0,-1],[-1,0],[1,0]]; // car picture -> game-coordinate direction it faces
-const fireEvery=()=>Math.max(4,Math.round(MISSILE_SPACING/Math.max(0.6,gSpeed-carV))); // frames between missiles
+const fireEvery=()=>Math.max(4,Math.round(MISSILE_SPACING/Math.max(0.7,gSpeed-carV))); // frames between missiles
 function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile launches
   const act=m.ram[0x31],mx=m.ram[0x22],my=m.ram[0x23];let ev=0;const btn=!!m.inp.fire,fresh=btn&&!prevBtnG;prevBtnG=btn;
   const px=m.ram[0x1c],py=m.ram[0x1d],pdx=Math.sign(px-hpx),pdy=Math.sign(py-hpy),pd=Math.abs(px-hpx)+Math.abs(py-hpy);
@@ -913,7 +913,7 @@ let animT=0,animLast=0;     // animation clock shared by the enemies and the car
 // whenever ENEMY_RED_AT or fewer enemies are left on the screen (see updateRedMode). It must be the same size and have the
 // same number of frames as enemy.png (it is cut with exactly the same box, so the two line up); if it is missing, or does not
 // match, the white enemies are used all the time.
-const ENEMY_RED_AT=4;
+const ENEMY_RED_AT=3;
 const enemyImg=new Image(),enemyRedImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
 let enemyBox=null,enemyRedLoaded=false,enemyRedSrc=null,enemyRedSpr=null,redMode=false;
 enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!W||!H)return;
@@ -994,7 +994,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
 // creature.png: a strip of square frames side by side, the creature seen from the side with its FRONT (the eye)
 // TO THE LEFT. Left: as drawn; right: mirrored (so it stays upright); up and down: turned a quarter.
 const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x20,0x76,0x69,0x59,0x76,0x20,0xC0]]];
-const CREATURE_FRAME_MS=30;   // how long each frame is shown (21 frames x 30 = one stride every 0.63 s)
+const CREATURE_FRAME_MS=25;   // how long each frame is shown (21 frames x 30 = one stride every 0.63 s)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
@@ -1062,7 +1062,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=1.25;
+const NEST_SPEED=1.5;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
@@ -1122,11 +1122,11 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // Each drop is fastest the moment it leaves and keeps losing speed the farther it gets: its distance grows as
 // ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
 // never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
-const BLOOD_DROPS=900,BLOOD_LIFE=2000; // drops, and how long the burst lasts in milliseconds
+const BLOOD_DROPS=1000,BLOOD_LIFE=2000; // drops, and how long the burst lasts in milliseconds
 const BLOOD_TAU=0.07; // seconds: smaller = a harder, faster first burst that then slows more sharply
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
-const SPLAT_MIN=16,SPLAT_MAX=24,SPLAT_RUN=15,SPLAT_ALPHA=0.55; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
+const SPLAT_MIN=20,SPLAT_MAX=36,SPLAT_RUN=20,SPLAT_ALPHA=0.55; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
 const SPLAT_LAND_MS=3000; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
@@ -1138,8 +1138,8 @@ function bloodBurst(x,y){const d=[];
     splats.push({x:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
       t0:animT+80+Math.pow(Math.random(),1.6)*SPLAT_LAND_MS, // lands soon after the kill, most of them early
       r:1.8+Math.random()*2.0,              // drop size (radius), board pixels: a mix of small and large
-      wait:0.15+Math.random()*0.25,         // sits this long before it starts to run, seconds
-      run:1.6+Math.random()*1.2,            // then runs down for this long
+      wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
+      run:1.8+Math.random()*1.6,            // then runs down for this long
       len:SPLAT_RUN*(0.8+Math.random()*0.4)});}}
 function drawBlood(){ // with the overlay scaled to board pixels
   if(!blood)return;const t=(animT-blood.t0)/1000;if(t>BLOOD_LIFE/1000){blood=null;return;}
@@ -1188,8 +1188,8 @@ const TIRE_MAX_STEP=0.5;           /* v3: the most the tread may advance in ONE 
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
-const CAR_TRAIL_MS=300, CAR_TRAIL_ALPHA=0.30;
-const CAR_BOB=false;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
+const CAR_TRAIL_MS=600, CAR_TRAIL_ALPHA=0.30;
+const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
 const CAR_BOB_EVERY_PX=12;
 let carDist=0,carTread=0,carLX=-1,carLY=-1; // carTread: tread position in strip frames (v3)
 function carRoll(){ // called once per game frame: adds up how far the car has driven
@@ -1569,21 +1569,21 @@ let bonusLen=0;
 // flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
 // when the next car appears (or the board goes away).
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
-const EXP_N=360;          // points of light
+const EXP_N=420;          // points of light
 const EXP_RING=0.55;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=2.2;       // seconds until the last dot has faded (v87: 1.8)
+const EXP_RIM_MIN=0.80;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_LIFE=2.5;       // seconds until the last dot has faded (v87: 1.8)
 const EXP_REACH=1.5;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
 const EXP_T0=0.03;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=10;      // ... by this many game pixels
-const EXP_DOT=1.5;        // dot size, game pixels (square)
+const EXP_DOT=2;        // dot size, game pixels (square)
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.55;
-const EXP_HOLE=1;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
+const EXP_HOLE=2;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
 // colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
@@ -1599,7 +1599,7 @@ const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,
 // and drive 1 px off the frame, so in a corner turn their square's outer corner is 1 px in from both edges: an inner corner radius up
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
-const FRAME={L:7,T:23,R:233,B:249,W:1.5,RI:3.0,RGB:[213,46,225]}; // inner edges, stroke width, inner corner radius (game px), colour
+const FRAME={L:7,T:20,R:220,B:249,W:1.5,RI:3.0,RGB:[213,46,225]}; // inner edges, stroke width, inner corner radius (game px), colour
 const FRAME_ON=true; // false: the game's own cyan line (and gaps punched in it as in v86-v88 are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
@@ -1692,7 +1692,7 @@ const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=1.0;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_N=60;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.5;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
@@ -1785,8 +1785,8 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=8;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_OFF=5;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
