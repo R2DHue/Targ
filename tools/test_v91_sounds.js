@@ -9,8 +9,8 @@ const E=s=>pg.evaluate(s=>window.__E(s),s);
 await E('(au.unlock(),paused=true,1)');await new Promise(r=>setTimeout(r,1500));
 const r=await E(`(()=>{const o={};for(const k of ['ehit1','crash','carDies','skid'])o[k]=[au.has(k),+au.dur(k).toFixed(2),au.gainOf(k)];return o;})()`);
 ok(r.ehit1[0]&&Math.abs(r.ehit1[1]-1.49)<0.05,`enemy_hit.wav decodes (${r.ehit1[1]} s) at gain ${r.ehit1[2]}`);
-ok(r.crash[0]&&r.crash[2]===0.25,`player_hit.wav gain ${r.crash[2]} (v99: half of 0.5, which was half of 1.0)`);
-ok(r.carDies[0]&&r.carDies[2]>=2.5&&r.carDies[2]<=3.5,`car_dies.m4a loaded for the last car, ${r.carDies[1]} s at gain ${r.carDies[2]}`);
+ok(r.crash[0]&&r.crash[2]===0.225,`player_hit.wav gain ${r.crash[2]} (R. edit of v99's 0.25, which was half of 0.5, which was half of 1.0)`);
+ok(r.carDies[0]&&r.carDies[2]>=3.5&&r.carDies[2]<=4.5,`car_dies.m4a loaded for the last car, ${r.carDies[1]} s at gain ${r.carDies[2]}`);
 // the enemy-hit voice, as the mixer will play it: how much sound is in it above the page's own 38 Hz DC blocker, in 40-160 Hz
 const h=await E(`(()=>{const v=au.enemyHit();return !!v&&au.playingKeys().ehit1>=1;})()`);ok(h,'the enemy hit starts a voice');
 // the skid tail

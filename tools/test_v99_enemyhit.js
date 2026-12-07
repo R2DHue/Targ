@@ -51,10 +51,10 @@ let bad=0;const ok=(c,msg)=>{console.log(c?'ok  ':'FAIL',msg);if(!c){bad++;proce
   if(R.err){ok(false,R.err);return;}
   const f=x=>x.toFixed(4);
   ok(Math.abs(R.dur-1.4856)<0.02,`enemy_hit.wav decodes at ${R.dur.toFixed(3)} s (file is 1.4856 s)`);
-  ok(R.gain===1.0,`gain is 1.0 (the file as it is): ${R.gain}`);
+  ok(R.gain===0.1875,`v100: gain is 0.1875 (v99: 1.0, the file as it is; R2DHue's edit 0.375; half of that): ${R.gain}`);
   ok(R.played&&R.keys&&R.keys.ehit1>=1,`hitSeen starts ehit1 on that call (voices ${JSON.stringify(R.keys)})`);
   ok(R.lead>=0&&R.lead<0.003,`the hit is audible within 3 ms of the start of the block (first >0.05 at ${(R.lead*1000).toFixed(2)} ms) - no start delay and no fade-in from zero`);
-  ok(R.first.peak>0.4&&R.first.peak>R.early.peak*0.7,`already loud in the first 5 ms: peak ${f(R.first.peak)} at ${(R.first.at*1000).toFixed(2)} ms (20 ms peak ${f(R.early.peak)}, file peaks at 3.6 ms)`);
+  ok(R.first.peak>0.4*R.gain&&R.first.peak>R.early.peak*0.7,`already loud in the first 5 ms: peak ${f(R.first.peak)} at ${(R.first.at*1000).toFixed(2)} ms (20 ms peak ${f(R.early.peak)}, file peaks at 3.6 ms)`);
   ok(R.nSeen===R.nBefore+1&&R.n1===R.nSeen,`HIT_PAIR still folds a same-window hitRom into the hitSeen (copies ${R.nBefore} -> ${R.nSeen} after hitSeen -> ${R.n1} after hitRom; a second start would have gone to ${R.nSeen+1})`);
   ok(R.max===4,`ENEMY_HIT_MAX is still 4 (new length 1.49 s; a fifth hit still fades the oldest)`);
   console.log(bad?bad+' failed':'all passed');

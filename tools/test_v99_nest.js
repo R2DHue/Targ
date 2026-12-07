@@ -34,15 +34,17 @@ let bad=0;const ok=(c,msg)=>{console.log(c?'ok  ':'FAIL',msg);if(!c){bad++;proce
   })()`));
   await b.close();
   if(R.err){ok(false,R.err);return;}
-  ok(R.fps===30&&R.n===150&&R.cols===15,`source sheet: ${R.n} pictures (${R.cols} x ${R.n/R.cols}) at ${R.fps} fps (the v87 every-second-picture bake of the 300-frame / 10 s clip)`);
-  ok(R.speed===1.25,`NEST_SPEED is 1.25 (tuneable): ${R.speed}`);
-  ok(Math.abs(R.playFps-37.5)<1e-9&&Math.abs(R.loop-4)<1e-9,`playback is ${R.playFps} pictures/s, ${R.loop.toFixed(2)} s a turn (was 5.00 s at 30 fps; 0.8 x duration, every picture kept)`);
+  // v100: R2DHue's edit: NEST_FPS 60 and NEST_SPEED 2.0 = 120 pictures a second, a 1.25 s turn (v99: 30 x 1.25 = 37.5 a second, 4 s). Kept; the checks read the page's own numbers.
+  ok(R.fps===60&&R.n===150&&R.cols===15,`source sheet: ${R.n} pictures (${R.cols} x ${R.n/R.cols}); NEST_FPS ${R.fps} (R2DHue's edit; v99: 30)`);
+  ok(R.speed===2,`NEST_SPEED is 2 (R2DHue's edit; v99: 1.25; tuneable): ${R.speed}`);
+  ok(Math.abs(R.playFps-120)<1e-9&&Math.abs(R.loop-1.25)<1e-9,`playback is ${R.playFps} pictures/s, ${R.loop.toFixed(2)} s a turn (v99: 4.00 s)`);
   ok(R.videoUsesSpeed,`drawNest scales the time base with NEST_FPS*NEST_SPEED (no frames dropped from the sheet)`);
   for(const s of [R.hz60,R.hz120]){
-    ok(s.unique===R.n&&s.missing===0&&s.skips===0&&s.back===0,`at ${s.hz} Hz, one ${R.loop.toFixed(2)} s turn is ${s.display} display frames and shows all ${s.unique} source pictures in order (none missing, none skipped; each held ${s.minHold}-${s.maxHold} refreshes)`);
+    if(R.playFps<s.hz)ok(s.unique===R.n&&s.missing===0&&s.skips===0&&s.back===0,`at ${s.hz} Hz, one ${R.loop.toFixed(2)} s turn is ${s.display} display frames and shows all ${s.unique} source pictures in order (none missing, none skipped; each held ${s.minHold}-${s.maxHold} refreshes)`);
+    else ok(s.back===0&&s.unique>=Math.floor(R.n*s.hz/R.playFps)-1,`at ${s.hz} Hz the screen refreshes slower than the ${R.playFps} pictures/s: ${s.display} display frames a turn show ${s.unique} of the ${R.n} pictures, always in order, none backwards (the display's own limit - a 120 Hz screen shows every one)`);
   }
-  ok(R.hz60.display===240&&R.hz120.display===480,`display frames a turn: ${R.hz60.display} at 60 Hz, ${R.hz120.display} at 120 Hz`);
-  ok(R.ants===37.5&&R.flash===1/4,`ants are not sped up with the video: ${R.ants} px/s, flash period ${R.flash} s (still 4 cycles/s)`);
+  ok(R.hz60.display===75&&R.hz120.display===150,`display frames a turn: ${R.hz60.display} at 60 Hz, ${R.hz120.display} at 120 Hz`);
+  ok(R.ants===50&&R.flash===1/4,`ants are not sped up with the video: ${R.ants} px/s (R2DHue's edit; v97-v99: 37.5), flash period ${R.flash} s (still 4 cycles/s)`);
   ok(R.nestAtStopsOnHatch,`the video still ends on hatch: nestAt() returns -1 when AIFLAG bit 5 is set`);
   ok(R.announceOnLive,`the announce roar still starts when nestLive() first becomes a building, not from the video clock`);
   ok(R.antsOnAnimT,`the ants still march and flash from animT-nestT0 at their own rates (not multiplied by NEST_SPEED)`);

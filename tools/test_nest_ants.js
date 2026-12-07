@@ -68,7 +68,8 @@ for(const k of [0,1]){const nm=k?'white/black':'yellow/red';
 const shifts=[];for(let n=0;n<8;n++){const r0=(await E(ring)).p;await E('animT+=1000/60*5');const r1=(await E(ring)).p; // 5 frames later: 1 game px along the path
   const lim=6*F;let best=0,bs=-1e9;for(let s=-lim;s<=lim;s++){let sc=0;for(let j=0;j<r0.length;j++)sc+=(r0[j]>=0&&r0[j]===r1[(j+s+r0.length)%r0.length])?1:0;if(sc>bs){bs=sc;best=s;}}shifts.push(best);}
 const net=shifts.reduce((x,y)=>x+y,0);
-{const want=37.5*5/60*F;ok(net<0&&shifts.every(s=>s<0&&Math.abs(Math.abs(s)-want)<=1.6),`the dashes march anticlockwise at 37.5 game px a second (v97): ${want.toFixed(1)} screen px per 5 frames, so the 15-px pattern loops every 400 ms and a lap of the 60-px square takes 1.6 s: shifts ${shifts.join(' ')} (video spins clockwise)`);}
+{const SPD=+require('fs').readFileSync(__dirname+'/../index.html','utf8').match(/const ANTS_SPEED=([0-9.]+)/)[1]; // v100: read from the page (R2DHue's edit: 50; v97-v99: 37.5)
+ const want=SPD*5/60*F;ok(net<0&&shifts.every(s=>s<0&&Math.abs(Math.abs(s)-want)<=1.6),`the dashes march anticlockwise at ${SPD} game px a second (ANTS_SPEED): ${want.toFixed(1)} screen px per 5 frames, so the 15-px pattern loops every ${(15/SPD*1000).toFixed(0)} ms and a lap of the 60-px square takes ${(60/SPD).toFixed(2)} s: shifts ${shifts.join(' ')} (video spins clockwise)`);}
 if(OUT){const clipN=await pg.evaluate(()=>{const a=document.getElementById('c').getBoundingClientRect();return {x:a.x,y:a.y,width:a.width,height:a.height};});
   const box=await E(`(()=>{const i=nestLive(),r=i>>5,c=i&31;return {x:c*8-8-12,y:r*8-12,s:40};})()`);const sc=clipN.width/240;
   for(let n=0;n<180;n++){await E('(__run(1),animT+=1000/60,'+ring.replace('return {fxs','return 0;const __q={fxs')+')');

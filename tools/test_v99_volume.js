@@ -48,7 +48,7 @@ let bad=0;const ok=(c,msg)=>{console.log(c?'ok  ':'FAIL',msg);if(!c){bad++;proce
   await b.close();
   if(R.err){ok(false,R.err);return;}
   const f=x=>x.toFixed(4);
-  ok(R.playerGain===0.25&&R.gCrash===0.25,`PLAYER_HIT_GAIN / crash gain is 0.25 (was 0.5): constant ${R.playerGain}, loaded ${R.gCrash}`);
+  ok(R.playerGain===0.225&&R.gCrash===0.225,`PLAYER_HIT_GAIN / crash gain is 0.225 (R2DHue's edit of v99's 0.25; was 0.5): constant ${R.playerGain}, loaded ${R.gCrash}`);
   ok(R.gOver===0.8,`the last car's Game Over boom is still loaded at gain 0.8 (untouched): ${R.gOver}`);
   ok(R.lastSound==='gameover',`LAST_CAR_SOUND is still 'gameover' (${R.lastSound})`);
   ok(R.k1&&R.k1.crash===1&&!R.k1.gameover,`a non-last death plays only player_hit / crash (voices ${JSON.stringify(R.k1)})`);
