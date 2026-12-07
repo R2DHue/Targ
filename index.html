@@ -1689,9 +1689,9 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.10;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_DOT=1.0;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.5;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
@@ -1709,7 +1709,7 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // stage of the 500 ms version, and then some. A 60 Hz screen can only refresh 18 times in 300 ms: that is the display's own limit, not
 // a gate in this code. Tests that poke eexF and leave eexT0 at -1 still step at 60 Hz (life 18 frames, last point gone on frame 18,
 // pool free on frame 19).
-const EEX_LIFE=0.3;                  // seconds, hit to the last point gone (v97: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
+const EEX_LIFE=0.4;                  // seconds, hit to the last point gone (v97: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
 const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.13636: times shorter than the car's explosion (the car's 2.2 s -> 0.3 s)
 const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.004091 s), so the curve keeps its shape
 const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
@@ -1745,7 +1745,7 @@ function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.ro
 const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
 const eexReach=t=>Math.min(1,eexG(Math.max(0,t))/EEX_G1); // the share of its final distance a point has flown after t seconds: fast at first, then slower and slower
 function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
-  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
+  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.10; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
   let n=0;const minD=(x,y)=>{let d=99;for(let j=0;j<n;j++)d=Math.min(d,Math.hypot(PX[o+j]-x,PY[o+j]-y));return d;};
   const put=(make)=>{let x,y,bx,by,bd=-1;for(let t=0;t<48;t++){[x,y]=make();const d=minD(x,y);if(d>bd){bd=d;bx=x;by=y;if(d>=SEP)break;}}PX[o+n]=bx;PY[o+n]=by;n++;}; // keep the farthest-from-existing try if SEP cannot be met
   for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
@@ -1784,8 +1784,8 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=7;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINK_ON=8;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
