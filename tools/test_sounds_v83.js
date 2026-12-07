@@ -49,5 +49,5 @@ eq(/stomp_1|stomp_2|stomp1|stomp2/.test(src.replace(/\/\/.*$/gm,'').replace(/\/\
 eq(/stomp_1|stomp_2/.test(require('fs').readFileSync(__dirname+'/../sw.js','utf8')),false,'... and from the sw.js precache');
 // 3. constants
 const cv=n=>+grab(new RegExp('const '+n+'=[0-9.]+'),n).split('=')[1];
-eq([cv('ENEMY_HIT_GAIN'),cv('STOMP_MASTER_GAIN'),cv('STOMP_LOWER_GAIN'),cv('OHM_GAIN')],[0.1875,0.7,0.9,0.8],'gain constants (v100: ENEMY_HIT_GAIN 0.1875 = half of R2DHue\'s 0.375; his STOMP_LOWER 0.9, OHM 0.8)');
+eq([cv('ENEMY_HIT_GAIN'),cv('STOMP_MASTER_GAIN'),cv('STOMP_LOWER_GAIN'),cv('OHM_GAIN')],[0.28125,0.7,0.9,0.8],'gain constants (v101: ENEMY_HIT_GAIN 0.28125 = v100 0.1875 + 50%; his STOMP_LOWER 0.9, OHM 0.8)');
 process.exitCode=bad?1:0;console.log(bad?'FAILURES':'all passed');
