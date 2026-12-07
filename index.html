@@ -994,7 +994,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
 // creature.png: a strip of square frames side by side, the creature seen from the side with its FRONT (the eye)
 // TO THE LEFT. Left: as drawn; right: mirrored (so it stays upright); up and down: turned a quarter.
 const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x20,0x76,0x69,0x59,0x76,0x20,0xC0]]];
-const CREATURE_FRAME_MS=18;   // how long each frame is shown (21 frames x 30 = one stride every 0.63 s)
+const CREATURE_FRAME_MS=700;   // how long each frame is shown (21 frames x 30 = one stride every 0.63 s)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
@@ -1046,7 +1046,7 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // square frames, left to right then top to bottom, in play order. Its 300 different pictures (10 s at 30 a second; the last 4 frames
 // of the file were repeats and are dropped) join up with each other, so it loops straight round. Twice as fast, as asked: every
 // second picture, 150 of them (15 x 10) at 30 a second, 5 s a turn of the loop (through v98).
-const NEST_FPS=30;     // the sheet's own frame rate: pictures of spectar_nest.jpg per second at NEST_SPEED 1
+const NEST_FPS=60;     // the sheet's own frame rate: pictures of spectar_nest.jpg per second at NEST_SPEED 1
 const NEST_FRAME=96;   // each picture's size in the sheet, pixels (the building's yellow is at most 14*6=84 screen pixels across)
 const NEST_PINGPONG=false; // false: the loop runs straight round (the clip joins up); true: forward then backward
 // v99: how fast the birthing-building loop plays, as a multiple of the sheet's own frame rate. Tune this number.
@@ -1381,7 +1381,7 @@ function updHyperUI(){const ready=cd===0;hyBtn.classList.toggle('ready',ready&&s
 // get 0 or 1, as is done below); on a change of player the game swaps that player's score into $BD/$BE.
 // The score is the score: every point counts here, including the screen-clear bonus.
 const FREE_FIRST=1250;     // points needed for the first free car
-const FREE_STEP=1000;       // each further car costs this much more than the one before:
+const FREE_STEP=700;       // each further car costs this much more than the one before:
                            //   costs 1,500 / 2,000 / 2,500 / 3,000 ...  ->  cars at 1,500 / 3,500 / 6,000 / 9,000 / 12,500 / 16,500 ...
 const FREE_GROWING=true;   // false = a flat "every FREE_STEP points after the first" instead: cars at 1,500 / 2,000 / 2,500 / 3,000 ...
 const FREE_DUCK=0.22;let freeVs=[]; // extra-car sound: full volume in play, this fraction while the fanfare or the bonus-screen sound plays
@@ -1452,7 +1452,7 @@ function spectarCheck(){
 // v89 checked only "creature on the board", with the game merely needing a car count ($C1) > 0: so the stomps rang on while the car was
 // being destroyed and, with 2.2-s sounds every second, through a Spectar's trip into a building (STOMP_GRACE 2 s, sounds not cut).
 // (v88 and before: stomp_1.m4a / stomp_2.m4a taking turns every second, each with a stomp_*_front.wav layer - all retired.)
-const STOMP_LOWER_FRAMES=20,STOMP_MASTER_EVERY=1.75,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
+const STOMP_LOWER_FRAMES=20,STOMP_MASTER_EVERY=2.00,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
 let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[],stompHatch=false,stompOutWas=false;
 function stompHere(){return specOut()&&stompHatch&&!!specPos&&!specDead;} // the creature on the board, out of his nest this board, not shot
 function stompEnd(){for(const v of stompV)au.stop(v);stompV=[];stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompN=0;}
@@ -1569,18 +1569,18 @@ let bonusLen=0;
 // flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
 // when the next car appears (or the board goes away).
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
-const EXP_N=1000;          // points of light
+const EXP_N=1500;          // points of light
 const EXP_RING=0.50;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
 const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=1.75;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=1.75;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
-const EXP_T0=0.01;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
+const EXP_LIFE=2;       // seconds until the last dot has faded (v87: 1.8)
+const EXP_REACH=2;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
+const EXP_T0=0.0125;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
-const EXP_MARGIN=10;      // ... by this many game pixels
-const EXP_DOT=2;        // dot size, game pixels (square)
+const EXP_MARGIN=8;      // ... by this many game pixels
+const EXP_DOT=1;        // dot size, game pixels (square)
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.50;
 const EXP_HOLE=2;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
@@ -1689,11 +1689,11 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.20;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=2.0;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=90;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
-const EEX_RING=0.5;         // share of them on the rim
+const EEX_RING=0.75;         // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
@@ -1709,7 +1709,7 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // stage of the 500 ms version, and then some. A 60 Hz screen can only refresh 18 times in 300 ms: that is the display's own limit, not
 // a gate in this code. Tests that poke eexF and leave eexT0 at -1 still step at 60 Hz (life 18 frames, last point gone on frame 18,
 // pool free on frame 19).
-const EEX_LIFE=0.5;                  // seconds, hit to the last point gone (v97: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
+const EEX_LIFE=1.5;                  // seconds, hit to the last point gone (v97: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
 const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.13636: times shorter than the car's explosion (the car's 2.2 s -> 0.3 s)
 const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.004091 s), so the curve keeps its shape
 const EEX_HOT=0.05;         // a point whose speed share is below this starts in the middle: white
@@ -1785,8 +1785,8 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=3;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=5;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINK_ON=5;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
