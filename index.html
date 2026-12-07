@@ -266,7 +266,10 @@ const ENEMY_HIT_MAX=4;
 // is left in the file; the mixer's existing DC blocker takes it off. HIT_PAIR (6 frames) still only folds a late ROM report of the SAME
 // hit into the first; it is far shorter than 1.49 s, so a real second kill still starts a new copy. ENEMY_HIT_MAX stays 4: a tight burst
 // of kills still overlaps, and a fifth fades the oldest out over 80 ms. The previous file, enemy_hit_v92.wav (0.81 s), is unused.
-const ENEMY_HIT_GAIN=0.375;      // v99: sounds/enemy_hit.wav (the file as it is)
+// v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
+// halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
+// number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
+const ENEMY_HIT_GAIN=0.1875;   // v100: sounds/enemy_hit.wav at 0.1875 (v99: 1.0; the user's edit: 0.375)
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=0.9;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
@@ -340,6 +343,11 @@ function TargAudio(){
   let duck=0.5;
   A.pri=k=>{const v=A.sample(k);if(v)v.pri=true;return v;}; // a recorded sound the rest of the mix makes room for
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
+  // v100: the ROM's "enemy destroyed" report (CRASH + LONG rising together) is only believed while the page says a real kill is under way.
+  // The ROM also fires the very same two bits once as it BUILDS A FRESH BOARD (the screen after a cleared one, ten new enemies, no kill at all) -
+  // and v82-v99 voiced that as an enemy kill: a stray enemy_hit as every new board begins (not on a restart after a lost car: the death mute
+  // covers that). The page replaces this with a test of the game's enemies-left counter (see ROM_HIT_WINDOW); with no page (tests) it is always true.
+  A.romHitOK=()=>true;
   A.specSeen=0; // v98: how many times the ROM raised its /SPEC (Spectar out) alert line; the line is ignored, this is only for the debug overlay and the test
   A.hold=false; // while true (Hyperspace / fanfare freeze) the game's own music & siren are silenced
   const voices=[];const DL=new Float32Array(16384);let dw=0;
@@ -590,19 +598,34 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     try{const b=ctx.createBuffer(1,1,22050),sN=ctx.createBufferSource();sN.buffer=b;sN.connect(ctx.destination);sN.start(0);}catch(e){}
     rd=wr;lastCb=performance.now();if(ctx.state!=='running')ctx.resume();};
   A.wake=()=>{if(!ctx||document.hidden)return;rd=wr;if(ctx.state!=='running'){try{const r=ctx.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}}}; // back in the app: try to carry on (no touch needed if iOS allows it)
-  A.unlock=()=>{A.create();if(!ctx)return;
+  // v100 (the user: on Safari the first tap on INSERT COIN seemed to do nothing - no credit - and had to be repeated; "is there a software touch?").
+  // There is none: a page cannot fake a trusted touch, so the fix is to make the FIRST REAL TAP do both jobs. Two things were wrong here:
+  //  (1) iOS Safari only lets sound start inside a "user activation" event - touchend (or pointerup / click / mouseup / keydown), NOT touchstart or pointerdown. The
+  //      silent-buffer wake-up used to run once, on the very first event of any kind - the pointerdown, which iOS does not accept - and was never repeated;
+  //      the later touchend only called resume(). Now the silent buffer is started and resume() called, synchronously, inside EVERY activating event until the
+  //      context reports "running" (A.primed), however many events that takes; pointerdown / touchstart still try (harmless, and they work on desktop).
+  //  (2) the coin-drop was played into a still-sleeping context, so the first coin was silent (and whatever was queued was thrown away at the wake-up). See
+  //      coinCheck: a coin pressed while the audio is not running now plays the moment it is (COIN_SOUND_GRACE_MS), and the credit itself never waits for sound.
+  let primed=false;
+  const ACTIVATING={touchend:1,pointerup:1,click:1,mouseup:1,keydown:1}; // the events a browser accepts as the user's activation (untyped calls from code count too)
+  A.audible=()=>!!ctx&&ctx.state==='running'; // is the output really running (not suspended / interrupted)?
+  A.primed=()=>primed;
+  A.unlock=type=>{A.create();if(!ctx)return;
     if(A.dead()){A.rebuild();return;}
-    if(!woke){woke=true;const b=ctx.createBuffer(1,1,22050),sN=ctx.createBufferSource();sN.buffer=b;sN.connect(ctx.destination);sN.start(0);
+    const act=!type||!!ACTIVATING[type];
+    if(!woke){woke=true;
       rd=wr; // drop anything queued while the audio was still asleep, so the first sound is not late
       A.sample('jump');} // the jump-start sound: once, on the very first touch or key (browsers allow no sound before that)
     try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
-    if(ctx.state!=='running')ctx.resume();};
+    if(act&&!primed){try{const b=ctx.createBuffer(1,1,22050),sN=ctx.createBufferSource();sN.buffer=b;sN.connect(ctx.destination);sN.start(0);}catch(e){}} // the silent buffer, started INSIDE the activating event
+    if(ctx.state!=='running'){try{const r=ctx.resume();if(r&&r.then)r.then(()=>{if(ctx.state==='running')primed=true;},()=>{});}catch(e){}}
+    else if(act)primed=true;};
   A.toggle=()=>{on=!on;return on;};
   function w(a,v,t){
     if((a&1)===0){const r=v&~s0,f=s0&~v;
       if(r&2){if(t-lastShoot>0.05&&!A.has('fire')){A.play('shoot');}lastShoot=t;}
       // CRASH+LONG rising together = an enemy destroyed (player deaths raise LONG first, then CRASH)
-      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else A.hitRom();} else{if(r&0x20)A.play('crash'); if((r&0x40)&&A.longOK)A.longPend=3;}} if(r&0x08)A.play('warn');
+      if(tick>=deathMute){if((r&0x60)===0x60){if(A.specKill&&A.scream()){} /* the creature's death screech, A/B, alone (Kill_Spactar.m4a is no longer played) */ else if(A.romHitOK())A.hitRom();} else{if(r&0x20)A.play('crash'); if((r&0x40)&&A.longOK)A.longPend=3;}} if(r&0x08)A.play('warn');
       // v98: ROM bit 4 (/SPEC, the arcade's "Spectar is out" alert) is REMOVED here, at the only place it enters the page. Nothing below reads bit 4
       // any more - s0 is stored with bit 4 forced high (= off), and there is no synthesized or recorded sound for it - so no command, mute lapse
       // or unmute can make it audible. The edge is only counted (A.specSeen) and logged (dbg 'romSpec') so the ROM's calls can still be seen.
@@ -678,8 +701,8 @@ au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.loadAny('fanfare',['sounds/Targ_FanFare_trumpets.m4a',...names('Targ_FanFare_trumpets','Targ_Fanfare','Fanfare')],1.9);au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/Targ_Bonus_Screen_Fanfare.mp3',0.85);au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('daytrip','sounds/DayTrip10.m4a',1.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.m4a',OHM_GAIN);for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
-const unlock=()=>{au.unlock();fwPrime();};['pointerdown','touchstart','pointerup','touchend','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true}));
-document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock();e.target.textContent=au.toggle()?'🔊':'🔇';});
+const unlock=e=>{au.unlock(e&&e.type);fwPrime();};['pointerdown','touchstart','pointerup','touchend','mouseup','click','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true})); // v100: + mouseup / click, and the event's type is passed on (only touchend / pointerup / click / mouseup / keydown can wake iOS audio)
+document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock('pointerdown');e.target.textContent=au.toggle()?'🔊':'🔇';});
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),id=ctx.createImageData(256,256),buf=new Uint32Array(id.data.buffer);
 const fxc=document.getElementById('fx'),fx=fxc.getContext('2d');let FXS=3; // overlay pixels per game pixel (follows the screen, see fitFx)
 msg.textContent='Tap to start';msg.onclick=()=>msg.remove();setTimeout(()=>msg.remove(),100);
@@ -994,7 +1017,11 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
 // creature.png: a strip of square frames side by side, the creature seen from the side with its FRONT (the eye)
 // TO THE LEFT. Left: as drawn; right: mirrored (so it stays upright); up and down: turned a quarter.
 const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x20,0x76,0x69,0x59,0x76,0x20,0xC0]]];
-const CREATURE_FRAME_MS=700;   // how long each frame is shown (21 frames x 30 = one stride every 0.63 s)
+// v100 (the user: the Spectar spins too fast to see his eye at 18-25 ms a picture, and at 700 ms he moves "one frame a minute"; asked for
+// "the equivalent of 30 fps"): named in pictures a SECOND now. v97-v99 showed each picture 30 ms (33.3 a second). CREATURE_FPS 30 = 33.33 ms a picture, so the
+// 21-picture stride takes 0.70 s (v99: 0.63 s). Timed from animT (real milliseconds, the same clock as the ants and the nest), so it is the same speed on a 60 Hz and a 120 Hz screen.
+const CREATURE_FPS=30;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
+const CREATURE_FRAME_MS=1000/CREATURE_FPS;   // how long each frame is shown, milliseconds (derived: 33.33 at 30 fps)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
@@ -1145,7 +1172,7 @@ function drawBlood(){ // with the overlay scaled to board pixels
   if(!blood)return;const t=(animT-blood.t0)/1000;if(t>BLOOD_LIFE/1000){blood=null;return;}
   const fade=Math.min(1,Math.max(0,(BLOOD_LIFE/1000-t)/0.5)),go=Math.log(1+t/BLOOD_TAU); // fastest at first, slower the farther out
   if(t<0.15){fx.fillStyle=`rgba(255,40,40,${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // first splash
-  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>220||y<-2||y>258)continue;
+  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>242||y<-2||y>258)continue;
     const age=Math.min(1,t/1.6+p.h*0.2),r=Math.round(255-70*age),g=Math.round(70-65*age);   // bright blood red, darkening to crimson
     fx.fillStyle=`rgba(${r},${g},${Math.round(g*0.8)},${fade})`;fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
 }
@@ -1518,8 +1545,14 @@ function ohmCheck(){
 
 // ---------- coin: recorded coin-drop instead of the game's beep ----------
 let prevCoin=0,coinMute=0;
+// v100: a coin pressed before the audio is running (Safari's first tap: the sound only wakes on that tap's release) is not dropped: its drop sound is held
+// back and played as soon as the output runs, if that is within COIN_SOUND_GRACE_MS. The credit never depended on sound (the ROM sees the button), and
+// COIN_MIN_HOLD_MS (below, at the buttons) guarantees the ROM sees even the quickest tap.
+const COIN_SOUND_GRACE_MS=1500;
+let coinPendAt=-1;
 function coinCheck(){
-  if(I.coin&&!prevCoin){au.endLoopOff();au.sample('coin');dbg('coin');} // a coin also ends the after-game loop
+  if(I.coin&&!prevCoin){au.endLoopOff();dbg('coin');if(au.audible())au.sample('coin');else coinPendAt=performance.now();} // a coin also ends the after-game loop
+  if(coinPendAt>=0){if(performance.now()-coinPendAt>COIN_SOUND_GRACE_MS)coinPendAt=-1;else if(au.audible()){coinPendAt=-1;au.sample('coin');dbg('coinLate');}}
   if(I.coin)coinMute=30;else if(coinMute>0)coinMute--; // the game's own coin beep stays silent until 0.5 s after the button is let go
   prevCoin=I.coin;
 }
@@ -1580,7 +1613,19 @@ const EXP_REACH=2;      // seconds for the slowest rim dot to pass the farthest 
 const EXP_T0=0.0125;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=8;      // ... by this many game pixels
-const EXP_DOT=1;        // dot size, game pixels (square)
+// v100 (the user: the dots were too big, then too small - "more medium, and less square, more round, like a + arrangement"): each dot is now a PLUS,
+// 5 cells: a centre cell, one above, below, left and right (corners empty). Small pluses dither to a round dot where a square stays square, and
+// the car's death can no longer be mistaken for the enemy's burst (little squares, EEX_DOT).
+//   EXP_PLUS_CELL = one cell's size in game pixels; the plus is 3 cells across (and 3 high). It is rounded to whole overlay pixels (at least 1) so
+//   the arms stay crisp: cell = max(1, round(EXP_PLUS_CELL x FXS)). FXS (overlay pixels per game pixel) is 3 on a small window, 5-6 on an iPad.
+//   Plus size across, in overlay pixels, and the ink (pixels lit) against the old squares:
+//     FXS 3: cell 2 -> 6 px across, 20 px lit    (v99 square 1.5: 5 px, 25 lit;  the user's last edit, 1.0: 3 px, 9 lit)
+//     FXS 4: cell 2 -> 6 px across, 20 lit       (v99 6 px, 36 lit;  edit 4 px, 16 lit)
+//     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
+//     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
+//   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
+const EXP_PLUS_CELL=0.5;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
+const EXP_DOT=1.5;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.50;
 const EXP_HOLE=2;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
@@ -1599,7 +1644,10 @@ const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,
 // and drive 1 px off the frame, so in a corner turn their square's outer corner is 1 px in from both edges: an inner corner radius up
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
-const FRAME={L:7,T:20,R:180,B:249,W:2.0,RI:4.0,RGB:[213,46,225]}; // inner edges, stroke width, inner corner radius (game px), colour
+// v100: restored to exactly v89-v99. (An overnight edit had moved T to 20, R to 180, W to 2.0 and RI to 4.0: the lines no longer met - the
+// frame's right side sat 53 px inside, which also made frameHideRom's fixed cyan-line columns miss. The fixed numbers belong together with
+// frameHideRom (x 7 and 232, y 23 and 248), BORDER and the burst's frameHit: change them only as a set.)
+const FRAME={L:7,T:23,R:233,B:249,W:1.5,RI:3.0,RGB:[213,46,225]}; // inner edges, stroke width, inner corner radius (game px), colour
 const FRAME_ON=true; // false: the game's own cyan line (and gaps punched in it as in v86-v88 are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
@@ -1661,8 +1709,13 @@ function drawBoom(){ // the points of light, on top of everything
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
   if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
   const [col,al]=EXP_LUT[Math.min(127,Math.round(u*127))];if(al<=0)return;
-  fx.globalAlpha=al;fx.fillStyle=col;const sz=Math.max(2,Math.round(EXP_DOT*FXS)),h=sz/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS;
-  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-sz||y<-sz||x>W||y>H)continue;fx.fillRect(x,y,sz,sz);}
+  // v100: every dot is a plus of five cells (centre, up, down, left, right), all in ONE path and one fill: the pieces of a plus (and plus signs that
+  // touch) are united, so a dot does not double up its own opacity where its arms meet, and 1500 of them are one draw call, not 1500.
+  fx.globalAlpha=al;fx.fillStyle=col;const c=Math.max(1,Math.round(EXP_PLUS_CELL*FXS)),sz=3*c,h=sz/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS;
+  fx.beginPath();
+  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-sz||y<-sz||x>W||y>H)continue;
+    fx.rect(x,y+c,sz,c);fx.rect(x+c,y,c,c);fx.rect(x+c,y+2*c,c,c);} // the horizontal bar (left, centre, right), then the cell above and below the centre
+  fx.fill();
   fx.globalAlpha=1;
 }
 
@@ -1689,11 +1742,11 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.10;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=90;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
-const EEX_RING=0.75;         // share of them on the rim
+const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_RING=0.5;          // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
@@ -1709,10 +1762,23 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // stage of the 500 ms version, and then some. A 60 Hz screen can only refresh 18 times in 300 ms: that is the display's own limit, not
 // a gate in this code. Tests that poke eexF and leave eexT0 at -1 still step at 60 Hz (life 18 frames, last point gone on frame 18,
 // pool free on frame 19).
-const EEX_LIFE=1.5;                  // seconds, hit to the last point gone (v97: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
-const EEX_SCALE=EEX_LIFE/EXP_LIFE;   // 0.13636: times shorter than the car's explosion (the car's 2.2 s -> 0.3 s)
-const EEX_T0=EXP_T0*EEX_SCALE;       // seconds: the car's drag constant scaled with it (0.03 s -> 0.004091 s), so the curve keeps its shape
-const EEX_HOT=0.05;         // a point whose speed share is below this starts in the middle: white
+// v100 (the user: "the entire cycle for the burst should be shortened (by 50%?)"): EEX_LIFE 0.3 s -> 0.15 s. Everything above is kept (the same
+// 80 points, 10% square, white middle / red rim, the same log-law curve) - only the clock is twice as fast, and every point now also fades
+// as it ages (see EEX_ALPHA_* below). 0.15 s is 9 frames on a 60 Hz screen, 18 on a 120 Hz screen, all drawn (the burst is timed from animT).
+const EEX_LIFE=0.15;                 // seconds, hit to the last point gone (v97-v99: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
+// The drag constant is tied to the car's v99 numbers, NOT to the live EXP_LIFE / EXP_T0 any more: an edit of the car's explosion (EXP_T0 0.03 ->
+// 0.0125, EXP_LIFE 2.2 -> 2.0) had silently re-shaped the burst (ratio 73.3 -> 160: nearly all the flight in the first frames, then a frozen hollow square).
+const EEX_SHAPE_LIFE=2.2,EEX_SHAPE_T0=0.03;          // the car's v99 life and drag: their ratio 73.3 is the curve's shape
+const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.06818: times shorter than the car's v99 explosion (2.2 s -> 0.15 s)
+const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.03 s -> 0.002045 s), so the curve keeps its shape
+// v100: each dot's opacity. It starts at EEX_ALPHA_START and falls to 0 as the dot ages, so the burst is bright at the hit and a haze by
+// the end, and the board behind it (the car, the walls) shows through instead of being hidden by opaque dots. a = START x (1 - age / its own
+// lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then lingers faint.
+// Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they do not all vanish at once.
+const EEX_ALPHA_START=1.0;
+const EEX_ALPHA_POW=1.0;
+const EEX_LIFESPAN_MIN=0.75;
+const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
 const EEX_RED=[250,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
@@ -1745,7 +1811,7 @@ function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.ro
 const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
 const eexReach=t=>Math.min(1,eexG(Math.max(0,t))/EEX_G1); // the share of its final distance a point has flown after t seconds: fast at first, then slower and slower
 function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
-  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.10; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
+  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
   let n=0;const minD=(x,y)=>{let d=99;for(let j=0;j<n;j++)d=Math.min(d,Math.hypot(PX[o+j]-x,PY[o+j]-y));return d;};
   const put=(make)=>{let x,y,bx,by,bd=-1;for(let t=0;t<48;t++){[x,y]=make();const d=minD(x,y);if(d>bd){bd=d;bx=x;by=y;if(d>=SEP)break;}}PX[o+n]=bx;PY[o+n]=by;n++;}; // keep the farthest-from-existing try if SEP cannot be met
   for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
@@ -1754,14 +1820,14 @@ function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -
   const gx=Math.ceil(Math.sqrt(nf*1.25)),gy=Math.ceil(nf/gx); // the inside: a jittered grid over the square, a few cells left unused at random (no clumps, no holes)
   const cells=[];for(let a=0;a<gx*gy;a++)cells.push(a);for(let a=cells.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=cells[a];cells[a]=cells[b];cells[b]=t;}
   for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*EEX_RIM_MIN,((cy+rnd())/gy*2-1)*EEX_RIM_MIN]);}
-  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=0.70+0.22*rnd();}
+  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=EEX_LIFESPAN_MIN+(1-EEX_LIFESPAN_MIN)*rnd();}
 }
 function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
   if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS)),h=sz/2,ext=(EEX_SIZE-EEX_DOT)/2;let any=false,col=-1;
   for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexAge(k),u=t/EEX_LIFE;if(u>=1)continue;any=true;
     const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N;
-    for(let i=0;i<EEX_N;i++){const a=u<eexFS[o+i]?1:Math.max(0,(1-u)/(1-eexFS[o+i]));if(a<=0)continue;
+    for(let i=0;i<EEX_N;i++){const a=EEX_ALPHA_START*Math.pow(Math.max(0,1-u/eexFS[o+i]),EEX_ALPHA_POW);if(a<=0.004)continue; // v100: fades from the first frame; eexFS = this dot's lifespan as a share of the life
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=a;
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}}
   if(any)fx.globalAlpha=1;
@@ -1833,6 +1899,15 @@ function blinkSprite(pc,S){ // a solid white silhouette of the car picture (the 
     for(let r=0;r<16;r++)for(let b=0;b<16;b++)if(m.sprBit(pc,r,b))for(let y=0;y<FXS;y++)for(let x=0;x<FXS;x++)u[(r*FXS+y)*W+b*FXS+x]=0xffffffff;g.putImageData(d,0,0);}
   g.globalCompositeOperation='source-in';g.fillStyle='#fff';g.fillRect(0,0,S,S);blinkSpr=c;blinkKey=key;return c;
 }
+// v100 (the user: "the original code plays the enemy-kill sound at the beginning of every fresh board ... I'd rather it didn't"). The ROM pulses
+// its enemy-destroyed sound bits (CRASH + LONG) once while it builds a fresh board - two frames after ENEMIES LEFT ($B1) jumps up to 10, with no
+// enemy hit. A real kill lowers $B1 in the very step it sounds. So a ROM kill report counts only if $B1 went down within ROM_HIT_WINDOW frames
+// (a kill the page's own scan sees - a burst - always sounds, as before; this only drops the ROM's report of a kill that never happened).
+// The attract-mode demo, hyperspace, the Spectar and every other sound are not touched. Measured in a headless run: every real kill's report
+// came the same frame as the $B1 drop (0 frames), the fresh-board pulse 2 frames after $B1 rose and 10 frames or more from any drop.
+const ROM_HIT_WINDOW=8; // frames (60 a second) a ROM kill report may trail the enemies-left counter's last drop
+let romB1Prev=0,romB1Drop=-1e9;
+au.romHitOK=()=>frameNo-romB1Drop<=ROM_HIT_WINDOW;
 function step(){
   if(DBG_LOG)dbgFrame=frameNo;
   boomTick();enemyBoomTick();m.noBlocky=EXP_HIDE_BLOCKY;
@@ -1852,6 +1927,7 @@ function step(){
   const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;m.frame();
   frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; // the game adds 1 to $A8 when a Spectar is shot (and only then)
+  {const b1=m.ram[0xb1];if(b1<romB1Prev)romB1Drop=frameNo;romB1Prev=b1;} // v100: the frame ENEMIES LEFT ($B1) last went down = the frame an enemy was really killed
   {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){dbg('spectarKill');const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen){frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};dbg('killHold',SPEC_KILL_HOLD+' frames');}}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
   // Car hit by an enemy: the game switches the car to its explosion pictures, 8-13. (It also briefly shows picture 14,
   // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
@@ -2051,9 +2127,15 @@ addEventListener('keyup',e=>{const k=K[e.code];if(!k)return;e.preventDefault();
   if(DIRS[k]){const i=keyStack.indexOf(k);if(i>=0)keyStack.splice(i,1);applyDir();}else I[k]=0;});
 // buttons (pointer capture keeps a press alive if the finger drifts slightly)
 const holds=[];
-const hold=(el,k)=>{const h={el,k,touch:false};holds.push(h);
-  const on=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId);}catch(_){}I[k]=1;h.touch=e.pointerType==='touch';el.classList.add('on');if(k==='start1'||k==='start2')started=true;},
-  off=e=>{e.preventDefault();I[k]=0;h.touch=false;el.classList.remove('on');};
+// v100: COIN_MIN_HOLD_MS - the COIN button stays "pressed" for the game at least this long, even if the finger is up sooner. The emulated game looks at
+// its coin input once every 1/60 s; a very quick tap (down and up inside one frame) could be over before it ever looked, so the credit was lost.
+// 100 ms = 6 frames. (Other buttons are unchanged.) h.up() is the one way a button is let go - pointerup, cancel, and the touch-sweep safety net.
+const COIN_MIN_HOLD_MS=100;
+const hold=(el,k)=>{const h={el,k,touch:false,t0:0,tm:0};holds.push(h);
+  const rel=()=>{h.tm=0;I[k]=0;h.touch=false;el.classList.remove('on');};
+  h.up=()=>{h.touch=false;const wait=k==='coin'?COIN_MIN_HOLD_MS-(performance.now()-h.t0):0;if(wait>0){if(!h.tm)h.tm=setTimeout(rel,wait);}else{if(h.tm)clearTimeout(h.tm);rel();}};
+  const on=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId);}catch(_){}if(h.tm){clearTimeout(h.tm);h.tm=0;}h.t0=performance.now();I[k]=1;h.touch=e.pointerType==='touch';el.classList.add('on');if(k==='start1'||k==='start2')started=true;},
+  off=e=>{e.preventDefault();h.up();};
   el.addEventListener('pointerdown',on);['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,off));};
 hold(document.getElementById('fire'),'fire');hold(document.getElementById('coin'),'coin');
 hold(document.getElementById('start'),'start1');hold(document.getElementById('start2'),'start2');
@@ -2082,7 +2164,7 @@ addEventListener('blur',()=>{if(pid!==null)padRel();});
 // which fingers are really still down and let go of the stick / buttons whose finger is gone.
 const touchSweep=e=>{const live=[...e.touches].map(t=>t.target);
   if(pid!==null&&padTouch&&!live.some(t=>t===pad||pad.contains(t)))padRel();
-  for(const h of holds)if(h.touch&&!live.some(t=>t===h.el||h.el.contains(t))){I[h.k]=0;h.touch=false;h.el.classList.remove('on');}};
+  for(const h of holds)if(h.touch&&!live.some(t=>t===h.el||h.el.contains(t)))h.up();};
 ['touchend','touchcancel'].forEach(t=>document.addEventListener(t,touchSweep,{capture:true,passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pid!==null)padRel();for(const h of holds){I[h.k]=0;h.touch=false;h.el.classList.remove('on');}}});
 document.addEventListener('visibilitychange',()=>{paused=document.hidden;if(!document.hidden)au.wake();});
