@@ -268,7 +268,7 @@ const ENEMY_HIT_MAX=4;
 // of kills still overlaps, and a fifth fades the oldest out over 80 ms. The previous file, enemy_hit_v92.wav (0.81 s), is unused.
 const ENEMY_HIT_GAIN=0.375;      // v99: sounds/enemy_hit.wav (the file as it is)
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
-const STOMP_LOWER_GAIN=0.85;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
+const STOMP_LOWER_GAIN=0.9;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
 const PLAYER_HIT_GAIN=0.225; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
@@ -336,8 +336,8 @@ function dbgFmt(e){ // one line: " 12.45  deathHit  last gameover ×2"
 function TargAudio(){
   const A=this;let ctx=null,node=null,on=true;const RB=new Float32Array(32768),RBR=new Float32Array(32768);let wr=0,rd=0; // output ring buffers, left and right
   let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,specLow=false,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,mg=0,mdc=0,sr=48000;
-  A.DUCK=0.6; // level of all other game sound while the alarm / "Intruder alert" announcement plays (1 = no change)
-  let duck=1;
+  A.DUCK=0.5; // level of all other game sound while the alarm / "Intruder alert" announcement plays (1 = no change)
+  let duck=0.5;
   A.pri=k=>{const v=A.sample(k);if(v)v.pri=true;return v;}; // a recorded sound the rest of the mix makes room for
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
   A.specSeen=0; // v98: how many times the ROM raised its /SPEC (Spectar out) alert line; the line is ignored, this is only for the debug overlay and the test
@@ -1123,7 +1123,7 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
 // never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
 const BLOOD_DROPS=1500,BLOOD_LIFE=2500; // drops, and how long the burst lasts in milliseconds
-const BLOOD_TAU=0.07; // seconds: smaller = a harder, faster first burst that then slows more sharply
+const BLOOD_TAU=0.05; // seconds: smaller = a harder, faster first burst that then slows more sharply
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
 const SPLAT_MIN=20,SPLAT_MAX=40,SPLAT_RUN=40,SPLAT_ALPHA=0.5; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
@@ -1137,15 +1137,15 @@ function bloodBurst(x,y){const d=[];
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=20+70*Math.random(); // where along the spray it hits the glass
     splats.push({x:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
       t0:animT+80+Math.pow(Math.random(),1.6)*SPLAT_LAND_MS, // lands soon after the kill, most of them early
-      r:1+Math.random()*2.5,              // drop size (radius), board pixels: a mix of small and large
+      r:1+Math.random()*2.75,              // drop size (radius), board pixels: a mix of small and large
       wait:0.2+Math.random()*0.35,         // sits this long before it starts to run, seconds
       run:2+Math.random()*2.5,            // then runs down for this long
-      len:SPLAT_RUN*(1+Math.random()*0.7)});}}
+      len:SPLAT_RUN*(1+Math.random()*0.8)});}}
 function drawBlood(){ // with the overlay scaled to board pixels
   if(!blood)return;const t=(animT-blood.t0)/1000;if(t>BLOOD_LIFE/1000){blood=null;return;}
   const fade=Math.min(1,Math.max(0,(BLOOD_LIFE/1000-t)/0.5)),go=Math.log(1+t/BLOOD_TAU); // fastest at first, slower the farther out
   if(t<0.15){fx.fillStyle=`rgba(255,40,40,${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // first splash
-  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>242||y<-2||y>258)continue;
+  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>220||y<-2||y>258)continue;
     const age=Math.min(1,t/1.6+p.h*0.2),r=Math.round(255-70*age),g=Math.round(70-65*age);   // bright blood red, darkening to crimson
     fx.fillStyle=`rgba(${r},${g},${Math.round(g*0.8)},${fade})`;fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
 }
@@ -1188,7 +1188,7 @@ const TIRE_MAX_STEP=0.5;           /* v3: the most the tread may advance in ONE 
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
-const CAR_TRAIL_MS=700, CAR_TRAIL_ALPHA=0.50;
+const CAR_TRAIL_MS=700, CAR_TRAIL_ALPHA=0.75;
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
 const CAR_BOB_EVERY_PX=10;
 let carDist=0,carTread=0,carLX=-1,carLY=-1; // carTread: tread position in strip frames (v3)
