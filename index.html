@@ -163,7 +163,15 @@ function CPU6502(read, write){
   const brs=[[0x10,()=>!(c.p&N)],[0x30,()=>c.p&N],[0x50,()=>!(c.p&V)],[0x70,()=>c.p&V],[0x90,()=>!(c.p&C)],[0xb0,()=>c.p&C],[0xd0,()=>!(c.p&Z)],[0xf0,()=>c.p&Z]];
   for(const [op,f] of brs)T[op]=()=>{c.cycles+=2;br(f());};
   c.bad=0;
+  // v101: HOOKS - the page can take over (retire) any stretch of the game's program without changing a byte of it. c.hooks[address] is a function that is called
+  // when the game is about to run the instruction at that address (after any interrupt is taken). What it returns decides what happens next:
+  //   undefined  : it only looked; the game's instruction runs as normal
+  //   'rts'      : the routine is replaced - do what its RTS would do (go back to the caller) without running any of it
+  //   a number   : carry on from that address instead (skips the stretch in between)
+  // A handled hook is charged HOOK_CYCLES of CPU time (the real code ran for longer; the game's pace is its CPU speed, so this keeps the game from racing).
+  const HOOK_CYCLES=6;c.hooks=[];
   c.step=()=>{ if(c.irqLine&&!(c.p&I)){c.interrupt(0xfffe,false);return;}
+    const hk=c.hooks[c.pc];if(hk){const r=hk(c);if(r!==undefined){if(r==='rts'){const lo=pop(),hi=pop();c.pc=(((hi<<8)|lo)+1)&0xffff;}else c.pc=r;c.cycles+=HOOK_CYCLES;return;}}
     const op=rd(c.pc);c.pc=(c.pc+1)&0xffff;const f=T[op]; if(f)f(); else {c.bad++;c.cycles+=2;} };
 }
 if(typeof module!=='undefined')module.exports=CPU6502;
@@ -269,7 +277,7 @@ const ENEMY_HIT_MAX=4;
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
-const ENEMY_HIT_GAIN=0.1875;   // v100: sounds/enemy_hit.wav at 0.1875 (v99: 1.0; the user's edit: 0.375)
+const ENEMY_HIT_GAIN=0.28125;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=0.7;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=0.9;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
@@ -680,9 +688,8 @@ const get=async n=>Uint8Array.from(atob(ROMS[n]),c=>c.charCodeAt(0));
 const prog=new Uint8Array(0x2800);
 const parts=[['hrl_10a1.10a',0],['hrl_9a1.9a',0x800],['hrl_8a1.8a',0x1000],['hrl_7a4.7a',0x1800],['hrl_6a3.6a',0x2000]];
 for(const [n,o] of parts)prog.set(await get(n),o);
-// Enemy value: the game keeps it in $C3 as a decimal count of tens (1 = 10 points) and adds one per cleared screen,
-// but stops at 9 (90 points). Its limit check (CMP #$09 at $1D10) is raised to $99, so it carries on 100, 110, 120 ...
-if(prog[0x1D10-0x1800]===0xC9&&prog[0x1D11-0x1800]===0x09)prog[0x1D11-0x1800]=0x99;
+// v101: the ROM image is used exactly as it is: nothing is patched. (v99-v100 raised the ROM's limit on an enemy's value at $1D10; the enemy's value is now kept by
+// the page's own score code, see "THE SCORE ... ARE KEPT HERE" below, and that stretch of the ROM is retired through the CPU's hooks.)
 const m=new TargMachine({prog,sprites:await get('hrl_11d-1.11d')});m.reset();window.m=m;
 const au=new TargAudio();window.au=au;au.create();au.rt=()=>!paused; // (paused: the page's pause flag; hand-stepped tests set it)
 au.gTime=()=>frameNo/60; // v96: last-glitch time on ?snd is game time (seconds at 60 frames)
@@ -933,10 +940,19 @@ const ENEMY_FRAME_MS=70;    // how long each frame is shown, in milliseconds (15
 const ENEMY_MAX_REACH=0.5;  // how far a frame may reach past the enemy's square, as a fraction of its size
 let animT=0,animLast=0;     // animation clock shared by the enemies and the car: real time, stopped while paused
 // enemy_red.png is the same strip with the flashing light (not the ring) red instead of white. It is shown, instead of enemy.png,
-// whenever ENEMY_RED_AT or fewer enemies are left on the screen (see updateRedMode). It must be the same size and have the
+// whenever BEACON_RED_AT_ENEMIES_LEFT or fewer enemies are left on the screen (see updateRedMode). It must be the same size and have the
 // same number of frames as enemy.png (it is cut with exactly the same box, so the two line up); if it is missing, or does not
 // match, the white enemies are used all the time.
-const ENEMY_RED_AT=3;
+// v102 (R2DHue: "I also changed the variable for when the enemies' flashing lights turn red down to three enemies, but it didn't seem to take."):
+// the variable is this one. It was ENEMY_RED_AT (4 until the user's own edit of Dec 6 made it 3; the public repo r2dhue/Targ main has 3 too, and so does v101).
+// The new name says what it counts. The ROM has NO say in the beacon colour: the ROM draws the enemies as plain red arrow shapes and knows nothing of beacons; the
+// beacon is painted by this page from enemy.png (white light) or enemy_red.png (red light). So there was no ROM logic to retire. What could stop the change "taking":
+//  1. the old rule also required the number of enemies DRAWN on the screen to be <= the threshold, and kept the previous colour when the two counts disagreed
+//     (see updateRedMode) - a lag between the ROM's counter and the picture could hold the old colour;
+//  2. the beacon is only clearly white or red on the strobe frames (about 1 frame in 5 of the 15-frame flash cycle, 1.05 s); on the dim frames both strips look alike;
+//  3. a cached copy of the page (the service worker is network-first, so only when offline).
+// Measured in v101 with the bot: the lights DID turn red at 3 left and were white at 4. v102 makes the rule depend on ONE number, the ROM's enemies-left counter.
+const BEACON_RED_AT_ENEMIES_LEFT=3; // enemies left on the screen (the ROM's ACTIVE, $B1: 10 at the start of a screen) at or below which every enemy's flashing light is red; above it, white. Safe: 1-9
 const enemyImg=new Image(),enemyRedImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
 let enemyBox=null,enemyRedLoaded=false,enemyRedSrc=null,enemyRedSpr=null,redMode=false;
 enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!W||!H)return;
@@ -986,13 +1002,12 @@ function enemiesReady(){
   return true;
 }
 // Red lights: the game keeps the number of enemies left on the screen in $B1 (10 at the start of a screen, one less for each
-// enemy destroyed, back to 10 on the next screen). With ENEMY_RED_AT or fewer left (and some still on the screen) every
+// enemy destroyed, back to 10 on the next screen). With BEACON_RED_AT_ENEMIES_LEFT or fewer left (and some still on the screen) every
 // enemy's light flashes red; with more left than that - which is what the next screen starts with - it is white again.
-// Anything in between (a frame in which the count and what is drawn disagree) leaves it as it was, so it cannot flicker.
-function updateRedMode(drawn){
+// v102: decided from the ROM's enemies-left counter alone (no second test on how many enemies are drawn, which could hold the old colour).
+function updateRedMode(){ // v102: the drawn-enemy count is no longer consulted
   const left=m.ram[0xb1];
-  if(left>ENEMY_RED_AT)redMode=false;
-  else if(left>0&&drawn>0&&drawn<=ENEMY_RED_AT)redMode=true;
+  redMode=left>0&&left<=BEACON_RED_AT_ENEMIES_LEFT;
 }
 function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   if(!enemySpr)buildEnemySprites(); // the overlay's resolution has just changed: make them again at the new size
@@ -1002,7 +1017,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
     const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key); // both cells of a pair give the same position: draw once
     list.push(d,x,y);}
-  updateRedMode(seen.size);
+  updateRedMode();
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr;
   for(let j=0;j<list.length;j+=3){const d=list[j],x=list[j+1],y=list[j+2],o=(set[d][fr].width-8*FXS)/2;
     fx.drawImage(set[d][fr],(x-8)*FXS-o,y*FXS-o);} // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
@@ -1358,7 +1373,7 @@ function drawFx(){
   drawMissiles();
   if(m.hiCar)drawCar();
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawBlood();drawSplats();
+  drawBlood();drawSplats();drawRollDots();
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
     fx.globalCompositeOperation='lighter';
@@ -1398,38 +1413,154 @@ function drawFx(){
 function updHyperUI(){const ready=cd===0;hyBtn.classList.toggle('ready',ready&&started);
   hyBtn.style.setProperty('--p',((CD_FRAMES-cd)/CD_FRAMES*360).toFixed(1)+'deg');hyT.textContent=ready?'HYPER':Math.ceil(cd/60)+'s';}
 
-// ---------- free cars: first at 1,500 points, each one after that costing 500 more than the last ----------
-// The game itself never awards cars for points; this rule is added here. It only READS the game's score and writes
-// the number of cars.
-// How the game keeps score: two bytes of binary-coded decimal for whoever is playing - $BD holds the hundreds and
-// tens digits, $BE the ten-thousands and thousands. The final 0 on screen is a fixed character that is never stored,
-// so the stored number is the score divided by 10. Kills are added to $BD (carrying into $BE); the bonus for clearing
-// a screen is added straight to $BE. $BF tells which player is up (1 = player 1, 2 = player 2; the game halves it to
-// get 0 or 1, as is done below); on a change of player the game swaps that player's score into $BD/$BE.
-// The score is the score: every point counts here, including the screen-clear bonus.
-const FREE_FIRST=1250;     // points needed for the first free car
-const FREE_STEP=700;       // each further car costs this much more than the one before:
-                           //   costs 1,500 / 2,000 / 2,500 / 3,000 ...  ->  cars at 1,500 / 3,500 / 6,000 / 9,000 / 12,500 / 16,500 ...
-const FREE_GROWING=true;   // false = a flat "every FREE_STEP points after the first" instead: cars at 1,500 / 2,000 / 2,500 / 3,000 ...
+// ================= v101: THE SCORE, THE ENEMY VALUE, THE CLEAR BONUS, FREE CARS AND THE SCORE DISPLAY ARE KEPT HERE, NOT BY THE ROM =================
+// (the owner's standing rule: for every behaviour we touch, our own JavaScript owns it and the ROM's version is RETIRED - not patched, not hidden behind a mask.)
+//
+// HOW A ROM ROUTINE IS RETIRED: the 6502 core (CPU6502) has a table of hooks, c.hooks[address]. When the ROM is about to run the instruction at that address, the
+// hook runs INSTEAD of whatever the ROM would have done there. A hook returns 'rts' (the routine is replaced: the core does the routine's own return), a number
+// (continue at that address: a stretch inside a routine is skipped) or nothing (just looking; the ROM carries on). The ROM's own bytes are not changed. Nothing here
+// edits the ROM image any more (v99-v100 patched the "CMP #$09" at $1D10 to $99; that patch is gone along with the code it patched).
+//
+// ROM routines RETIRED in v101 (addresses are the ROM's; the names are the disassembly's, Targ_unplugged/reference/disassembly/targ.asm):
+//   $2A52 AddScore       adds a BCD amount to the score and draws it             -> scoreCredit(): the score is a JavaScript number, any size
+//   $2A60 DrawScoreX     draws 4 BCD digits + a fixed "0" (a 5-digit score)       -> nothing; the six-digit display is drawn by hudDrawScores()
+//   $2A3B DrawScores     draws both players' scores                              -> hudDrawScores() (six digits)
+//   $18E2 DrawHiScore    draws "HI SCR" and the high score                        -> hudDrawHi() (six digits)
+//   $1E08 CheckHiScore   compares the score with the high score, notes who won    -> hiCheck() (the same rule: a tie beats it; updated only when a car is lost)
+//   $19E0 (in AwardPoints) loads NPOINT, the value of one enemy, and adds it      -> enemyValue(): 10 points + 10 for every screen cleared, with no limit
+//   $1CFC-$1D18 (in LevelClear) the clear bonus: HSCORN +1 (max 9) added as thousands, NPOINT +1 (max 9 / $99)   -> clearBonus(): 1,000 .. 9,000 then 10,000, no more
+//   $1880/$1884 DrawBonusBig(C)  draws the big bonus digit and "000" from HSCORN  -> drawBonusBig(): the bonus drawn in the same big glyphs, 1-5 digits
+//   $1D50-$1D54 (in LevelClear) writes NPOINT's one digit after the arrow          -> drawPointsLine(): "<arrow> 1010 POINTS", any length
+// ROM data the retired routines used to keep, and what happens to it now: PLYRSC $BD/$BE and HISCORE $AE/$AF are only written to as a SHADOW of the JavaScript numbers
+// (the last 5 digits, the way the ROM kept them) so a debugging tool that looks there sees something sensible; NOTHING reads them back. NPOINT $C3, NPOITS $DA and HSCORN $DC
+// are no longer touched by anything and keep their start-of-game values.
+// STILL THE ROM'S (and why): the number of cars, NCARS $C1 (the ROM's car-lost, GET READY and GAME OVER flow is built on it - free cars are awarded by writing to it);
+// ENEMIES LEFT, ACTIVE $B1 (it drives the clear, the red/hunting enemies and the speed-up); GFLAGS $A7 bits 0-1 (who topped the high score: the ROM's GAME OVER reads it for the
+// "EXTRA CREDIT FOR TOPPING HIGH SCORE" award - hiCheck() sets it exactly as the ROM's SetHiScore did); the Spectar's value (a random 100/200/300/500 from the ROM's table, until
+// the Spectar's own rules are taken over: it reaches scoreCredit() through the retired AddScore, as points).
+// Cost of the hooks on timing: the retired routines ran a few hundred CPU cycles each, only at a kill, a clear or a screen start; the ROM's pace is its CPU speed, so
+// the game runs a hair faster for that moment (well under a millisecond a kill) - nothing a player can measure.
+
+// ---- the numbers you can tune (points are whole points; every one must stay a multiple of 10 so a score always ends in 0) ----
+const SCORE_DIGITS=6;            // digits shown for a score. 6 = 000000-999990. Safe: 6 (the screen has room for exactly this; a 7th would run into the car icons)
+const SCORE_WRAP=Math.pow(10,SCORE_DIGITS); // points; the display starts again from 0 when the score reaches this, and a rollover dot is added (see ROLL_DOT_*)
+const ENEMY_VALUE_FIRST=10;      // points for an enemy on the first screen. Safe: 10-100, a multiple of 10
+const ENEMY_VALUE_STEP=10;       // points added to the enemy's value after every screen the player clears. Safe: 0-100 (0 = every enemy always worth the first value)
+const ENEMY_VALUE_MAX=Infinity;  // points: the value stops growing here. Infinity = it never stops (1,000 on screen 100; the score has to fit SCORE_DIGITS, it just rolls over)
+const BONUS_FIRST=1000;          // points: the bonus for clearing the first screen. Safe: 1,000-10,000
+const BONUS_STEP=1000;           // points added to the bonus for each further screen. Safe: 0-5,000
+const BONUS_MAX=10000;           // points: the bonus stops growing here and stays. Safe: up to 99,990 (the big on-screen number has room for 5 digits; more would run off the edge)
+const HISCORE_START=10000;       // points: the high score when the game starts up (the arcade board's value; it is not saved between visits)
+// Free cars. A car is won when the score reaches a THRESHOLD. The first is FREE_FIRST. Every threshold after that is the one before plus a GAP; the first gap is
+// FREE_GAP_FIRST and every later gap is FREE_GAP_GROWTH times the one before it. The gaps are carried UNROUNDED (1000, 1500, 2250, 3375, 5062.5, 7593.75, ...) and each is rounded
+// to the nearest FREE_ROUND_TO points (halves go up) only when it is added, so a threshold is always a multiple of FREE_ROUND_TO and the rounding never piles up.
+const FREE_FIRST=1250;           // points: the score that wins the first free car. Safe: 500-10,000, a multiple of FREE_ROUND_TO
+const FREE_GAP_FIRST=1000;       // points: the gap from the first car to the second. Safe: 500-10,000
+const FREE_GAP_GROWTH=1.5;       // times: each gap is this many times the last one (1.5 = 50% more). Safe: 1.0 (all gaps equal) - 2.0; above 2 the later cars are out of reach
+const FREE_ROUND_TO=10;          // points: each gap is rounded to a multiple of this (10 keeps the score ending in 0; the user's examples: 15,187.5 -> 15,190 and 22,781.25 -> 22,780)
+const FREE_CARS_MAX=9;           // the game cannot hold more cars than this (a car won while holding this many is lost)
 const FREE_DUCK=0.22;let freeVs=[]; // extra-car sound: full volume in play, this fraction while the fanfare or the bonus-screen sound plays
 // checked every frame: the extra-car sound is turned down while the screen-clear fanfare or the bonus-screen fanfare /
 // "Good Job" are sounding, and back up to full the moment they have finished (even if it is still ringing)
 function freeDuck(){freeVs=freeVs.filter(v=>au.playing(v));if(!freeVs.length)return;
   const busy=fanfareIn>0||(frozen&&frozen.type==='fan')||au.playing(bonusV)||au.playing(gjV);
   for(const v of freeVs)v.amp=busy?FREE_DUCK:1;}
-const bcd=v=>(v>>4)*10+(v&15),score=()=>(bcd(m.ram[0xbe])*100+bcd(m.ram[0xbd]))*10; // the score as shown on screen
-function freeGoal(k){return FREE_GROWING?FREE_FIRST*k+FREE_STEP*k*(k-1)/2:FREE_FIRST+FREE_STEP*(k-1);} // score at which car number k (1, 2, 3 ...) is won
-function freeReached(sc){let k=0;while(freeGoal(k+1)<=sc)k++;return k;}      // how many cars a score has earned in all
-const freeTally=[{prev:0,won:0},{prev:0,won:0}];                              // one running tally per player
+
+// ---- what the screen shows (character cells: the board is 32 x 32 cells of 8 x 8 pixels; the overlay shows columns 1-30, so column 0 and 31 are off the edge) ----
+const HUD_ROW=1;                                   // the row of cells that holds the scores (row 0 has CREDITS)
+const HUD_P1_DOT_COL=1,HUD_P1_COL=2;               // player 1: the rollover-dot cell, then the first of the SCORE_DIGITS digit cells (the ROM's 5 digits began at column 2, so the sixth digit is added on the right)
+const HUD_P2_DOT_COL=24,HUD_P2_COL=25;             // player 2: the ROM's 5 digits ended at column 30; six digits start one column earlier. Player 2's car icons start at column 19: a 6th car (column 24) is hidden
+const HUD_HI_LABEL_COL=10,HUD_HI_DOT_COL=16,HUD_HI_COL=17; // the high-score row: "HI SCR" (one column left of the ROM's place, to leave a gap), a dot cell, then the digits
+// The rollover dots (the user's idea; provisional until his mockup arrives): each time a score passes SCORE_WRAP and starts again from 0, one more dot appears in the cell
+// left of the first digit: green for the first rollover, yellow for the second, pink for the third, stacked one above the other. After ROLL_DOTS_MAX rollovers no more are added.
+const ROLL_DOTS_MAX=3;                             // dots shown at most (the user: "I'll have to think about what to do after that")
+const ROLL_DOT_COLORS=['#19e04a','#ffe81a','#ff6fb5']; // green, yellow, pink: the 1st, 2nd and 3rd rollover
+const ROLL_DOT_SIZE=2;                             // game pixels across (the cell is 8 pixels high: 3 dots of 2 with 1 pixel between fit exactly)
+const ROLL_DOT_PITCH=3;                            // game pixels from one dot's centre to the next one's (must be at least ROLL_DOT_SIZE; 3 is the most that fits three in 8)
+const ROLL_DOT_X=5.5,ROLL_DOT_Y0=1;                // the first slot's centre inside the 8 x 8 cell: pixels from its left edge, and from its top edge. Safe: X 1-7, Y0 1-(7-2*PITCH)
+const ROLL_DOT_FILL_DOWN=true;                     // true: the 1st dot is in the top slot and the next ones go below it; false: the 1st is in the bottom slot and the next ones go above
+// The big bonus number on the clear screen is drawn from the ROM's own big-digit glyphs (BIGFONT, 5 cells wide with a gap) so it looks as before.
+const BONUS_BIG_ROW=2;                             // the screen row the big bonus number starts on (the ROM's)
+const BONUS_BIG_CENTER_COL=17.5;                   // where numbers of up to 4 digits are centred, in cells: the ROM's own 4-digit number (19 cells of ink, from column 8) is centred here. Safe: 15-18
+const BONUS_BIG_CENTER_COL_5=16.5;                 // where a 5-digit number (10000) is centred: the true middle of the visible columns 1-30, so it starts at column 4 and ends at column 27, 3 cells clear of each edge. Safe: 15.5-17
+const POINTS_LINE_ROW=19;                          // the row of "<arrow> 10 POINTS" on the clear screen
+
+// ---- the state: one record per player; the ROM is told nothing about any of it except through the shadow bytes ----
+const newPlayerState=()=>({total:0,clears:0,freeWon:0,bonus:0}); // total: points. clears: screens cleared this game. freeWon: free cars awarded so far. bonus: the last clear's bonus
+const PL=[newPlayerState(),newPlayerState()];
+let hiTotal=HISCORE_START,hudOn=false,hiOn=false; // hudOn / hiOn: the ROM's scores / high score are on the screen right now (so there is something to keep up to date)
+const activeIdx=()=>(m.ram[0xbf]>>1)&1;           // the ROM's PLYN: 1 = player 1, 2 = player 2 (0 in attract mode) -> 0 or 1
+const roundHalfUp=x=>Math.floor(x+0.5);
+const enemyValue=p=>Math.min(ENEMY_VALUE_MAX,ENEMY_VALUE_FIRST+ENEMY_VALUE_STEP*PL[p].clears); // points one enemy is worth to player p right now
+const bonusFor=n=>Math.min(BONUS_MAX,BONUS_FIRST+BONUS_STEP*(n-1));                              // points for clearing the n-th screen (n = 1, 2, 3 ...)
+const rollsOf=pts=>Math.floor(pts/SCORE_WRAP);                                                      // how many times a score has gone past SCORE_WRAP
+// the free-car thresholds, built as far as they are needed: freeThr[k-1] is the score that wins car number k. gapUnrounded(i) is the gap AFTER threshold i+1 (i = 0, 1, 2 ...).
+const freeThr=[];
+const gapUnrounded=i=>FREE_GAP_FIRST*Math.pow(FREE_GAP_GROWTH,i);
+const gapApplied=i=>roundHalfUp(gapUnrounded(i)/FREE_ROUND_TO)*FREE_ROUND_TO;
+function freeThreshold(k){while(freeThr.length<k){const i=freeThr.length;freeThr.push(i===0?FREE_FIRST:freeThr[i-1]+gapApplied(i-1));}return freeThr[k-1];}
+function freeReached(sc){let k=0;while(freeThreshold(k+1)<=sc)k++;return k;}      // how many cars a score has earned in all
+
+const bcd=v=>(v>>4)*10+(v&15),toBcd=n=>((Math.floor(n/10)%10)<<4)|(n%10);
+function shadowScore(p){ // the ROM's own copy of the score (5 digits, divided by 10): written, never read - see the list above
+  if(p!==activeIdx())return;const u=Math.floor(PL[p].total/10)%10000;m.ram[0xbd]=toBcd(u%100);m.ram[0xbe]=toBcd(Math.floor(u/100));}
+function shadowHi(){const u=Math.floor(hiTotal/10)%10000;m.ram[0xae]=toBcd(u%100);m.ram[0xaf]=toBcd(Math.floor(u/100));}
+function scoreCredit(p,points,why){ // every point that is ever scored comes through here
+  PL[p].total+=points;shadowScore(p);if(hudOn)hudDrawScores();dbg('score','+'+points+' '+why+' player '+(p+1)+' = '+PL[p].total);}
+function hiCheck(){ // what the ROM's CheckHiScore did, on the real numbers: called when a car is lost; a tie counts as beating it
+  const p=activeIdx();if(PL[p].total>=hiTotal){hiTotal=PL[p].total;shadowHi();m.ram[0xa7]=(m.ram[0xa7]&0xfc)|(m.ram[0xbf]&3);dbg('hiScore','player '+(p+1)+' = '+hiTotal);}}
+function newGame(){PL[0]=newPlayerState();PL[1]=newPlayerState();hudOn=false;hiOn=false;}
+
+// ---- drawing the numbers: characters in the ROM's video memory (digits are the characters $30-$39, as the ROM draws them) ----
+function putDigits(col,pts){const s=String(Math.floor(pts)%SCORE_WRAP).padStart(SCORE_DIGITS,'0');for(let i=0;i<SCORE_DIGITS;i++)m.vram[HUD_ROW*32+col+i]=0x30+s.charCodeAt(i)-48;}
+function hudDrawScores(){putDigits(HUD_P1_COL,PL[0].total);putDigits(HUD_P2_COL,PL[1].total);
+  m.vram[HUD_ROW*32+HUD_P1_DOT_COL]=0x20;m.vram[HUD_ROW*32+HUD_P2_DOT_COL]=0x20;}   // the dot cells are blank characters; the dots themselves are drawn on the overlay
+function hudDrawHi(){const lab='HI SCR';for(let i=0;i<lab.length;i++)m.vram[HUD_ROW*32+HUD_HI_LABEL_COL+i]=lab.charCodeAt(i);
+  m.vram[HUD_ROW*32+HUD_HI_DOT_COL]=0x20;putDigits(HUD_HI_COL,hiTotal);}
+function drawRollDots(){ // on the overlay (board pixels): the rollover dots beside each score that has wrapped
+  if(!hudOn&&!hiOn)return;const cells=[];
+  if(hudOn)cells.push([HUD_P1_DOT_COL,rollsOf(PL[0].total)],[HUD_P2_DOT_COL,rollsOf(PL[1].total)]);
+  if(hiOn)cells.push([HUD_HI_DOT_COL,rollsOf(hiTotal)]);
+  for(const [col,r] of cells){const n=Math.min(ROLL_DOTS_MAX,r);
+    for(let i=0;i<n;i++){const slot=ROLL_DOT_FILL_DOWN?i:(ROLL_DOTS_MAX-1-i);
+      fx.fillStyle=ROLL_DOT_COLORS[i];fx.beginPath();fx.arc(col*8-8+ROLL_DOT_X,HUD_ROW*8+ROLL_DOT_Y0+slot*ROLL_DOT_PITCH,ROLL_DOT_SIZE/2,0,Math.PI*2);fx.fill();}}}
+function drawBonusBig(ch){ // the clear bonus in big digits ($3D red, $BE yellow: the character the caller put in TEMP3), centred where the ROM's 4 digits were
+  const s=String(PL[activeIdx()].bonus),n=s.length,start=Math.floor((n>4?BONUS_BIG_CENTER_COL_5:BONUS_BIG_CENTER_COL)-(5*n-1)/2);
+  for(let k=0;k<n;k++){let o=prog[0x1fde-0x1800+(s.charCodeAt(k)-48)];                       // BIGFONT_IDX[digit] -> where its list of cells starts in BIGFONT
+    for(;;o++){const y=prog[0x1f52-0x1800+o];if(y===0xff)break;m.vram[(BONUS_BIG_ROW*32+start+5*k+y)&0x3ff]=ch;}}}
+function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the ROM uses; replaces the ROM's single digit
+  const s=String(enemyValue(p)),txt=' POINTS',w=2+s.length+txt.length,start=Math.round((32-w)/2),r=POINTS_LINE_ROW*32; // arrow, a space, the number, " POINTS" (the ROM's own spacing)
+  for(let c=1;c<31;c++)m.vram[r+c]=0x20;m.vram[r+start]=0x01;
+  for(let i=0;i<s.length;i++)m.vram[r+start+2+i]=s.charCodeAt(i);for(let i=0;i<txt.length;i++)m.vram[r+start+2+s.length+i]=txt.charCodeAt(i);}
+
+// ---- the hooks themselves (the list at the top says what each one retires) ----
+{const H=m.cpu.hooks,RTS='rts',cld=c=>{c.p&=~8;}; // cld: the ROM's AddScore / DrawScoreX ended with CLD (decimal mode off); keep that
+  H[0x3030]=()=>{newGame();};                                                         // GameStart: a new game begins - both scores and counts start from 0 (the ROM zeroes its own copies)
+  H[0x2340]=()=>{hudOn=false;hiOn=false;};                                            // ClearScreen: the screen is wiped, so the scores are no longer on it until drawn again
+  H[0x2a3b]=c=>{hudOn=true;hudDrawScores();cld(c);return RTS;};                       // DrawScores
+  H[0x2a60]=c=>{cld(c);return RTS;};                                                  // DrawScoreX (nothing left calls it for a reason; this keeps any stray call harmless)
+  H[0x18e2]=c=>{hiOn=true;hudDrawHi();cld(c);return RTS;};                             // DrawHiScore
+  H[0x2a52]=c=>{const p=c.x>=0x18?1:0,pts=bcd(c.a)*10;if(pts)scoreCredit(p,pts,'spectar/other');cld(c);return RTS;}; // AddScore: A = amount in tens (BCD); X = 0 player 1, $18 player 2. Only the Spectar's value arrives here now
+  H[0x19e0]=c=>{const p=c.x>=0x18?1:0;scoreCredit(p,enemyValue(p),'enemy');return 0x19f2;}; // AwardPoints, enemy kill: JS value, then straight on to the ROM's code after its AddScore call
+  H[0x1e08]=c=>{hiCheck();return RTS;};                                               // CheckHiScore
+  H[0x1cfc]=c=>{const p=c.x,pl=PL[p];pl.clears++;pl.bonus=bonusFor(pl.clears);scoreCredit(p,pl.bonus,'clear bonus');return 0x1d19;}; // LevelClear: the whole HSCORN / NPOINT / bonus block, on to the CLD that follows it
+  H[0x1880]=c=>{m.ram[3]=0x3d;drawBonusBig(0x3d);return RTS;};                         // DrawBonusBig (first draw: red)
+  H[0x1884]=c=>{drawBonusBig(m.ram[3]);return RTS;};                                  // DrawBonusBigC (the flashing: red / yellow in TEMP3)
+  H[0x1d50]=c=>{drawPointsLine(activeIdx());return 0x1d57;};                   // LevelClear: the line "<arrow> n POINTS"
+}
+
+// ---------- free cars: the first at FREE_FIRST points; then each threshold is the last plus a gap (the first 1,000, each next 1.5 times the one before) ----------
+// The ROM never awards cars for points ("No extra lives for points", rulebook section 8; its one extra, "EXTENDED PLAY", is only for topping the high score and the board's DIP switch
+// is set to give an extra CREDIT instead - m.dip = $CB, bit 2). So nothing else can give a car: this is the only place. It READS the JavaScript score and WRITES the ROM's car count.
+// Every frame it checks the player whose turn it is; a score that jumps past several thresholds at once (a 10,000 clear bonus can) awards all the cars it passed.
 function bonusCheck(){
-  const sc=score(),t=freeTally[(m.ram[0xbf]>>1)&1],inGame=started&&m.ram[0xc1]>0;
-  if(!inGame||sc<t.prev)t.won=freeReached(sc); // not playing, or the score went back down (a new game): start counting from here, award nothing
-  else{const due=freeReached(sc);
-    if(due>t.won){const add=due-t.won;t.won=due;
-      const n=Math.min(m.ram[0xc1]+add,9);m.ram[0xc1]=n;dbg('bonusCar','+'+add+' now '+n+' (score '+sc+')'); // the game holds at most 9 cars
-      if(boardUp())for(let i=0;i<6;i++)m.vram[32+10+i]=i<n?0x64:0x20; // refresh the car icons right away (on other screens the game redraws them itself)
-      const v=au.sample('freeman','fanfare');if(v&&'amp' in v){freeVs.push(v);if(freeVs.length>8)freeVs.shift();freeDuck();}}}
-  t.prev=sc;
+  const p=activeIdx(),pl=PL[p],sc=pl.total,inGame=started&&m.ram[0xc1]>0;
+  if(!inGame){pl.freeWon=Math.max(pl.freeWon,freeReached(sc));return;} // not playing: nothing is awarded for points reached out of a game (the tally just catches up)
+  const due=freeReached(sc);
+  if(due>pl.freeWon){const add=due-pl.freeWon;pl.freeWon=due;
+    const n=Math.min(m.ram[0xc1]+add,FREE_CARS_MAX);m.ram[0xc1]=n;dbg('bonusCar','+'+add+' now '+n+' (score '+sc+')');
+    if(boardUp())for(let i=0;i<6;i++)m.vram[32+10+i]=i<n?0x64:0x20; // refresh the car icons right away (on other screens the game redraws them itself)
+    const v=au.sample('freeman','fanfare');if(v&&'amp' in v){freeVs.push(v);if(freeVs.length>8)freeVs.shift();freeDuck();}}
 }
 // ---------- Spectar (cyan bonus target, tiles $C8-$DF) emerging ----------
 // The Spectar's announcement (alien_announce.m4a) plays at one moment only: when a nest starts stirring - the very condition that
@@ -1569,8 +1700,7 @@ function introCheck(){
 // ---------- bonus screen (EXTRA POINTS / BONUS, shown by the game after each cleared screen) ----------
 // The recorded bonus sound replaces the game's own tune there. The game only shows the screen for about 2.2 s,
 // so it is held still until the sound has nearly played out.
-// The screen also shows the new enemy value; the game can only print one digit of it, so from 100 points up
-// the two digits are written here.
+// The screen also shows the new enemy value and the big bonus number: both are drawn by the page's own score code (drawPointsLine, drawBonusBig), any length.
 const BONUS_GAME_FRAMES=130;let bonusUp=false,bonusV=null,gjV=null,bonusHoldIn=0;
 const bonusScreen=()=>!boardUp()&&m.vram[10*32+11]===0x45&&m.vram[10*32+12]===0x58&&m.vram[16*32+14]===0x42&&m.vram[16*32+15]===0x4f;
 function bonusScreenCheck(){
@@ -1578,7 +1708,6 @@ function bonusScreenCheck(){
   if(up&&!bonusUp&&started){dbg('bonusScreen','up');bonusV=au.sample('bonus');let d=au.dur('bonus');
     gjV=bonusV?au.sample('goodjob',null,d/2):null;if(gjV)d=Math.max(d,d/2+au.dur('goodjob'));// "Good Job" joins in halfway through the fanfare
     if(bonusV&&d>0){bonusHoldIn=12;bonusUp=true;bonusLen=Math.max(0,Math.round(d*60)-BONUS_GAME_FRAMES);}}
-  if(up){const v=m.ram[0xc3];if(v>=0x10&&m.vram[19*32+14]===0x30){m.vram[19*32+12]=0x30|(v>>4);m.vram[19*32+13]=0x30|(v&15);}}
   if(up&&bonusHoldIn&&--bonusHoldIn===0&&bonusLen>0)frozen={type:'hold',f:0,dur:bonusLen,arm:false};
   if(!up)bonusV=null;
   bonusUp=up;au.quiet=(up&&!!bonusV)||coinMute>0;
@@ -1762,15 +1891,20 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // stage of the 500 ms version, and then some. A 60 Hz screen can only refresh 18 times in 300 ms: that is the display's own limit, not
 // a gate in this code. Tests that poke eexF and leave eexT0 at -1 still step at 60 Hz (life 18 frames, last point gone on frame 18,
 // pool free on frame 19).
-// v100 (the user: "the entire cycle for the burst should be shortened (by 50%?)"): EEX_LIFE 0.3 s -> 0.15 s. Everything above is kept (the same
-// 80 points, 10% square, white middle / red rim, the same log-law curve) - only the clock is twice as fast, and every point now also fades
-// as it ages (see EEX_ALPHA_* below). 0.15 s is 9 frames on a 60 Hz screen, 18 on a 120 Hz screen, all drawn (the burst is timed from animT).
-const EEX_LIFE=0.15;                 // seconds, hit to the last point gone (v97-v99: 0.3 s; v96: 0.5 s; v95: 0.8 s; v93/v94: 1.1 s)
-// The drag constant is tied to the car's v99 numbers, NOT to the live EXP_LIFE / EXP_T0 any more: an edit of the car's explosion (EXP_T0 0.03 ->
-// 0.0125, EXP_LIFE 2.2 -> 2.0) had silently re-shaped the burst (ratio 73.3 -> 160: nearly all the flight in the first frames, then a frozen hollow square).
-const EEX_SHAPE_LIFE=2.2,EEX_SHAPE_T0=0.03;          // the car's v99 life and drag: their ratio 73.3 is the curve's shape
-const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.06818: times shorter than the car's v99 explosion (2.2 s -> 0.15 s)
-const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.03 s -> 0.002045 s), so the curve keeps its shape
+// v100 (the user: "the entire cycle for the burst should be shortened (by 50%?)"): EEX_LIFE 0.3 s -> 0.15 s, with every dot fading as it ages (see EEX_ALPHA_* below).
+// v101 (the user: "twice as long, keep the alpha fades"): EEX_LIFE 0.15 s -> 0.30 s. The fades are kept: each dot still starts at EEX_ALPHA_START and falls to 0
+// over its own EEX_LIFESPAN_MIN..1 share of the (now longer) life. 0.30 s is 18 frames on a 60 Hz screen, 36 on a 120 Hz screen, all drawn (timed from animT).
+// v101 (the user: the Spectar's death burst is "chef's kiss" and its math is the basis for every other burst): the SHAPE of the enemy's motion is now the Spectar's.
+// The Spectar's drops fly distance = A x ln(1 + t/BLOOD_TAU) over BLOOD_LIFE, so the speed falls as 1/(BLOOD_TAU + t): the opening speed has dropped to 1/51 by the end
+// (BLOOD_LIFE/BLOOD_TAU = 2.5 s / 0.05 s = 50). The enemy's curve below is ln(1 + t/EEX_T0)/ln(1 + EEX_LIFE/EEX_T0), which depends only on the ratio EEX_LIFE/EEX_T0, so with the same
+// ratio (50) the enemy's dots fall off the same way, only 2.5/0.3 = 8.33 times sooner. (v93-v100 used the car's ratio 73.3.) What is NOT matched, on purpose: the SIZE of the burst
+// (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
+// the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
+// The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
+const EEX_LIFE=0.30;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
+const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
+const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
 // v100: each dot's opacity. It starts at EEX_ALPHA_START and falls to 0 as the dot ages, so the burst is bright at the hit and a haze by
 // the end, and the board behind it (the car, the walls) shows through instead of being hidden by opaque dots. a = START x (1 - age / its own
 // lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then lingers faint.
@@ -1780,6 +1914,17 @@ const EEX_ALPHA_POW=1.0;
 const EEX_LIFESPAN_MIN=0.75;
 const EEX_HOT=0.45;         // a point whose speed share is below this starts in the middle: white
 const EEX_RED=[250,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
+// v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
+// longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
+// spray and "white" meant "started near the middle" (EEX_HOT), and from v100 every dot fades from its first frame, so the white core became a pale haze that is gone in
+// a few frames. v102 puts back a few WHITE BLOCKS of their own: EEX_WHITE_N squares that start together at the enemy's centre and fly out on the SAME Spectar-law curve
+// (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
+// opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
+const EEX_WHITE_N=4;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
+const EEX_WHITE_DOT=2.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
+const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
+const EEX_WHITE_SPREAD=0.55;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
+const EEX_WHITE_HOLD=0.6;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
@@ -1829,8 +1974,20 @@ function drawEnemyBooms(){
     const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N;
     for(let i=0;i<EEX_N;i++){const a=EEX_ALPHA_START*Math.pow(Math.max(0,1-u/eexFS[o+i]),EEX_ALPHA_POW);if(a<=0.004)continue; // v100: fades from the first frame; eexFS = this dot's lifespan as a share of the life
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=a;
-      fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}}
+      fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
+    drawWhiteBlocks(X,Y,t,u,ext);}
   if(any)fx.globalAlpha=1;
+}
+// v102: the white blocks (see EEX_WHITE_*). With 4 of them they sit on the corners of a square, like the old 2 x 2 centre of the lattice.
+const EEX_WHITE_CORNERS=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, EEX_WHITE_N of them (4 = the four corners)
+function drawWhiteBlocks(X,Y,t,u,ext){
+  if(EEX_WHITE_N<=0)return;
+  const a=u<EEX_WHITE_HOLD?1:Math.max(0,1-(u-EEX_WHITE_HOLD)/(1-EEX_WHITE_HOLD));if(a<=0.004)return;
+  const sz=Math.max(2,Math.round(EEX_WHITE_DOT*FXS)),h=sz/2,d=eexReach(t)*ext*EEX_WHITE_REACH; // distance flown: the red dots' curve, scaled by EEX_WHITE_REACH
+  fx.fillStyle=eexCol[1];fx.globalAlpha=a;
+  for(let i=0;i<Math.min(EEX_WHITE_N,EEX_WHITE_CORNERS.length);i++){const [cx,cy]=EEX_WHITE_CORNERS[i];
+    // a block sits at the centre plus its corner offset x (how far apart they are): the offset grows with the distance flown, so they start together and spread
+    fx.fillRect(Math.round((X+cx*d*EEX_WHITE_SPREAD)*FXS-h),Math.round((Y+cy*d*EEX_WHITE_SPREAD)*FXS-h),sz,sz);}
 }
 
 // ---------- main loop ----------
@@ -1991,7 +2148,7 @@ function dbgWatch(){
     CREDITS:bcd(r[0xa1]),COINCNT:r[0xa0],
     gameInProgress:!!(r[0xa7]&0x80),
     hatch:!!(r[0x3e]&0x20),
-    ACTIVE:r[0xb1],NPOINT:r[0xc3],
+    ACTIVE:r[0xb1],NPOINT:enemyValue(activeIdx())/10,
     PLYN:r[0xbf],NPLYRS:r[0xc0],NCARS:r[0xc1],
     board:boardUp(),alive:alive(),
     realGame:!!realGame,started:!!started,
@@ -2018,7 +2175,7 @@ function dbgWatch(){
   if(p.bonusScreen!==cur.bonusScreen&&!cur.bonusScreen)dbg('bonusScreen','down');
   if(p.nest!==cur.nest){if(cur.nest>=0){dbg('nestStir','cell '+cur.nest);if(typeof ANTS!=='undefined'&&ANTS)dbg('antsStart');}
     else{dbg('nestStop');if(typeof ANTS!=='undefined'&&ANTS)dbg('antsStop');}}
-  if(p.redMode!==cur.redMode)dbg('redMode',cur.redMode?'hunt (ACTIVE <= '+ENEMY_RED_AT+')':'white lights');
+  if(p.redMode!==cur.redMode)dbg('redMode',cur.redMode?'hunt (ACTIVE <= '+BEACON_RED_AT_ENEMIES_LEFT+')':'white lights');
   if(p.paused!==cur.paused)dbg('paused',cur.paused?'true':'false');
   if(p.stompOn!==cur.stompOn)dbg(cur.stompOn?'stompOn':'stompEnd');
   if(p.skid!==cur.skid)dbg(cur.skid?'skidStart':'skidStop');
@@ -2041,7 +2198,7 @@ function dbgWatch(){
 //   NCARS              ROM NCARS ($C1) changed (cars left for the current player)
 //   NPOINT             ROM NPOINT ($C3) changed (points per Targ in tens; +1 per screen = the wave)
 //   ACTIVE             ROM ACTIVE ($B1) changed (enemies left on this screen)
-//   redMode            the hunting look: enemy lights went red or back to white (ENEMY_RED_AT, ACTIVE <= 4). AIFLAG ($3E) bit 7 is per-object and too noisy to log raw.
+//   redMode            the hunting look: enemy lights went red or back to white (BEACON_RED_AT_ENEMIES_LEFT, ACTIVE <= 3: the ROM hunts anywhere on the board below 4 left). AIFLAG ($3E) bit 7 is per-object and too noisy to log raw.
 //   paused             the page's paused flag changed
 //   boardUp / boardDown the maze board appeared or left
 //   alive / dead       the car became alive or not (alive())
