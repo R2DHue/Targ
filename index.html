@@ -277,7 +277,7 @@ const ENEMY_HIT_MAX=4;
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
-const ENEMY_HIT_GAIN=1.5;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
+const ENEMY_HIT_GAIN=2.0;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=1.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=1.0;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
@@ -286,10 +286,10 @@ const PLAYER_HIT_GAIN=0.25; /* v99: was 0.5 - the user: cut the player-car death
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
 const LAST_CAR_SOUND='gameover';
-const CAR_DIES_GAIN=1;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
+const CAR_DIES_GAIN=1.5;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); v99: 0.25 = 12 dB quieter than the file, half the v91-v98 gain of 0.5
-const OHM_GAIN=1;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
+const OHM_GAIN=2;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 // v88 sound timing: every game sound is made one game frame at a time into a queue that the audio hardware empties 2048 samples
 // (about 43 ms) at a time. After any hiccup (a busy moment, a tab switch, a slow frame) the game catches up but the hardware does not,
@@ -571,7 +571,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
   A.cbSoon=()=>{const per=2048/sr*1000,since=performance.now()-lastCb;return lastCb===0||since>per*1.6||per-since<1000/60+8;};
   A.create=rate=>{if(ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
     try{ctx=rate?new C({sampleRate:rate}):new C();}catch(e){try{ctx=new C();}catch(e2){return;}}sr=ctx.sampleRate;
-    node=ctx.createScriptProcessor(1024,0,2);node.onaudioprocess=e=>{lastCb=performance.now();const o=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1); // stereo out
+    node=ctx.createScriptProcessor(2048,0,2);node.onaudioprocess=e=>{lastCb=performance.now();const o=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1); // stereo out
       // v95: never a hard cut to zero. outL/outR: the last value sent. If the queue runs dry the sound is held and fades; when sound comes
       // back (or after a flush - joinFix) the difference between where the output was and where the new sound starts is added on and eased out
       // (offL/offR x0.97 a sample = gone in ~1 ms), so the join is continuous: a soft dip instead of a click.
