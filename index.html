@@ -1871,12 +1871,12 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.125;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.0;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.125;          // share of them on the rim
-const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
+const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
 // The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
@@ -1992,7 +1992,7 @@ function drawWhiteBlocks(X,Y,t,u,ext){
 
 // ---------- main loop ----------
 let paused=false,last=performance.now(),acc=0;
-const SPEC_KILL_HOLD=90; // frames (60 a second): the shortest the board is held still when a Spectar is shot, on top of the game's own pause
+const SPEC_KILL_HOLD=60; // frames (60 a second): the shortest the board is held still when a Spectar is shot, on top of the game's own pause
 const SPEC_KILL_MAX=500;  // ...and it is held until the death scream has played to its end, but never longer than this (720 = 12 s)
 const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: [picture, frames], measured from the game itself
 // The car's death. v87: the moment the car is hit the whole game stops (the emulated CPU is simply not run, so the game cannot get
@@ -2012,9 +2012,9 @@ const DEATH_BLINK_ON=5;    // frames (60 a second) the car is white in each blin
 const DEATH_BLINK_OFF=8;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
-const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
+const DEATH_FAST=1;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
-let deathScreen=0;         // > 0 while the frozen death picture is kept up (counts frames)
+let deathScreen=1;         // > 0 while the frozen death picture is kept up (counts frames)
 let blankFromAlive=false; // the car went from alive straight to the blank picture 14 (see the hit check in step)
 // v93: is the car just hit the one after which the game is over? Read from the game's own state AT THE HIT, the way its CarLost routine ($316E)
 // decides: it takes one car off (NCARS $C1) and, with 2 players, swaps to the other one; no cars for whoever comes up = GameOver.
