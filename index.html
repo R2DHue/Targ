@@ -277,11 +277,11 @@ const ENEMY_HIT_MAX=4;
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
-const ENEMY_HIT_GAIN=0.5;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
-const STOMP_MASTER_GAIN=1.75;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
-const STOMP_LOWER_GAIN=0.5;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
+const ENEMY_HIT_GAIN=0.425;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
+const STOMP_MASTER_GAIN=2.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
+const STOMP_LOWER_GAIN=0.75;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
-const PLAYER_HIT_GAIN=0.2; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
+const PLAYER_HIT_GAIN=0.175; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
@@ -1736,7 +1736,7 @@ const EXP_RING=0.50;      // share of them in the rim (the rest fill the disc be
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_RIM_MIN=0.75;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
 const EXP_LIFE=2.0;       // seconds until the last dot has faded (v87: 1.8)
 const EXP_REACH=2.0;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
 const EXP_T0=0.0125;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
@@ -1757,7 +1757,7 @@ const EXP_PLUS_CELL=0.75;  // v100: one cell of the plus, game pixels (the plus 
 const EXP_DOT=1.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=4;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.50;
-const EXP_HOLE=2.0;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
+const EXP_HOLE=1.5;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
 // colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
@@ -1871,12 +1871,12 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.125;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=2.0;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=60;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_N=70;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.125;          // share of them on the rim
-const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
+const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
 // The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
@@ -1901,7 +1901,7 @@ const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the c
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.3;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.5;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
 const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
 const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
