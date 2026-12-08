@@ -1104,7 +1104,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=2.5;
+const NEST_SPEED=2.75;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
@@ -1165,10 +1165,10 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
 // never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
 const BLOOD_DROPS=3500,BLOOD_LIFE=3000; // drops, and how long the burst lasts in milliseconds
-const BLOOD_TAU=0.04; // seconds: smaller = a harder, faster first burst that then slows more sharply
+const BLOOD_TAU=0.06; // seconds: smaller = a harder, faster first burst that then slows more sharply
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
-const SPLAT_MIN=60,SPLAT_MAX=90,SPLAT_RUN=75,SPLAT_ALPHA=0.75; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
+const SPLAT_MIN=60,SPLAT_MAX=90,SPLAT_RUN=50,SPLAT_ALPHA=0.75; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
 const SPLAT_LAND_MS=3750; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
@@ -1733,13 +1733,13 @@ let bonusLen=0;
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
 const EXP_N=2500;          // points of light
 const EXP_RING=0.0125;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
-const EXP_AIM=0.75;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
+const EXP_AIM=0.6;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
 const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=1.8;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=1.8;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
-const EXP_T0=0.02;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
+const EXP_LIFE=2.0;       // seconds until the last dot has faded (v87: 1.8)
+const EXP_REACH=2.0;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
+const EXP_T0=0.1;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=8;      // ... by this many game pixels
 // v100 (the user: the dots were too big, then too small - "more medium, and less square, more round, like a + arrangement"): each dot is now a PLUS,
@@ -1754,7 +1754,7 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
 const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
-const EXP_DOT=1.25;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
+const EXP_DOT=1.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.50;
 const EXP_HOLE=1.0;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
@@ -1871,11 +1871,11 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.125;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_DOT=1.0;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
-const EEX_RING=0.15;          // share of them on the rim
+const EEX_RING=0.125;          // share of them on the rim
 const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
