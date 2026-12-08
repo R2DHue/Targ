@@ -1873,8 +1873,8 @@ function drawBoom(){ // the points of light, on top of everything
 const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_DOT=2.0;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_N=60;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.125;          // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
@@ -1920,11 +1920,11 @@ const EEX_RED=[245,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // a few frames. v102 puts back a few WHITE BLOCKS of their own: EEX_WHITE_N squares that start together at the enemy's centre and fly out on the SAME Spectar-law curve
 // (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
-const EEX_WHITE_N=3;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
+const EEX_WHITE_N=4;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
 const EEX_WHITE_DOT=1.5;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
 const EEX_WHITE_REACH=0.8;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.8;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
-const EEX_WHITE_HOLD=0.5;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
+const EEX_WHITE_HOLD=0.62;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
@@ -2010,11 +2010,11 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 const DEATH_BLINKS=3;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=5;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=8;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
-const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
+const DEATH_HOLD=Math.round(EXP_LIFE*60)+0.06; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=1;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
-let deathScreen=1;         // > 0 while the frozen death picture is kept up (counts frames)
+let deathScreen=0;         // > 0 while the frozen death picture is kept up (counts frames)
 let blankFromAlive=false; // the car went from alive straight to the blank picture 14 (see the hit check in step)
 // v93: is the car just hit the one after which the game is over? Read from the game's own state AT THE HIT, the way its CarLost routine ($316E)
 // decides: it takes one car off (NCARS $C1) and, with 2 players, swaps to the other one; no cars for whoever comes up = GameOver.
