@@ -1731,7 +1731,7 @@ let bonusLen=0;
 // flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
 // when the next car appears (or the board goes away).
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
-const EXP_N=1500;          // points of light
+const EXP_N=1200;          // points of light
 const EXP_RING=0.50;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
@@ -1753,7 +1753,7 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=0.5;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
+const EXP_PLUS_CELL=0.625;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
 const EXP_DOT=1.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=3;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.50;
