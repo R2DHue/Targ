@@ -571,7 +571,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
   A.cbSoon=()=>{const per=2048/sr*1000,since=performance.now()-lastCb;return lastCb===0||since>per*1.6||per-since<1000/60+8;};
   A.create=rate=>{if(ctx)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
     try{ctx=rate?new C({sampleRate:rate}):new C();}catch(e){try{ctx=new C();}catch(e2){return;}}sr=ctx.sampleRate;
-    node=ctx.createScriptProcessor(2048,0,2);node.onaudioprocess=e=>{lastCb=performance.now();const o=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1); // stereo out
+    node=ctx.createScriptProcessor(1024,0,2);node.onaudioprocess=e=>{lastCb=performance.now();const o=e.outputBuffer.getChannelData(0),oR=e.outputBuffer.getChannelData(1); // stereo out
       // v95: never a hard cut to zero. outL/outR: the last value sent. If the queue runs dry the sound is held and fades; when sound comes
       // back (or after a flush - joinFix) the difference between where the output was and where the new sound starts is added on and eased out
       // (offL/offR x0.97 a sample = gone in ~1 ms), so the join is continuous: a soft dip instead of a click.
