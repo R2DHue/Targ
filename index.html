@@ -1802,9 +1802,9 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
+const EXP_PLUS_CELL=1.5;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
 const EXP_DOT=1.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
-const EXP_FLASH=4;        // frames of the opening flash (0 = none)
+const EXP_FLASH=5;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
 const EXP_HOLE=1.0;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
@@ -1920,12 +1920,12 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.1625;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=2.0;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=70;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
-const EEX_RING=0.125;          // share of them on the rim
-const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
+const EEX_DOT=2.5;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_N=80;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_RING=0.1125;          // share of them on the rim
+const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
 // the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
 // The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
@@ -1950,7 +1950,7 @@ const EEX_RIM_MIN=1.0;     // rim points fly at 0.88-1.0 of the top speed (the c
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.5;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.35;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
 const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
 const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
@@ -1958,11 +1958,11 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // the end, and the board behind it (the car, the walls) shows through instead of being hidden by opaque dots. a = START x (1 - age / its own
 // lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then lingers faint.
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they do not all vanish at once.
-const EEX_ALPHA_START=0.85;
+const EEX_ALPHA_START=1.0;
 const EEX_ALPHA_POW=0.5;
-const EEX_LIFESPAN_MIN=0.55;
-const EEX_HOT=0.25;         // a point whose speed share is below this starts in the middle: white
-const EEX_RED=[245,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
+const EEX_LIFESPAN_MIN=0.5;
+const EEX_HOT=0.225;         // a point whose speed share is below this starts in the middle: white
+const EEX_RED=[255,80,80],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
 // spray and "white" meant "started near the middle" (EEX_HOT), and from v100 every dot fades from its first frame, so the white core became a pale haze that is gone in
@@ -1970,10 +1970,10 @@ const EEX_RED=[245,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
 const EEX_WHITE_N=3;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
-const EEX_WHITE_DOT=2.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
+const EEX_WHITE_DOT=2.5;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
 const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
-const EEX_WHITE_SPREAD=0.45;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
-const EEX_WHITE_HOLD=0.2;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
+const EEX_WHITE_SPREAD=0.5;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
+const EEX_WHITE_HOLD=0.375;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
 const EEX_POOL=12;
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
@@ -2056,9 +2056,9 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=3;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=5;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=8;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINK_OFF=9;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
