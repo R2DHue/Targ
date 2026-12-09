@@ -262,6 +262,7 @@ if(typeof module!=='undefined')module.exports=TargMachine;
 // Every enemy hit plays enemy_hit.wav the moment it happens. Kills in quick succession each start it again from the top, over the
 // copies still sounding (no second sound, no chain). At most ENEMY_HIT_MAX copies sound at once; a new one fades the oldest out (80 ms).
 const ENEMY_HIT_MAX=4;
+const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash and Spectar scream go straight to the audio hardware, about 100-120 ms sooner than through the mixer (see A.direct)
 // ---- LEVELS of the sounds below. A gain of 1.0 = the file as it is. Files peak at about -1 dBFS, so going above 1.0 would clip.
 // enemy_hit.wav (v89: the user's Targ_hit_enemy.m4a, a pure 26-31 Hz thump, about -14.6 LUFS with light limiting - felt on headphones, all
 // but silent on phone speakers); stomp_master.wav / stomp_lower.wav (v89) and earth_ohm.m4a are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
@@ -475,7 +476,53 @@ function TargAudio(){
   const pairOff=(q)=>{const lim=tick-Math.round(HIT_PAIR*sr/60);while(q.length&&q[0]<lim)q.shift();if(q.length){q.shift();return true;}return false;};
   A.hitSeen=()=>{if(tick<deathMute)return false;if(pairOff(romHits)){dbg('HIT_PAIR','hitSeen');return false;}A.enemyHit();seenHits.push(tick);dbg('enemyHit','hitSeen');return true;};
   A.hitRom=()=>{if(pairOff(seenHits)){dbg('HIT_PAIR','hitRom');return;}A.enemyHit();romHits.push(tick);dbg('enemyHit','hitRom');};
+  // ---- DIRECT SOUNDS (v103) ----
+  // Every sound mixed here in JavaScript waits in two queues before it is heard: the game's own (2048 samples + a margin) and Safari's
+  // ScriptProcessor double buffer (another 2048) - about 100-120 ms at 48 kHz. Measured on the user's iPad recording: the enemy-kill
+  // sound started 117-125 ms after the burst was drawn. The sounds that must land on a picture are therefore started straight into the
+  // audio hardware instead (AudioBufferSourceNode.start(0), on the very frame they are asked for): the enemy hit, the shoot loop, the
+  // car crash and the Spectar's death scream. Their only delay is the hardware's own few milliseconds.
+  // They sound as before: same file, same gain, the mixer's low-cut (its 0.995 DC blocker, as an IIR filter) and soft limiter (tanh x1.15).
+  // Two buses: 'fx' (enemy hit, shoot) obeys the mixer's rules - off with the speaker button, silent during a car death or under a solo
+  // sound, at A.DUCK under a priority sound; 'top' (crash, scream - themselves the solo sounds) only obeys the speaker button.
+  // Each direct sound leaves a silent stand-in voice in the mixer for as long as it plays, so everything that asks about it (A.playing,
+  // A.stop, .held, .solo, .pri, the scream-length freeze) works exactly as it did. SOUNDS_DIRECT=false (top of the file) puts them all
+  // back through the mixer.
+  const dh={ctx:null,bufs:new Map(),bus:{},live:[]};
+  const dhChain=()=>{ // the two buses, built once per audio context (a revived context gets new ones)
+    if(dh.ctx===ctx)return true;if(!ctx)return false;
+    try{const mk=()=>{const bus=ctx.createGain(),pre=ctx.createGain(),sh=ctx.createWaveShaper();let hp;
+        try{hp=ctx.createIIRFilter([0.995,-0.995],[1,-0.995]);}catch(e){hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=sr*0.005/(2*Math.PI);hp.Q.value=0.5;}
+        const K=4,c=new Float32Array(4097);for(let i=0;i<4097;i++)c[i]=Math.tanh((i/2048-1)*K*1.15);sh.curve=c; // covers -4..4 (a shaper clamps past its ends)
+        pre.gain.value=1/K;bus.connect(hp);hp.connect(pre);pre.connect(sh);sh.connect(ctx.destination);return {bus,out:sh,lv:null};};
+      dh.bus={fx:mk(),top:mk()};dh.ctx=ctx;dh.bufs=new Map();dh.live=[];dhLevel(true);return true;}catch(e){dh.ctx=null;return false;}};
+  const dhBuf=(k,end)=>{const s=S[k];if(!s||!s.data)return null;const key=k+':'+(end||0);let e=dh.bufs.get(key);if(e&&e.src===s.data)return e.buf; // rebuilt if the sound's data changes (abPrep)
+    const n=end?Math.min(end,s.data.length):s.data.length,b=ctx.createBuffer(2,n,sr),L=b.getChannelData(0),R=b.getChannelData(1),dR=s.dataR||s.data;
+    for(let i=0;i<n;i++){L[i]=s.data[i]/32767;R[i]=dR[i]/32767;}dh.bufs.set(key,{src:s.data,buf:b});return b;};
+  const dhLevel=now=>{ // speaker button, car-death silence, solo, priority duck
+    if(dh.ctx!==ctx||!dh.bus.fx)return;let pri=false,solo=false;for(const v of voices)if(v.pri&&!(A.silence&&!v.keep)){pri=true;if(v.solo)solo=true;}
+    const set=(b,lv)=>{if(lv===b.lv)return;b.lv=lv;const g=b.bus.gain,t=ctx.currentTime;
+      try{g.cancelScheduledValues(0);g.setValueAtTime(g.value,t);if(now)g.setValueAtTime(lv,t);else g.linearRampToValueAtTime(lv,t+0.012);}catch(e){g.value=lv;}}; // 12 ms, like the mixer's duck
+    set(dh.bus.fx,!on||A.silence||solo?0:pri?A.DUCK:1);set(dh.bus.top,on?1:0);};
+  A.dhLevel=dhLevel;
+  const dhFade=(h,sec)=>{if(h.done||h.fading)return;h.fading=true;const t=ctx.currentTime;try{h.g.gain.cancelScheduledValues(0);h.g.gain.setValueAtTime(h.g.gain.value,t);h.g.gain.linearRampToValueAtTime(0,t+sec);h.src.stop(t+sec+0.01);}catch(e){}};
+  // play recorded sound k straight to the hardware; returns its stand-in voice (or null: then the caller uses the mixer)
+  //  opt.bus 'fx'|'top'; opt.from / opt.to: samples (to = the end, or the loop's end); opt.loop: loop from..to while the voice is .held
+  A.direct=(k,opt={})=>{if(!SOUNDS_DIRECT||!ctx||ctx.state!=='running'||!A.has(k)||!dhChain())return null;
+    const s=S[k],from=opt.from||0,to=opt.to||0,buf=dhBuf(k,to);if(!buf)return null;dhLevel(true);
+    const src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=buf;g.gain.value=s.gain;src.connect(g);g.connect(dh.bus[opt.bus||'fx'].bus);
+    if(opt.loop){src.loop=true;src.loopStart=from/sr;src.loopEnd=buf.length/sr;}
+    const h={k,src,g,done:false,fading:false,loop:!!opt.loop};
+    const vo={k,t:0,dry:1,clean:true,amp:1,g:1,st:true,r:0,held:true,direct:h,f:()=>{vo.r=0;return h.done?null:0;}};
+    src.onended=()=>{h.done=true;try{g.disconnect();}catch(e){}};src.start(0,from/sr);
+    dh.live.push(h);voices.push(vo);A.nDirect=(A.nDirect||0)+1;return vo;};
+  A.directStopAll=keep=>{for(const h of dh.live)if(h!==keep)dhFade(h,0.01);}; // a car death: every direct sound but its own crash stops
+  const dhFrame=()=>{dhLevel(false);dh.live=dh.live.filter(h=>!h.done);
+    for(const v of voices)if(v.direct&&v.direct.loop&&!v.held&&v.direct.src.loop){v.direct.src.loop=false;}}; // FIRE let go: the shot plays out to its end, as A.repeat did
   A.enemyHit=()=>{
+    if(SOUNDS_DIRECT&&!A.silence){dh.live=dh.live.filter(h=>!h.done);const mine=voices.filter(v=>v.direct&&v.k==='ehit1'&&!v.direct.done&&!v.direct.fading);
+      if(mine.length>=ENEMY_HIT_MAX)A.stop(mine[0]); // too many at once: the oldest fades out
+      const v=A.direct('ehit1',{bus:'fx'});if(v)return v;}
     if(!A.has('ehit1')){A.sample('ehit1','crash');return null;} // file missing or not decoded yet: the old synthesized crash
     for(let i=hits.length-1;i>=0;i--)if(!A.playing(hits[i]))hits.splice(i,1); // forget copies that have finished
     if(hits.length>=ENEMY_HIT_MAX)A.stop(hits.shift()); // too many at once: the oldest fades out
@@ -494,7 +541,7 @@ function TargAudio(){
   // the creature's death scream: alien_death_screech.wav (v97: the user's alien_death.wav, 8.727 s, kept under the key 'throes'), or alien_screech.wav if that is missing
   A.deathScream=()=>{const use=A.has('throes')?'throes':A.has('screech')?'screech':null;if(!use)return null;if(use!=='screech')abPrep(use);
     if(use!=='screech'&&A.abMatch&&!S[use].matched&&A.has('screech')){const l=A.loud(use);if(l>0)S[use].gain=Math.min(8,S.screech.gain*A.loud('screech')/l);S[use].matched=true;}
-    return A.sample(use);};
+    return A.direct(use,{bus:'top'})||A.sample(use);};
   // the death scream plays alone: every other sound is silent (10 ms fade) until it ends - or, with A.screamSolo
   // 'freeze', only until the board moves again (A.screamFree() is called then)
   A.screamSolo='scream';A.screamV=null;
@@ -516,12 +563,12 @@ function TargAudio(){
   A.seam=k=>{const s=S[k];if(!s||!s.data)return [0,0];if(s.seamE==null){const d=s.data,n=d.length,N=256,B=Math.min(Math.round(0.1*sr),n>>2);let best=n,bs=Infinity;
       for(let E=Math.max(B+N,n-Math.round(0.25*sr));E<=n-N-Math.round(0.05*sr);E++){let q=0;for(let j=0;j<N&&q<bs;j++){const u=d[E+j]-d[B+j];q+=u*u;}if(q<bs){bs=q;best=E;}}
       s.seamB=B;s.seamE=best;}return [s.seamB,s.seamE];};
-  A.repeat=(k,delay,skipLead,seam)=>{if(!ctx||A.silence)return null;const s=S[k];if(!s||!s.data)return null;const d=s.data,dR=s.dataR,g=s.gain/32767,E=seam?A.seam(k)[1]:Math.max(1,Math.min(d.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=seam?A.seam(k)[0]:skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;let i=delay?-Math.round(delay*sr):B;
+  A.repeat=(k,delay,skipLead,seam)=>{if(!ctx||A.silence)return null;const s=S[k];if(!s||!s.data)return null;if(k==='fire'&&!delay&&!seam&&SOUNDS_DIRECT){const E=Math.max(1,Math.min(s.data.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;const dv=A.direct(k,{bus:'fx',from:B,to:E,loop:true});if(dv)return dv;} /* v103: the shoot loop, direct */ const d=s.data,dR=s.dataR,g=s.gain/32767,E=seam?A.seam(k)[1]:Math.max(1,Math.min(d.length,Math.round(A.audEnd(k)*sr)+Math.round(0.01*sr))),B=seam?A.seam(k)[0]:skipLead?Math.min(E-1,Math.round(A.audStart(k)*sr)):0;let i=delay?-Math.round(delay*sr):B;
     const vo={k,t:0,dry:1,clean:true,amp:1,g:1,held:true,st:true};
     vo.f=()=>{if(i<0){if(++i===0)i=B;vo.r=0;return 0;}if(i>=E){if(!vo.held)return null;i=B;}vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;};
     voices.push(vo);return vo;};
   A.dur=k=>S[k]&&S[k].data?S[k].data.length/sr:0; // length of a recorded sound in seconds (0 if not loaded)
-  A.stop=vo=>{if(!vo||vo.fade)return;vo.fade=true;const f=vo.f;let g=1;vo.f=t=>{g-=1/(sr*0.08);if(g<=0)return null;const s=f(t);vo.sg=g;return s===null?null:s*g;};}; // vo.sg: the fade, applied to the right side in the mixer
+  A.stop=vo=>{if(!vo||vo.fade)return;vo.fade=true;if(vo.direct)dhFade(vo.direct,0.08);const f=vo.f;let g=1;vo.f=t=>{g-=1/(sr*0.08);if(g<=0)return null;const s=f(t);vo.sg=g;return s===null?null:s*g;};}; // vo.sg: the fade, applied to the right side in the mixer
   // Targ_ASMR: starts when the Game Over sound ends and loops on through the attract mode, until a coin goes in or START
   // is pressed (A.endLoopOff). Only one copy ever plays.
   let endLoop=null;A.endLoopOn=delay=>{if(endLoop&&voices.includes(endLoop))return;endLoop=A.repeat('asmr',delay);if(endLoop)endLoop.bg=true;dbg('endLoopOn',delay?('in '+Number(delay).toFixed(2)+' s'):'now');}; // bg: crashes in the attract-mode demo play over it without cutting it out
@@ -554,7 +601,7 @@ function TargAudio(){
     // for the last car A.lastSound - 'gameover' (Game_Over.mp3, the big low boom that played at the final crash up to v87, -6 LUFS) or
     // 'carDies' (car_dies.m4a, a flat noise rumble) - and never player_hit. See the note by LAST_CAR_SOUND in the page.
     const lk=last&&A.has(A.lastSound)?A.lastSound:'crash';
-    const v=A.sample(lk,'crash');A.overEnd=last&&lk!=='crash'?tick+Math.round(sr*A.audEnd(lk)):0; // when the last car's sound ends
+    A.directStopAll();const v=(lk==='crash'?A.direct('crash',{bus:'top'}):null)||A.sample(lk,'crash');A.overEnd=last&&lk!=='crash'?tick+Math.round(sr*A.audEnd(lk)):0; // when the last car's sound ends
 if(v){v.pri=true;v.solo=true;v.keep=true;}
     if(!last){const ok=A.taunts.filter(t=>A.has(t));if(ok.length&&!(endLoop&&voices.includes(endLoop))&&Math.random()<A.tauntOdds){let i;do{i=Math.floor(Math.random()*ok.length);}while(ok.length>1&&ok[i]===A.lastTaunt);A.lastTaunt=ok[i];A.deferred.push({k:ok[i],at:tick});dbg('tauntQueued',ok[i]);}}
     return v;};
@@ -642,7 +689,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     else{ if((v&1)&&!(s1&1)&&(s0&0x80))u2a=(u2a+1)&15; s1=v; }
   }
   A.lat=()=>((wr-rd+32768)&32767)/sr; // sound queued but not yet heard, in seconds (output latency on top of the 2048-sample hardware buffer)
-  A.frame=(ev,cyc)=>{ if(!ctx)return; acc+=sr/60; const n=Math.floor(acc); acc-=n;
+  A.frame=(ev,cyc)=>{ if(!ctx)return; dhFrame(); acc+=sr/60; const n=Math.floor(acc); acc-=n;
     const buffered=(wr-rd+32768)&32767; if(buffered>2048+sr*AUDIO_LAG_MAX){for(const e of ev)w(e[1],e[2],tick/sr);return;} let ei=0;
     // v95: the floor - after this frame there must be 2048 (what the hardware takes next) + AUDIO_MARGIN queued; if not, write the missing sound now,
     // continuing the same voices (extra = 0 whenever the queue is healthy, so nothing changes then; none in a hand-stepped test, see A.rt).
