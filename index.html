@@ -278,7 +278,7 @@ const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash a
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
-const ENEMY_HIT_GAIN=2.0;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
+const ENEMY_HIT_GAIN=1.775;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=1.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=1.0;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
@@ -290,7 +290,7 @@ const LAST_CAR_SOUND='gameover';
 const CAR_DIES_GAIN=1.5;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); v99: 0.25 = 12 dB quieter than the file, half the v91-v98 gain of 0.5
-const OHM_GAIN=2;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
+const OHM_GAIN=2.25;            // earth_ohm.m4a: 0.5 = -6 dB, half the v82 level in sound power / amplitude (-10 dB, 0.316, would be "half as loud" to the ear; try that if it is still too much)
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 // v88 sound timing: every game sound is made one game frame at a time into a queue that the audio hardware empties 2048 samples
 // (about 43 ms) at a time. After any hiccup (a busy moment, a tab switch, a slow frame) the game catches up but the hardware does not,
@@ -782,7 +782,7 @@ let started=false;
 // While FIRE is held the game would re-fire its own missile whenever its last one is used up, wherever the stream
 // happened to be; instead the game only sees FIRE when a slot in the stream is due and its own missile is free, so its
 // missile takes that slot (and, being the game's own, can still hit a Spectar). A fresh press always reaches the game at once.
-const MISSILE_SPACING=8; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
+const MISSILE_SPACING=12; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
 const EXTRA_MISSILES=3;   // extras for a quick tap (a tap = 4 missiles in total)
 const GAME_LEAD_FRAMES=0; // frames early the game is given FIRE, so its missile leaves on time
 const MPIC={'1,0':7,'-1,0':6,'0,1':4,'0,-1':5};
@@ -945,10 +945,10 @@ function fwDraw(z,fade){let shown=0;const T=z.f/60;
 
 // ---------- Hyperspace ripple: the whole screen wobbles like a pond after a stone drops into its centre ----------
 // Waves keep spreading from the centre; a second "drop" lands at the moment the car is relocated.
-const RW=256,RC=64,RN=200,rDist=new Float32Array(RW*RW),rUx=new Float32Array(RW*RW),rUy=new Float32Array(RW*RW);
+const RW=256,RC=128,RN=200,rDist=new Float32Array(RW*RW),rUx=new Float32Array(RW*RW),rUy=new Float32Array(RW*RW);
 for(let y=0;y<RW;y++)for(let x=0;x<RW;x++){const dx=x-RC,dy=y-RC,d=Math.hypot(dx,dy),i=y*RW+x;rDist[i]=d;rUx[i]=d?dx/d:0;rUy[i]=d?dy/d:0;}
 const rDisp=new Float32Array(RN+2),wid=ctx.createImageData(256,256),wbuf=new Uint32Array(wid.data.buffer);
-const RIP_K=0.21,RIP_SPEED=3.5;
+const RIP_K=0.21,RIP_SPEED=3.0;
 function dropsAt(f){return [[f,1],[f-HY_MID,0.8]].filter(([t])=>t>=0);} // [frames since drop, strength]
 function rippleEnv(f){const fade=Math.min(1,(HY_DUR-f)/30);return Math.max(0,fade);}
 function rippleCrests(f){const out=[],env=rippleEnv(f);
@@ -956,10 +956,10 @@ function rippleCrests(f){const out=[],env=rippleEnv(f);
   return out;}
 function rippleWarp(src,dst,f){
   rDisp.fill(0);const env=rippleEnv(f);
-  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED,amp=9.9*str*env*Math.exp(-t/120);
+  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED,amp=5.0*str*env*Math.exp(-t/120);
     for(let r=0;r<=RN;r++){if(r>front)break;const edge=Math.min(1,(front-r)/10);
       rDisp[r]+=amp*edge*Math.sin(RIP_K*(front-r))/(1+r/90);}}
-  const sh=1.1*env,ph=f*0.35; // gentle shimmering heat haze on top of the rings
+  const sh=1.1*env,ph=f*0.5; // gentle shimmering heat haze on top of the rings
   for(let y=0;y<RW;y++){const hx=sh*Math.sin(y*0.19+ph),row=y*RW;
     for(let x=0;x<RW;x++){const i=row+x,d=rDist[i],ri=d|0,fr=d-ri,dv=ri<RN?rDisp[ri]*(1-fr)+rDisp[ri+1]*fr:0;
       let sx=(x-rUx[i]*dv+hx+0.5)|0,sy=(y-rUy[i]*dv+0.5)|0;
@@ -1135,7 +1135,7 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // square frames, left to right then top to bottom, in play order. Its 300 different pictures (10 s at 30 a second; the last 4 frames
 // of the file were repeats and are dropped) join up with each other, so it loops straight round. Twice as fast, as asked: every
 // second picture, 150 of them (15 x 10) at 30 a second, 5 s a turn of the loop (through v98).
-const NEST_FPS=50;     // the sheet's own frame rate: pictures of spectar_nest.jpg per second at NEST_SPEED 1
+const NEST_FPS=40;     // the sheet's own frame rate: pictures of spectar_nest.jpg per second at NEST_SPEED 1
 const NEST_FRAME=96;   // each picture's size in the sheet, pixels (the building's yellow is at most 14*6=84 screen pixels across)
 const NEST_PINGPONG=false; // false: the loop runs straight round (the clip joins up); true: forward then backward
 // v99: how fast the birthing-building loop plays, as a multiple of the sheet's own frame rate. Tune this number.
@@ -1151,7 +1151,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=2.5;
+const NEST_SPEED=2.0;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
@@ -1170,7 +1170,7 @@ const ANTS_YELLOW='#FFFF00',ANTS_RED='#FF2800';
 // and a march repeat takes 0.4 s. Both stay locked to animT - nestT0, and both start on yellow/red.
 // The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
 // and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
-const ANTS_FLASH_PERIOD=1/2;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
+const ANTS_FLASH_PERIOD=1/1.5;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
 const ANTS_WHITE='#FFFFFF',ANTS_BLACK='#000000';
 const antsState=ms=>Math.floor(ms/1000/(ANTS_FLASH_PERIOD/2)+1e-9)&1; // 0 = yellow on red, 1 = white on black, from ms since the nest began
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
@@ -1212,10 +1212,10 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
 // never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
 const BLOOD_DROPS=3000,BLOOD_LIFE=3000; // drops, and how long the burst lasts in milliseconds
-const BLOOD_TAU=0.075; // seconds: smaller = a harder, faster first burst that then slows more sharply
+const BLOOD_TAU=0.0625; // seconds: smaller = a harder, faster first burst that then slows more sharply
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
-const SPLAT_MIN=30,SPLAT_MAX=60,SPLAT_RUN=45,SPLAT_ALPHA=0.375; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
+const SPLAT_MIN=50,SPLAT_MAX=90,SPLAT_RUN=50,SPLAT_ALPHA=0.5; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
 const SPLAT_LAND_MS=3775; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
@@ -1227,8 +1227,8 @@ function bloodBurst(x,y){const d=[];
     splats.push({x:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
       t0:animT+80+Math.pow(Math.random(),1.6)*SPLAT_LAND_MS, // lands soon after the kill, most of them early
       r:1+Math.random()*2.75,              // drop size (radius), board pixels: a mix of small and large
-      wait:0.2+Math.random()*0.35,         // sits this long before it starts to run, seconds
-      run:2+Math.random()*2.5,            // then runs down for this long
+      wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
+      run:2+Math.random()*2.75,            // then runs down for this long
       len:SPLAT_RUN*(1+Math.random()*0.8)});}}
 function drawBlood(){ // with the overlay scaled to board pixels
   if(!blood)return;const t=(animT-blood.t0)/1000;if(t>BLOOD_LIFE/1000){blood=null;return;}
@@ -1277,11 +1277,11 @@ const TIRE_MAX_STEP=0.375;           /* v3: the most the tread may advance in ON
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
-const CAR_TRAIL_MS=900, CAR_TRAIL_ALPHA=1;
-const TREAD_W=2;     // width of each tire track, in game pixels. Safe: 1-3
-const TREAD_DASH=1;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
+const CAR_TRAIL_MS=800, CAR_TRAIL_ALPHA=1;
+const TREAD_W=3;     // width of each tire track, in game pixels. Safe: 1-3
+const TREAD_DASH=3;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
-const CAR_BOB_EVERY_PX=1;
+const CAR_BOB_EVERY_PX=8;
 let carDist=0,carTread=0,carLX=-1,carLY=-1; // carTread: tread position in strip frames (v3)
 function carRoll(){ // called once per game frame: adds up how far the car has driven
   const x=m.ram[0x1c],y=m.ram[0x1d];
@@ -1785,10 +1785,10 @@ const EXP_RING=0.50;      // share of them in the rim (the rest fill the disc be
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=0.75;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=2.5;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=2.5;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
-const EXP_T0=0.0125;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
+const EXP_RIM_MIN=1.00;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_LIFE=2.75;       // seconds until the last dot has faded (v87: 1.8)
+const EXP_REACH=2.125;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
+const EXP_T0=0.01225;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=8;      // ... by this many game pixels
 // v100 (the user: the dots were too big, then too small - "more medium, and less square, more round, like a + arrangement"): each dot is now a PLUS,
@@ -1920,7 +1920,7 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.1625;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=2.0;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=70;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
@@ -1960,7 +1960,7 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they do not all vanish at once.
 const EEX_ALPHA_START=0.85;
 const EEX_ALPHA_POW=0.5;
-const EEX_LIFESPAN_MIN=0.5;
+const EEX_LIFESPAN_MIN=0.55;
 const EEX_HOT=0.25;         // a point whose speed share is below this starts in the middle: white
 const EEX_RED=[245,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
@@ -1969,8 +1969,8 @@ const EEX_RED=[245,15,75],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // a few frames. v102 puts back a few WHITE BLOCKS of their own: EEX_WHITE_N squares that start together at the enemy's centre and fly out on the SAME Spectar-law curve
 // (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
-const EEX_WHITE_N=4;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
-const EEX_WHITE_DOT=1.5;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
+const EEX_WHITE_N=3;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
+const EEX_WHITE_DOT=2.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
 const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.45;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
 const EEX_WHITE_HOLD=0.2;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
