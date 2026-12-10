@@ -1825,7 +1825,7 @@ const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,
 // v100: restored to exactly v89-v99. (An overnight edit had moved T to 20, R to 180, W to 2.0 and RI to 4.0: the lines no longer met - the
 // frame's right side sat 53 px inside, which also made frameHideRom's fixed cyan-line columns miss. The fixed numbers belong together with
 // frameHideRom (x 7 and 232, y 23 and 248), BORDER and the burst's frameHit: change them only as a set.)
-const FRAME={L:7,T:23,R:233,B:249,W:1.275,RI:3.0,RGB:[255,50,0]}; // inner edges, stroke width, inner corner radius (game px), colour
+const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[255,21,227]}; // inner edges, stroke width, inner corner radius (game px), colour
 const FRAME_ON=true; // false: the game's own cyan line (and gaps punched in it as in v86-v88 are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
