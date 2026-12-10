@@ -1935,8 +1935,8 @@ function drawBoom(){ // the points of light, on top of everything
 const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.5;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=120;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
+const EEX_DOT=1.625;          // point size, game pixels (square) - the car's EXP_DOT
+const EEX_N=100;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
 const EEX_RING=0.10;          // share of them on the rim
 const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
 // v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
@@ -1983,8 +1983,8 @@ const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // a few frames. v102 puts back a few WHITE BLOCKS of their own: EEX_WHITE_N squares that start together at the enemy's centre and fly out on the SAME Spectar-law curve
 // (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
-const EEX_WHITE_N=1.0;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
-const EEX_WHITE_DOT=1.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
+const EEX_WHITE_N=0.5;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
+const EEX_WHITE_DOT=0.625;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
 const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.8;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
 const EEX_WHITE_HOLD=0.75;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
@@ -1992,7 +1992,7 @@ const EEX_WHITE_HOLD=0.75;     // share of the burst's life the blocks stay full
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
 // cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
 // own size - and only then does the burst of squares begin. The hit sound still starts at the hit itself.
-const SHATTER_MS=[140,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
+const SHATTER_MS=[160,90];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before frame 2 ends (0 = right after it; up to frame 2's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where frame 2 leaves off: it starts already spread as wide as frame 2's pieces, so the explosion never shrinks back (false: it starts from the centre)
