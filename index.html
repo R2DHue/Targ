@@ -1283,7 +1283,7 @@ const TIRE_MAX_STEP=0.375;           /* v3: the most the tread may advance in ON
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
 const CAR_TRAIL_MS=800, CAR_TRAIL_ALPHA=0.25;
-const TREAD_W=2.5;     // width of each tire track, in game pixels. Safe: 1-3
+const TREAD_W=3.0;     // width of each tire track, in game pixels. Safe: 1-3
 const TREAD_DASH=4;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
 const CAR_BOB_EVERY_PX=1;
@@ -1664,7 +1664,7 @@ function spectarCheck(){
 // v89 checked only "creature on the board", with the game merely needing a car count ($C1) > 0: so the stomps rang on while the car was
 // being destroyed and, with 2.2-s sounds every second, through a Spectar's trip into a building (STOMP_GRACE 2 s, sounds not cut).
 // (v88 and before: stomp_1.m4a / stomp_2.m4a taking turns every second, each with a stomp_*_front.wav layer - all retired.)
-const STOMP_LOWER_FRAMES=99,STOMP_MASTER_EVERY=0.75,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
+const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=0.5,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
 let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[],stompHatch=false,stompOutWas=false;
 function stompHere(){return specOut()&&stompHatch&&!!specPos&&!specDead;} // the creature on the board, out of his nest this board, not shot
 function stompEnd(){for(const v of stompV)au.stop(v);stompV=[];stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompN=0;}
@@ -1790,9 +1790,9 @@ const EXP_RING=0.125;      // share of them in the rim (the rest fill the disc b
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=3.75;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=1.1;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
+const EXP_RIM_MIN=0.75;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_LIFE=3.9;       // seconds until the last dot has faded (v87: 1.8)
+const EXP_REACH=1.0;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
 const EXP_T0=0.02;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=8;      // ... by this many game pixels
@@ -1812,11 +1812,11 @@ const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus i
 // the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
 // then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
 // At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
-const EXP_ROUND=2.125;      // diameter of a dot, game pixels. Safe: 1.5-3
+const EXP_ROUND=2.0;      // diameter of a dot, game pixels. Safe: 1.5-3
 const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
-const EXP_HOLE=0.75;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
+const EXP_HOLE=0.85;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
 // colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
