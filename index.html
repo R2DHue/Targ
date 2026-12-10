@@ -1802,8 +1802,8 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=0.5;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
-const EXP_DOT=1.5;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
+const EXP_PLUS_CELL=0.75;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
+const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
 const EXP_HOLE=0.625;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
