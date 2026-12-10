@@ -278,7 +278,7 @@ const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash a
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
-const ENEMY_HIT_GAIN=1.75;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
+const ENEMY_HIT_GAIN=1.7;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=1.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=1.0;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
