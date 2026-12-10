@@ -1216,6 +1216,7 @@ const BLOOD_TAU=0.075; // seconds: smaller = a harder, faster first burst that t
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
 const SPLAT_MIN=60,SPLAT_MAX=99,SPLAT_RUN=60,SPLAT_ALPHA=0.5; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
+const SPLAT_TAIL=1.8,SPLAT_TAIL_RUN=1.4,SPLAT_WIDTH=0.85; // v106 teardrop: tail length above the head (x the head's radius) at rest, extra while it runs; head width (1 = round). Safe: 1-3, 0-2, 0.6-1
 const SPLAT_LAND_MS=3775; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
@@ -1247,9 +1248,12 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
     const dy=q.len*ease,r=q.r*(0.55+0.45*grow)*(1-0.35*k);                                    // gets smaller as it leaves a trail behind
     if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,`rgba(150,0,12,0)`);gr.addColorStop(1,`rgba(210,0,25,${a*0.75})`);
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
-    fx.fillStyle=`rgba(235,10,30,${a})`;fx.beginPath();fx.ellipse(q.x,q.y+dy,r,r*(1+0.25*k),0,0,Math.PI*2);fx.fill(); // the drop, stretching a little as it runs
+    // v106: a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
+    const hx=q.x,hy=q.y+dy,rw=r*SPLAT_WIDTH,L=r*(SPLAT_TAIL+SPLAT_TAIL_RUN*k);                          // head radius (a little narrow), tail length above the head's centre
+    fx.fillStyle=`rgba(235,10,30,${a})`;fx.beginPath();fx.moveTo(hx,hy-L);
+    fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=`rgba(110,0,10,${a})`;fx.lineWidth=0.5;fx.stroke();                                   // darker rim, so it reads on yellow and on blue
-    fx.fillStyle=`rgba(255,210,210,${a*0.6})`;fx.beginPath();fx.arc(q.x-r*0.35,q.y+dy-r*0.35,r*0.28,0,Math.PI*2);fx.fill();}} // glint
+    fx.fillStyle=`rgba(255,210,210,${a*0.6})`;fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}} // glint
 
 // ---------- animated player car ----------
 // Display only: the game still decides where the car is, which way it faces and what it hits. Its video hardware
@@ -1802,7 +1806,12 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=0.75;  // v100: one cell of the plus, game pixels (the plus is 3 cells across)
+const EXP_PLUS_CELL=0.75;  // v100: one cell of the plus, game pixels (the plus is 3 cells across) - no longer drawn (v106 draws round dots, EXP_ROUND)
+// v106 (R2DHue: round dots for the car's explosion, square ones for the red enemies): every point of light is a round, shaded white dot -
+// the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
+// then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
+// At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
+const EXP_ROUND=2.25;      // diameter of a dot, game pixels. Safe: 1.5-3
 const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
@@ -1882,18 +1891,21 @@ function boomTick(){ // once per game step, frozen or not
   if(boom.f>EXP_LIFE*60)boom.on=false;
   if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // next car on the board (or the board gone): the border is whole again
 }
+const expDotImg=new Image();expDotImg.src='expdot.png';const expDotCache=new Map(); // [size|colour] -> the tinted dot, made once
+function expDot(D,col){const key=D+'|'+col;let c=expDotCache.get(key);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=D;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  if(expDotImg.complete&&expDotImg.naturalWidth){g.drawImage(expDotImg,0,0,D,D);g.globalCompositeOperation='multiply';g.fillStyle=col;g.fillRect(0,0,D,D); // tint, keeping the shading
+    g.globalCompositeOperation='destination-in';g.drawImage(expDotImg,0,0,D,D);}                                                                         // and its round outline
+  else{g.fillStyle=col;g.beginPath();g.arc(D/2,D/2,D/2,0,Math.PI*2);g.fill();}
+  if(expDotImg.complete&&expDotImg.naturalWidth)expDotCache.set(key,c);return c;}
 function drawBoom(){ // the points of light, on top of everything
   if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;const K=boomK(t);
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
   if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
   const [col,al]=EXP_LUT[Math.min(127,Math.round(u*127))];if(al<=0)return;
-  // v100: every dot is a plus of five cells (centre, up, down, left, right), all in ONE path and one fill: the pieces of a plus (and plus signs that
-  // touch) are united, so a dot does not double up its own opacity where its arms meet, and 1500 of them are one draw call, not 1500.
-  fx.globalAlpha=al;fx.fillStyle=col;const c=Math.max(1,Math.round(EXP_PLUS_CELL*FXS)),sz=3*c,h=sz/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS;
-  fx.beginPath();
-  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-sz||y<-sz||x>W||y>H)continue;
-    fx.rect(x,y+c,sz,c);fx.rect(x+c,y,c,c);fx.rect(x+c,y+2*c,c,c);} // the horizontal bar (left, centre, right), then the cell above and below the centre
-  fx.fill();
+  // v106: every dot is the round dot expDot(D, colour), drawn whole-pixel aligned so it stays crisp
+  fx.globalAlpha=al;const D=Math.max(3,Math.round(EXP_ROUND*FXS)),h=D/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS,dot=expDot(D,col);
+  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-D||y<-D||x>W||y>H)continue;fx.drawImage(dot,x,y);}
   fx.globalAlpha=1;
 }
 
@@ -1962,6 +1974,7 @@ const EEX_ALPHA_START=1.0;
 const EEX_ALPHA_POW=0.5;
 const EEX_LIFESPAN_MIN=0.675;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
+const EEX_WHITE_CUT=0.25;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
@@ -2015,6 +2028,8 @@ function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -
   const cells=[];for(let a=0;a<gx*gy;a++)cells.push(a);for(let a=cells.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=cells[a];cells[a]=cells[b];cells[b]=t;}
   for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*EEX_RIM_MIN,((cy+rnd())/gy*2-1)*EEX_RIM_MIN]);}
   for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=EEX_LIFESPAN_MIN+(1-EEX_LIFESPAN_MIN)*rnd();}
+  {const hot=[];for(let i=0;i<EEX_N;i++)if(HOT[o+i])hot.push(i);for(let a=hot.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=hot[a];hot[a]=hot[b];hot[b]=t;}
+   for(let a=0;a<Math.round(hot.length*EEX_WHITE_CUT);a++)HOT[o+hot[a]]=0;} // v106: EEX_WHITE_CUT of the white points turn red
 }
 function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
