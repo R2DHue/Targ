@@ -1282,7 +1282,7 @@ const TIRE_MAX_STEP=0.375;           /* v3: the most the tread may advance in ON
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
-const CAR_TRAIL_MS=800, CAR_TRAIL_ALPHA=0.25;
+const CAR_TRAIL_MS=800, CAR_TRAIL_ALPHA=0.375;
 const TREAD_W=3.0;     // width of each tire track, in game pixels. Safe: 1-3
 const TREAD_DASH=4;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
@@ -1992,7 +1992,7 @@ const EEX_WHITE_HOLD=0.75;     // share of the burst's life the blocks stay full
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
 // cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
 // own size - and only then does the burst of squares begin. The hit sound still starts at the hit itself.
-const SHATTER_MS=[110,140];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
+const SHATTER_MS=[140,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before frame 2 ends (0 = right after it; up to frame 2's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where frame 2 leaves off: it starts already spread as wide as frame 2's pieces, so the explosion never shrinks back (false: it starts from the centre)
@@ -2100,7 +2100,7 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINKS=5;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
