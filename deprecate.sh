@@ -4,7 +4,7 @@
 set -e
 [ -f index.html ] && [ -d sounds ] || { echo "Run this from the Targ folder."; exit 1; }
 git pull --ff-only
-grep -q "Day_trip_fanfare.wav" index.html || { echo "Upload the new index.html and sw.js (targ-v104) first, then run this again."; exit 1; }
+grep -q "bonus_fanfare.wav" index.html || { echo "Upload the new index.html and sw.js (targ-v105) first, then run this again."; exit 1; }
 mkdir -p deprecated/graphics deprecated/sounds deprecated/video deprecated/code/tools deprecated/code/video
 git mv "enemy_sheet.png" "deprecated/graphics/enemy_sheet.png"
 git mv "missile-outline.png" "deprecated/graphics/missile-outline.png"
@@ -82,7 +82,8 @@ git mv "tools/test_v99_volume.js" "deprecated/code/tools/test_v99_volume.js"
 git mv "video/index.html" "deprecated/code/video/index.html"
 git mv "sounds/Targ_FanFare_trumpets.m4a" "deprecated/sounds/Targ_FanFare_trumpets.m4a"
 git mv "sounds/DayTrip10.m4a" "deprecated/sounds/DayTrip10.m4a"
+git mv "sounds/Targ_Bonus_Screen_Fanfare.mp3" "deprecated/sounds/Targ_Bonus_Screen_Fanfare.mp3"
 git rm -q --cached tools/.gitkeep 2>/dev/null || true; rm -f tools/.gitkeep; rmdir tools 2>/dev/null || true
 git add -A deprecated sw.js index.html 2>/dev/null || true
 git commit -m "Move unused assets and code into deprecated/ (graphics, sounds, video, code)"
-echo "Done: 76 files moved. Now run: git push"
+echo "Done: 77 files moved. Now run: git push"
