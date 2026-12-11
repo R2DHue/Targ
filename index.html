@@ -2029,7 +2029,7 @@ const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus i
 // the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
 // then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
 // At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
-const EXP_ROUND=2.0;      // diameter of a dot, game pixels. Safe: 1.5-3
+const EXP_ROUND=2.25;      // diameter of a dot, game pixels. Safe: 1.5-3
 const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
@@ -2186,7 +2186,7 @@ const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
 // the rim when the burst ends, so the burst comes out smaller: to slow the dots and keep the radius, EEX_LIFE must go up as well
 // (rim reached at EEX_LIFE/EEX_SPEED). Safe: 1-4
-const EEX_SPEED=1.0;
+const EEX_SPEED=2.25;
 const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
 const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
 const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
@@ -2196,9 +2196,9 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they do not all vanish at once.
 const EEX_ALPHA_START=1.0;
 const EEX_ALPHA_POW=0.5;
-const EEX_LIFESPAN_MIN=0.5;
+const EEX_LIFESPAN_MIN=0.25;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
-const EEX_WHITE_CUT=0.25;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
+const EEX_WHITE_CUT=0.5;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
@@ -2207,17 +2207,17 @@ const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
 const EEX_WHITE_N=0.5;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
-const EEX_WHITE_DOT=0.625;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
-const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
-const EEX_WHITE_SPREAD=0.8;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
-const EEX_WHITE_HOLD=0.75;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
-const EEX_WHITE_SPEED=1.0;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
+const EEX_WHITE_DOT=0.675;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
+const EEX_WHITE_REACH=0.25;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
+const EEX_WHITE_SPREAD=0.88;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
+const EEX_WHITE_HOLD=0.9;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
+const EEX_WHITE_SPEED=1.5;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
                                // end point (EEX_WHITE_REACH, EEX_WHITE_SPREAD) just as EEX_LIFE ends; 2 = at half the life, then they hold. Safe: 1-4
 // ---- ENEMY SHATTER (v107) ----
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
 // cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
 // own size - and only then does the burst of squares begin. The hit sound still starts at the hit itself.
-const SHATTER_MS=[160,90];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
+const SHATTER_MS=[160,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before frame 2 ends (0 = right after it; up to frame 2's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where frame 2 leaves off: it starts already spread as wide as frame 2's pieces, so the explosion never shrinks back (false: it starts from the centre)
