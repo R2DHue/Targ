@@ -28,6 +28,13 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 #fx{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;height:min(100vh,(100vw - 2*min(22vw,240px))*256/240);height:min(100dvh,(100vw - 2*min(22vw,240px))*256/240);aspect-ratio:240/256}
 #fire{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:max(4vh,env(safe-area-inset-bottom));width:min(16vw,150px);height:min(16vw,150px);border-radius:50%;background:rgba(230,40,40,.28);border:2px solid rgba(255,140,140,.55);color:rgba(255,255,255,.8);font:800 20px sans-serif;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 #fire.on{background:rgba(255,80,80,.55)}
+/* v111: the word FIRE is drawn by CSS, not written as text in the page, so Safari has nothing it could select or magnify (the loupe) */
+#fire::before{content:'FIRE';pointer-events:none}
+/* v111: an invisible ring around the button that also counts as pressing it, like the D-pad's #padZone: a thumb landing just outside
+   the circle - most often at the bottom, "six o'clock" - still fires. --fire-zone (on :root, below): how far past the drawn circle it reaches. Safe: 0-30px */
+#fireZone{position:absolute;inset:calc(-1 * var(--fire-zone,18px));border-radius:50%;touch-action:none}
+:root{--fire-zone:18px}
+#hyt::before{content:attr(data-t);pointer-events:none}
 #hyper{position:absolute;left:calc(max(10px,env(safe-area-inset-left)) + min(3vw,28px));bottom:calc(max(4vh,env(safe-area-inset-bottom)) + min(16vw,150px) + 22px);width:min(10vw,94px);height:min(10vw,94px);border-radius:50%;--p:0deg;background:conic-gradient(rgba(140,120,255,.35) var(--p),rgba(255,255,255,.06) 0);border:2px solid rgba(170,160,255,.3);color:rgba(255,255,255,.55);font:700 12px sans-serif;display:flex;align-items:center;justify-content:center;opacity:.55}
 #hyper.ready{opacity:.75;border-color:rgba(190,180,255,.7);box-shadow:0 0 14px rgba(140,120,255,.45)}
 #hyper.on{background:rgba(170,150,255,.6)}
@@ -76,8 +83,8 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 <button class="btn" id="coin">COIN</button><button class="btn" id="start">1P START</button><button class="btn" id="start2">2P</button><button class="btn" id="snd">🔊</button>
 <div id="help">Keys: arrows / WASD move · Space fire · H hyperspace<br>5 coin · 1 / 2 start · P pause · 🔊 sound</div>
 <canvas id="fx" width="720" height="768"></canvas>
-<div id="fire">FIRE</div>
-<div id="hyper"><span id="hyt">HYPER</span></div>
+<div id="fire" role="button" aria-label="Fire"><div id="fireZone"></div></div>
+<div id="hyper" role="button" aria-label="Hyperspace"><span id="hyt" data-t="HYPER"></span></div>
 <div id="dpad" role="group" aria-label="Four-way joystick"><div id="padZone"></div><div id="stick"><span class="arrow up" id="dup"></span><span class="arrow down" id="ddown"></span><span class="arrow left" id="dleft"></span><span class="arrow right" id="dright"></span><div id="knob"></div></div></div>
 <div id="msg">Loading…</div>
 <script>// Upright screens: size the board to the largest WHOLE multiple of its 240x256 picture, counted in real screen
@@ -950,27 +957,131 @@ function fwDraw(z,fade){let shown=0;const T=z.f/60;
     if((!v.paused||v.currentTime>0.05)&&fwKey(o)){fx.globalAlpha=fade;fx.drawImage(o.c,o.x,o.y,o.w,o.h);fx.globalAlpha=1;shown++;}}
   return shown;}
 
-// ---------- Hyperspace ripple: the whole screen wobbles like a pond after a stone drops into its centre ----------
-// Waves keep spreading from the centre; a second "drop" lands at the moment the car is relocated.
-const RW=256,RC=128,RN=200,rDist=new Float32Array(RW*RW),rUx=new Float32Array(RW*RW),rUy=new Float32Array(RW*RW);
-for(let y=0;y<RW;y++)for(let x=0;x<RW;x++){const dx=x-RC,dy=y-RC,d=Math.hypot(dx,dy),i=y*RW+x;rDist[i]=d;rUx[i]=d?dx/d:0;rUy[i]=d?dy/d:0;}
-const rDisp=new Float32Array(RN+2),wid=ctx.createImageData(256,256),wbuf=new Uint32Array(wid.data.buffer);
-const RIP_K=0.21,RIP_SPEED=3.0;
-function dropsAt(f){return [[f,1],[f-HY_MID,0.8]].filter(([t])=>t>=0);} // [frames since drop, strength]
-function rippleEnv(f){const fade=Math.min(1,(HY_DUR-f)/30);return Math.max(0,fade);}
-function rippleCrests(f){const out=[],env=rippleEnv(f);
-  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED;for(let k=0;k<6;k++){const rr=front-k*(2*Math.PI/RIP_K);if(rr>0)out.push([rr,env*str*Math.exp(-k*0.35)]);}}
+// ================= HYPERSPACE WARP: the board ripples, bends and twists while the car jumps =================
+// A picture effect only: nothing here changes the game (the game stands still during Hyperspace).
+//
+// HOW TO TUNE IT
+//  * Every number below is a strength. 0 switches that part off. Doubling a number roughly doubles what you see.
+//  * Quickest knob: WARP.overall scales every part at once (0.5 = half as strong everywhere, 2 = twice).
+//  * Easiest way: open the game with ?tune at the end of its address (https://r2dhue.github.io/Targ/?tune). A panel of sliders
+//    appears. "Preview" plays the warp over whatever is on the screen, without using up your Hyperspace; "Loop" keeps playing it.
+//    When it looks right, "Copy settings" copies this whole block with your numbers in it: paste it over this block in index.html
+//    (from "const WARP={" down to its "};"), or paste it to Claude. Slider settings are remembered on that iPad until "Reset".
+//  * If a change gets out of hand: put that one number back to its "was" value, or lower WARP.overall.
+// Distances are in game pixels. The board is 240 x 256 of them; the city's blocks repeat every 24.
+const WARP={
+  overall:      1.0,  // master strength: multiplies every part below. 0 = no warp at all
+  // -- the rings: a stone dropped in a pond at the centre of the board, and a second one when the car is moved --
+  ringHeight:  10.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
+  ringTwist:    0.6,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
+  ringSpacing:   30,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
+  ringSpeed:    3.0,  // how far the rings travel each frame; 60 frames a second (was 3)
+  ringReach:    150,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
+  ringFadeS:    2.0,  // seconds for a drop's rings to die down (was 2)
+  secondDrop:   0.8,  // strength of the second drop, when the car is moved, compared with the first (was 0.8). 0 = one drop only
+  // -- the whole board --
+  bend:         4.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
+  bendSize:     160,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
+  bendSpeed:    0.8,  // bends per second rolling across the board
+  swirl:         12,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
+  swirlReach:   100,  // distance from the centre where the swirl is down to half
+  shimmer:      1.1,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
+  edgeBlack:   true,  // where the board is pulled in from its edge: true = black shows there; false = the edge pixels are stretched (as before)
+};
+// The warp peaks when the car is moved (frame HY_MID of the jump's HY_DUR frames) and settles back to a flat board by the end.
+
+// ---- how it is drawn (no settings below this line) ----
+// The picture is 256 x 256 buffer pixels with the board's centre at (WARP_C, WARP_C). For every pixel of the warped picture, the
+// pixel of the flat picture that lands there is looked up: "content moved by D" is drawn by reading from (here - D).
+const WARP_N=256,WARP_C=128,WARP_RMAX=200;
+const warpDist=new Float32Array(WARP_N*WARP_N),warpUx=new Float32Array(WARP_N*WARP_N),warpUy=new Float32Array(WARP_N*WARP_N); // distance from the centre and the outward direction, per pixel
+for(let y=0;y<WARP_N;y++)for(let x=0;x<WARP_N;x++){const dx=x-WARP_C,dy=y-WARP_C,d=Math.hypot(dx,dy),i=y*WARP_N+x;warpDist[i]=d;warpUx[i]=d?dx/d:0;warpUy[i]=d?dy/d:0;}
+// per frame, by distance from the centre: the rings' push, and the swirl's turn
+const ringPush=new Float32Array(WARP_RMAX+2),swirlCos=new Float32Array(WARP_RMAX+2),swirlSin=new Float32Array(WARP_RMAX+2);
+// per frame, by row / by column: the board's bend plus the heat haze
+const rowShiftX=new Float32Array(WARP_N),colShiftY=new Float32Array(WARP_N);
+const wid=ctx.createImageData(256,256),wbuf=new Uint32Array(wid.data.buffer);
+let warpTwist=0,warpPreview=-1,warpLoop=false; // warpPreview: frame of a preview from the ?tune panel, -1 = none
+
+function warpFrameNow(){ // the jump's frame number while the board is warped, else -1
+  if(frozen&&frozen.type==='hyper')return frozen.f;
+  return warpPreview;}
+function dropsAt(f){return [[f,1],[f-HY_MID,WARP.secondDrop]].filter(([t,str])=>t>=0&&str>0);} // [frames since the drop, strength]
+function rippleEnv(f){return Math.max(0,Math.min(1,(HY_DUR-f)/30));}      // 1, fading to 0 over the last half second
+function peakEnv(f){return Math.sin(Math.PI*Math.min(1,Math.max(0,f/HY_DUR)));} // 0 -> 1 at the middle of the jump -> 0: the bend and the swirl
+function rippleCrests(f){const out=[],env=rippleEnv(f),gap=Math.max(4,WARP.ringSpacing); // [radius, brightness] of the glowing ring lines drawn over the board
+  for(const [t,str] of dropsAt(f)){const front=t*WARP.ringSpeed;for(let k=0;k<6;k++){const rr=front-k*gap;if(rr>0)out.push([rr,env*str*Math.exp(-k*0.35)]);}}
   return out;}
-function rippleWarp(src,dst,f){
-  rDisp.fill(0);const env=rippleEnv(f);
-  for(const [t,str] of dropsAt(f)){const front=t*RIP_SPEED,amp=5.0*str*env*Math.exp(-t/120);
-    for(let r=0;r<=RN;r++){if(r>front)break;const edge=Math.min(1,(front-r)/10);
-      rDisp[r]+=amp*edge*Math.sin(RIP_K*(front-r))/(1+r/90);}}
-  const sh=1.1*env,ph=f*0.5; // gentle shimmering heat haze on top of the rings
-  for(let y=0;y<RW;y++){const hx=sh*Math.sin(y*0.19+ph),row=y*RW;
-    for(let x=0;x<RW;x++){const i=row+x,d=rDist[i],ri=d|0,fr=d-ri,dv=ri<RN?rDisp[ri]*(1-fr)+rDisp[ri+1]*fr:0;
-      let sx=(x-rUx[i]*dv+hx+0.5)|0,sy=(y-rUy[i]*dv+0.5)|0;
-      if(sx<0)sx=0;else if(sx>255)sx=255;if(sy<0)sy=0;else if(sy>255)sy=255;dst[i]=src[sy*RW+sx];}}
+
+function warpTables(f){ // works out this frame's rings, swirl, bend and haze
+  const W=WARP,o=W.overall,env=rippleEnv(f),peak=peakEnv(f),k=2*Math.PI/Math.max(4,W.ringSpacing);
+  ringPush.fill(0);
+  for(const [t,str] of dropsAt(f)){const front=t*W.ringSpeed,amp=W.ringHeight*o*str*env*Math.exp(-t/(Math.max(0.1,W.ringFadeS)*60));
+    for(let r=0;r<=WARP_RMAX&&r<=front;r++){const edge=Math.min(1,(front-r)/10); // the leading ring rises over 10 pixels instead of starting as a cliff
+      ringPush[r]+=amp*edge*Math.sin(k*(front-r))/(1+r/Math.max(1,W.ringReach));}}
+  warpTwist=W.ringTwist;
+  const turn=W.swirl*o*peak*Math.PI/180;
+  for(let r=0;r<=WARP_RMAX+1;r++){const a=turn/(1+(r/Math.max(1,W.swirlReach))**2);swirlCos[r]=Math.cos(a);swirlSin[r]=Math.sin(a);}
+  const bend=W.bend*o*peak,ph=2*Math.PI*W.bendSpeed*f/60,bk=2*Math.PI/Math.max(8,W.bendSize),haze=W.shimmer*o*env;
+  for(let i=0;i<WARP_N;i++){rowShiftX[i]=bend*Math.sin(i*bk+ph)-haze*Math.sin(i*0.19+f*0.5);colShiftY[i]=bend*Math.sin(i*bk+ph*1.3+1.7);}}
+
+function warpOffset(bx,by){ // how far the warp moves the point (bx, by) of the buffer this frame: [x, y] in game pixels. [0, 0] when not warping
+  if(warpFrameNow()<0)return [0,0];
+  const xi=Math.max(0,Math.min(WARP_N-1,Math.round(bx))),yi=Math.max(0,Math.min(WARP_N-1,Math.round(by))),i=yi*WARP_N+xi;
+  const d=warpDist[i],ri=Math.min(WARP_RMAX,d|0),p=ringPush[ri],t=p*warpTwist,dx=bx-WARP_C,dy=by-WARP_C,c=swirlCos[ri],s=swirlSin[ri];
+  return [(dx*c-dy*s-dx)+warpUx[i]*p-warpUy[i]*t+rowShiftX[yi],(dx*s+dy*c-dy)+warpUy[i]*p+warpUx[i]*t+colShiftY[xi]];}
+
+function rippleWarp(src,dst,f){ // draws the warped picture of src into dst
+  warpTables(f);const black=WARP.edgeBlack,tw=warpTwist;
+  for(let y=0;y<WARP_N;y++){const row=y*WARP_N,dy=y-WARP_C,hx=rowShiftX[y];
+    for(let x=0;x<WARP_N;x++){const i=row+x,d=warpDist[i],ri=d|0,fr=d-ri,dx=x-WARP_C;
+      const p=ri<WARP_RMAX?ringPush[ri]*(1-fr)+ringPush[ri+1]*fr:0,t=p*tw,c=swirlCos[ri<WARP_RMAX?ri:WARP_RMAX],s=swirlSin[ri<WARP_RMAX?ri:WARP_RMAX];
+      let sx=WARP_C+dx*c+dy*s-warpUx[i]*p+warpUy[i]*t-hx,sy=WARP_C-dx*s+dy*c-warpUy[i]*p-warpUx[i]*t-colShiftY[x]; // undo the swirl, then the rings, the twist, the bend and the haze
+      sx=(sx+0.5)|0;sy=(sy+0.5)|0;
+      if(sx<0||sx>255||sy<0||sy>255){if(black){dst[i]=0xff000000;continue;}sx=sx<0?0:sx>255?255:sx;sy=sy<0?0:sy>255?255:sy;}
+      dst[i]=src[sy*WARP_N+sx];}}}
+
+function drawCrests(f){ // the faint glowing ring lines over the board (with the overlay scaled to game pixels)
+  fx.lineWidth=2;for(const [rr,a] of rippleCrests(f))if(rr>0&&rr<200){fx.strokeStyle=`rgba(140,220,255,${(0.16*a).toFixed(3)})`;fx.beginPath();fx.arc(120,128,rr,0,Math.PI*2);fx.stroke();}}
+
+// ---- the ?tune panel: sliders for every WARP number, a preview, and "Copy settings" ----
+if(/[?&]tune\b/.test(location.search))setTimeout(warpPanel,0);
+function warpPanel(){
+  const RANGE={overall:[0,3,0.05],ringHeight:[0,40,0.5],ringTwist:[0,3,0.05],ringSpacing:[8,80,1],ringSpeed:[0.5,10,0.1],ringReach:[20,400,5],ringFadeS:[0.3,6,0.1],
+    secondDrop:[0,2,0.05],bend:[0,30,0.5],bendSize:[30,500,5],bendSpeed:[0,4,0.05],swirl:[0,180,1],swirlReach:[20,400,5],shimmer:[0,8,0.1]};
+  const FILE={...WARP};let saved=null;try{saved=JSON.parse(localStorage.getItem('targWarp')||'null');}catch(e){}
+  if(saved)for(const k in saved)if(k in WARP&&typeof saved[k]===typeof WARP[k])WARP[k]=saved[k];
+  const save=()=>{try{localStorage.setItem('targWarp',JSON.stringify(WARP));}catch(e){}};
+  const P=document.createElement('div');
+  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(330px,46vw);max-height:92vh;overflow:auto;background:rgba(10,10,30,.88);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
+  const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 6px 0;padding:6px 9px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
+  const head=document.createElement('div');head.innerHTML='<b>Hyperspace warp</b> ';P.appendChild(head);
+  const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof WARP[k]==='boolean')r.in.checked=WARP[k];else{r.in.value=WARP[k];r.val.textContent=WARP[k];}}};
+  head.appendChild(btn('Preview',()=>{warpPreview=0;}));
+  head.appendChild(btn('Loop: off',b=>{warpLoop=!warpLoop;b.textContent='Loop: '+(warpLoop?'on':'off');if(warpLoop&&warpPreview<0)warpPreview=0;}));
+  head.appendChild(btn('Reset',()=>{Object.assign(WARP,FILE);try{localStorage.removeItem('targWarp');}catch(e){}render();}));
+  head.appendChild(btn('Copy settings',warpCopy));
+  const body=document.createElement('div');
+  head.appendChild(btn('Fold',b=>{const f=body.style.display!=='none';body.style.display=f?'none':'';b.textContent=f?'Unfold':'Fold';})); // folds the sliders away so the board is clear
+  for(const k in WARP){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:6px;margin:3px 0';
+    const name=document.createElement('span');name.textContent=k;name.style.cssText='width:82px;flex:none';row.appendChild(name);
+    let input;const val=document.createElement('span');val.style.cssText='width:36px;flex:none;text-align:right';
+    if(typeof WARP[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{WARP[k]=input.checked;save();};}
+    else{const [lo,hi,st]=RANGE[k]||[0,WARP[k]*4||10,0.1];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;input.style.flex='1';
+      input.oninput=()=>{WARP[k]=+input.value;val.textContent=input.value;save();};}
+    row.appendChild(input);row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};}
+  P.appendChild(body);
+  for(const ev of ['pointerdown','touchstart','keydown'])P.addEventListener(ev,e=>e.stopPropagation()); // the game never sees touches or keys meant for the panel
+  document.body.appendChild(P);render();
+  async function warpCopy(b){
+    let text='';
+    try{const src=await (await fetch(location.pathname,{cache:'no-store'})).text();const a=src.indexOf('\nconst WARP={')+1,z=src.indexOf('\n};',a); /* at the start of a line: the instructions above mention it too */
+      if(a<1||z<0)throw 0;text=src.slice(a,z+3);
+      for(const k in WARP)text=text.replace(new RegExp('(\\n\\s*'+k+':\\s*)([^,]+)(,)'),(m0,p1,p2,p3)=>p1+String(WARP[k]).padStart(p2.length,' ')+p3);}
+    catch(e){text='const WARP={\n'+Object.keys(WARP).map(k=>'  '+k+': '+WARP[k]+',').join('\n')+'\n};';}
+    let ok=false;try{await navigator.clipboard.writeText(text);ok=true;}catch(e){}
+    if(ok){b.textContent='Copied ✓';setTimeout(()=>b.textContent='Copy settings',1600);return;}
+    const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='width:100%;height:160px;font:11px monospace';P.appendChild(ta);ta.focus();ta.select();}
 }
 
 // ---------- effects layer ----------
@@ -1075,7 +1186,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr;
   for(let j=0;j<list.length;j+=3){const d=list[j],x=list[j+1],y=list[j+2],o=(set[d][fr].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
-    fx.drawImage(set[d][fr],(x-8)*FXS-o,y*FXS-o);} // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    const wo=warpOffset(x+4,y+4);fx.drawImage(set[d][fr],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -1410,16 +1521,14 @@ function bldSprite(f,crisp){ // one picture at exactly 14 game pixels (14*FXS ca
 }
 function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, before anything else
   if(!bldOK||!boardUp())return;
-  const v=m.vram,S=14*FXS,hyp=frozen&&frozen.type==='hyper';let env=0,f=0;if(hyp){f=frozen.f;env=rippleEnv(f);}
+  const v=m.vram,S=14*FXS,hyp=warpFrameNow()>=0;
   for(let i=0;i<1024;i++){
     const t0=v[i];if(t0!==0xba&&t0!==0x8c)continue;const r=i>>5,c=i&31; // $8C: an emptied Spectar nest - the game leaves it showing that after he comes out
     if(c>30||r>30||v[i+1]!==t0+1||v[i+32]!==t0+2||v[i+33]!==t0+3)continue; // the whole 2x2 building must be on screen
     if((r-4)%3||(c-3)%3||r<4||c<3)continue;
     const e=BLD_MAP.get(((r-4)/3)+','+((c-3)/3));if(!e||e[0]>=bldN)continue;
     let x=(c*8+1-8)*FXS,y=(r*8+1)*FXS; // the yellow starts 1 pixel in from the tiles' corner; the picture is shown 8 pixels left of its buffer (see putImageData)
-    if(hyp){ // Hyperspace ripples the board underneath: carry the picture along with its building (same displacement as rippleWarp)
-      const bx=c*8+8,by=r*8+8,k=by*RW+bx,d=rDist[k],ri=d|0,fr=d-ri,dv=ri<RN?rDisp[ri]*(1-fr)+rDisp[ri+1]*fr:0,hx=1.1*env*Math.sin(by*0.19+f*0.35);
-      x+=Math.round((rUx[k]*dv-hx)*FXS);y+=Math.round(rUy[k]*dv*FXS);}
+    if(hyp){const w=warpOffset(c*8+8,r*8+8);x+=Math.round(w[0]*FXS);y+=Math.round(w[1]*FXS);} // Hyperspace warps the board underneath: the building rides along (see HYPERSPACE WARP)
     fx.drawImage(bldSprite(e[0],e[1]),x,y);
   }
 }
@@ -1435,12 +1544,13 @@ function drawFx(){
   if(m.hiCar)drawCar();
   fx.setTransform(FXS,0,0,FXS,0,0);
   drawBlood();drawSplats();drawRollDots();
+  if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
     fx.globalCompositeOperation='lighter';
     const dim=Math.sin(Math.min(1,z.f/z.dur)*Math.PI);fx.fillStyle=`rgba(20,0,60,${0.35*dim})`;fx.fillRect(0,0,240,256);
     // glowing crests of the pond ripples spreading from the centre of the screen (matches the warp below)
-    fx.lineWidth=2;for(const [rr,a] of rippleCrests(z.f))if(rr>0&&rr<200){fx.strokeStyle=`rgba(140,220,255,${(0.16*a).toFixed(3)})`;fx.beginPath();fx.arc(120,128,rr,0,Math.PI*2);fx.stroke();}
+    drawCrests(z.f);
     const phase1=z.f<z.mid,p=phase1?z.f/z.mid:(z.f-z.mid)/(z.dur-z.mid);
     const [cx,cy]=scr(phase1?z.from.x:z.to.x,phase1?z.from.y:z.to.y);
     // spiralling particles: outward on departure, inward on arrival
@@ -1472,7 +1582,7 @@ function drawFx(){
   }
 }
 function updHyperUI(){const ready=cd===0;hyBtn.classList.toggle('ready',ready&&started);
-  hyBtn.style.setProperty('--p',((CD_FRAMES-cd)/CD_FRAMES*360).toFixed(1)+'deg');hyT.textContent=ready?'HYPER':Math.ceil(cd/60)+'s';}
+  hyBtn.style.setProperty('--p',((CD_FRAMES-cd)/CD_FRAMES*360).toFixed(1)+'deg');hyT.dataset.t=ready?'HYPER':Math.ceil(cd/60)+'s'; /* v111: shown by CSS (#hyt::before), so it is not selectable text either */}
 
 // ================= v101: THE SCORE, THE ENEMY VALUE, THE CLEAR BONUS, FREE CARS AND THE SCORE DISPLAY ARE KEPT HERE, NOT BY THE ROM =================
 // (the owner's standing rule: for every behaviour we touch, our own JavaScript owns it and the ROM's version is RETIRED - not patched, not hidden behind a mask.)
@@ -2443,11 +2553,11 @@ function dbgWatch(){
 //   glitch             a latched audio glitch (flush, dry, or a quiet-to-loud sample step) for the ?snd last-glitch line
 
 function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
-  if(!paused)while(acc>=1000/60){step();acc-=1000/60;} else acc=0;
+  if(!paused)while(acc>=1000/60){step();if(warpPreview>=0&&++warpPreview>=HY_DUR)warpPreview=warpLoop?0:-1;acc-=1000/60;} else acc=0; // warpPreview: the ?tune panel's preview runs on the game's clock
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
   if(deathScreen){updHyperUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
-  m.render(buf);frameHideRom(buf);if(frozen&&frozen.type==='hyper'){rippleWarp(buf,wbuf,frozen.f);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);
+  m.render(buf);frameHideRom(buf);{const wf=warpFrameNow();if(wf>=0){rippleWarp(buf,wbuf,wf);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);}
   try{drawFx();drawShatters();drawEnemyBooms();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
