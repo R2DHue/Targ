@@ -1610,6 +1610,106 @@ function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the RO
   H[0x1d50]=c=>{drawPointsLine(activeIdx());return 0x1d57;};                   // LevelClear: the line "<arrow> n POINTS"
 }
 
+// ================= v109: FAIR COLLISIONS - THE CAR AND THE ENEMIES =================
+// The owner's rule ("NO CHEATING!"): a hit happens when the pictures you SEE touch - one solid pixel of the enemy next to one solid pixel of the car,
+// side by side or corner to corner. One empty pixel between them is a miss. Light (glow, strobe flashes, faint edges) is never solid.
+//
+// WHAT THIS RETIRES: the 1980 ROM decided car deaths by looking up ONE 8x8 character cell under the car (at $1ABD-$1ACE). Anything other than blank ($20)
+// or $21 in that cell killed the car - including the invisible empty half of an enemy that sits between two cells, and with the car up to 7 pixels away
+// from that cell. Measured on real deaths: about half of them had the car and the enemy not overlapping at all, some with a visible gap.
+// For ENEMIES, that cell test is retired: the test below decides. For anything else in the cell (the Spectar, for now) the ROM still decides, as before.
+//
+// HOW IT WORKS
+//  1. Shapes ("masks"): each enemy direction and each car direction gets an 8 x 8 grid of game pixels, made from the artwork itself (enemy.png's first
+//     frame, the car strip). A game pixel is solid if ANY part of the artwork inside it is at least HIT_SOLID_ALPHA opaque. So a nose cone that tapers
+//     to a point on screen still fills its whole game pixel: squeezing past a tip by a screen pixel or two is a hit, not a lucky escape.
+//     The grid is the game's own (240 x 256), never the screen's, so the same moment is a hit or a miss on every device.
+//  2. Every pass of the game's main loop (the ROM's car routine at $1AB8, which runs every pass), carTouchesEnemy() compares the car's mask with
+//     every enemy's mask at the places they are drawn. A touch sends the game straight into its own car-lost routine ($3F69), exactly as the ROM's
+//     own hit did: the car count, GET READY, GAME OVER and every death sound and picture are unchanged.
+//  3. When the ROM's own cell test then runs ($1AC2) and finds an enemy character in its cell, it is skipped (the car carries on): step 2 has already
+//     said there is no touch.
+// If the artwork has not loaded (or FAIR_CAR_HITS is false), the ROM's test decides, as it always did.
+
+// ---- the numbers you can tune ----
+const FAIR_CAR_HITS=true;   // true: the fair test decides when an enemy kills the car. false: the 1980 ROM's cell test, exactly as before (to compare)
+const HIT_TOUCH=1;          // game pixels between two solid pixels that still counts as a hit: 1 = touching, side or corner (the rule). 0 = they must overlap
+const HIT_SOLID_ALPHA=128;  // 0-255: how opaque a pixel of the artwork must be to count as solid. Lower = faint edges count too (more hits); higher = fewer
+
+// ---- the shapes ----
+const hitMasks={enemy:null,car:null}; // enemy[d] for d 0 up, 1 down, 2 right, 3 left; car[pc] for the car's picture 0 up, 1 down, 2 right, 3 left. Each: 64 x 0/1
+
+function maskFromArt(g,x0,y0,size){ // 8 x 8 grid over the square (x0, y0, size) of a canvas; a cell is 1 if any pixel whose centre is inside it is solid
+  const d=g.getImageData(0,0,g.canvas.width,g.canvas.height).data,W=g.canvas.width,cell=size/8,mask=new Uint8Array(64);
+  for(let gy=0;gy<8;gy++)for(let gx=0;gx<8;gx++){
+    const px0=Math.round(x0+gx*cell),px1=Math.round(x0+(gx+1)*cell),py0=Math.round(y0+gy*cell),py1=Math.round(y0+(gy+1)*cell);
+    search:for(let y=py0;y<py1;y++)for(let x=px0;x<px1;x++)if(d[(y*W+x)*4+3]>=HIT_SOLID_ALPHA){mask[gy*8+gx]=1;break search;}}
+  return mask;}
+
+function maskTurn(mask,turn){ // the 8 x 8 grid turned the way the picture is turned on screen; turn = canvas rotation (radians, clockwise)
+  const out=new Uint8Array(64);
+  for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
+    let sx=X,sy=Y;                                          // where this pixel of the turned picture comes from in the unturned one
+    if(Math.abs(turn-Math.PI)<1e-6){sx=7-X;sy=7-Y;}
+    else if(Math.abs(turn-Math.PI/2)<1e-6){sx=Y;sy=7-X;}
+    else if(Math.abs(turn+Math.PI/2)<1e-6){sx=7-Y;sy=X;}
+    out[Y*8+X]=mask[sy*8+sx];}
+  return out;}
+
+function buildEnemyMasks(){ // from enemy.png's first frame only: the body, not the strobe light
+  if(!enemyOK||!enemySrc.length)return null;
+  const src=enemySrc[0],S=src.width,g=src.getContext('2d',{willReadFrequently:true});
+  const size=S/(1+2*enemyPad),off=S*enemyPad/(1+2*enemyPad);  // the enemy's own square inside the cut (the rest is room for glow)
+  const base=maskFromArt(g,off,off,size);                     // drawn pointing down
+  return [Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>maskTurn(base,a)); // the same turns buildEnemySprites() uses
+}
+
+function buildCarMasks(){ // from the largest car strip (the most detail); every tread frame together, so the shape never flickers
+  const p=carPick(1e4);if(!p)return null;
+  const img=p.img,fh=img.naturalHeight,N=Math.max(1,Math.round(img.naturalWidth/fh)),fw=img.naturalWidth/N,all=new Uint8Array(64);
+  const c=document.createElement('canvas');c.width=c.height=fh;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;
+  for(let i=0;i<N;i++){g.clearRect(0,0,fh,fh);g.drawImage(img,i*fw,0,fw,fh,0,0,fh,fh);const f=maskFromArt(g,0,0,fh);for(let k=0;k<64;k++)all[k]|=f[k];}
+  return [3,1,0,2].map(q=>Uint8Array.from(carTurnPixels(all,8,q-CAR_ART_FACES))); // the same quarter turns buildCarSprites() uses
+}
+
+function fairReady(){
+  if(!hitMasks.enemy)hitMasks.enemy=buildEnemyMasks();
+  if(!hitMasks.car&&carOK)hitMasks.car=buildCarMasks();
+  return !!(hitMasks.enemy&&hitMasks.car);}
+
+// ---- the test ----
+function enemiesOnBoard(){ // [{d, x, y}] every enemy where it is drawn: (x, y) = the top-left of its 8 x 8 square, in the overlay's game pixels
+  const v=m.vram,list=[],seen=new Set();
+  for(let i=0;i<1024;i++){
+    const t=v[i];if(t>=0x20||ENEMY_EMPTY[t])continue;        // not an enemy, or the empty half of one
+    const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
+    if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k; // the same as drawEnemies()
+    const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key);
+    list.push({d,x:x-8,y});}                                  // drawEnemies() shows the buffer 8 pixels to the left
+  return list;}
+
+function carTouchesEnemy(){ // true if the car, as drawn, touches an enemy, as drawn
+  const pc=(m.mol&15)|((m.cpl&0x20)?16:0);
+  if(pc>=4||m.hideP)return false;                             // no car picture on the board (exploding, blank, hyperspace)
+  const car=hitMasks.car[pc],cx=224-m.s1x,cy=240-m.s1y,T=HIT_TOUCH;   // the car's square, where drawCar() puts it
+  for(const e of enemiesOnBoard()){
+    if(Math.abs(e.x-cx)>8+T||Math.abs(e.y-cy)>8+T)continue;   // too far apart to touch
+    const em=hitMasks.enemy[e.d];
+    for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+      if(!car[j*8+i])continue;
+      for(let dy=-T;dy<=T;dy++)for(let dx=-T;dx<=T;dx++){     // this car pixel and the ring of pixels around it
+        const ex=cx+i+dx-e.x,ey=cy+j+dy-e.y;
+        if(ex>=0&&ex<8&&ey>=0&&ey<8&&em[ey*8+ex])return true;}}}
+  return false;}
+
+// ---- the hooks (see HOW IT WORKS) ----
+{const H=m.cpu.hooks;
+  H[0x1ab8]=c=>{if(FAIR_CAR_HITS&&fairReady()&&carTouchesEnemy()){dbg('fairHit');return 0x3f69;}}; // every pass: a touch = the ROM's own car-lost routine
+  H[0x1ac2]=c=>{if(!FAIR_CAR_HITS||!fairReady())return;                                              // the ROM's cell test
+    const t=m.vram[((m.ram[0x2b]<<8)|m.ram[0x2a])&0x3ff];
+    if(t<0x20)return 0x2d94;}};                               // an enemy character: retired, the car carries on. Anything else: the ROM decides
+window.__fair={carTouchesEnemy,enemiesOnBoard,hitMasks,fairReady};
+
 // ---------- free cars: the first at FREE_FIRST points; then each threshold is the last plus a gap (the first 1,000, each next 1.5 times the one before) ----------
 // The ROM never awards cars for points ("No extra lives for points", rulebook section 8; its one extra, "EXTENDED PLAY", is only for topping the high score and the board's DIP switch
 // is set to give an extra CREDIT instead - m.dip = $CB, bit 2). So nothing else can give a car: this is the only place. It READS the JavaScript score and WRITES the ROM's car count.
