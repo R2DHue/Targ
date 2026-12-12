@@ -982,10 +982,10 @@ const WARP={
   // -- the whole board --
   bend:         8.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
   bendSize:     400,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
-  bendSpeed:    0.5,  // bends per second rolling across the board
+  bendSpeed:    2.5,  // bends per second rolling across the board
   swirl:         25,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
   swirlReach:   120,  // distance from the centre where the swirl is down to half
-  shimmer:      1.5,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
+  shimmer:      1.25,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
   edgeBlack:   true,  // where the board is pulled in from its edge: true = black shows there; false = the edge pixels are stretched (as before)
 };
 // The warp peaks when the car is moved (frame HY_MID of the jump's HY_DUR frames) and settles back to a flat board by the end.
