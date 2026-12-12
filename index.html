@@ -1492,7 +1492,7 @@ function drawMissiles(){
 // to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a block / pixel-art picture's pixels crisp at every size
 // (nearest-neighbour; v89: when made smaller too). The default is smooth scaling, which is right for photographs.
 const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
-  [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4,1],[5,8,5,1],
+  [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4,1],[5,8,5],
   [7,3,6],  [8,8,7],  [9,1,8],
 ];
 // v89: picture 4 (row 5, col 2) is the new pixel JFK (jfk_art.jpg: its own 13 x 19 blocks, 4 x 4 pixels each, the oval nearly filling
@@ -1506,6 +1506,9 @@ const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
 // Lanczos). The image is used as drawn: its yellow border is already about 13% of each side, and drawBuildings paints the picture
 // over the whole 14 x 14 yellow square with no extra outline of its own, so the visible border is the artwork's. The marching ants,
 // nest stir and hatch still run in the 1-pixel blue margin just outside that same 14 x 14 square.
+// v112: picture 5 is the user's game_rooftop.png: its blue field (539 x 520, the white surround and transparent margin cut off) scaled to
+// 252 x 252. It has no yellow border of its own, so the whole building shows blue. Smooth scaling now (was crisp): it is drawn art with
+// diagonal edges, which nearest-neighbour would make jagged at the building's size.
 const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
 const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
 bldImg.onload=()=>{const w=bldImg.naturalWidth,h=bldImg.naturalHeight;if(!w||!h)return;bldN=Math.max(1,Math.round(w/h));bldOK=true;bldSpr={};};
@@ -2029,6 +2032,8 @@ const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus i
 // the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
 // then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
 // At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
+// v112: expdot.png is now the user's white_dot_128x128.png, a solid white disc (no shading): flat white, then flat yellow, orange, red as it
+// ages. expDot halves it step by step to the dot's size before the last resize, so its edge stays round at every FXS.
 const EXP_ROUND=2.25;      // diameter of a dot, game pixels. Safe: 1.5-3
 const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
@@ -2112,8 +2117,10 @@ function boomTick(){ // once per game step, frozen or not
 const expDotImg=new Image();expDotImg.src='expdot.png';const expDotCache=new Map(); // [size|colour] -> the tinted dot, made once
 function expDot(D,col){const key=D+'|'+col;let c=expDotCache.get(key);if(c)return c;
   c=document.createElement('canvas');c.width=c.height=D;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-  if(expDotImg.complete&&expDotImg.naturalWidth){g.drawImage(expDotImg,0,0,D,D);g.globalCompositeOperation='multiply';g.fillStyle=col;g.fillRect(0,0,D,D); // tint, keeping the shading
-    g.globalCompositeOperation='destination-in';g.drawImage(expDotImg,0,0,D,D);}                                                                         // and its round outline
+  if(expDotImg.complete&&expDotImg.naturalWidth){let src=expDotImg,w=expDotImg.naturalWidth; // v112: halve step by step down to the dot's size first, so a big source keeps a clean round edge
+    while(w>=D*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const hg=h.getContext('2d');hg.imageSmoothingEnabled=true;hg.imageSmoothingQuality='high';hg.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;}
+    g.drawImage(src,0,0,w,w,0,0,D,D);g.globalCompositeOperation='multiply';g.fillStyle=col;g.fillRect(0,0,D,D); // tint, keeping the shading
+    g.globalCompositeOperation='destination-in';g.drawImage(src,0,0,w,w,0,0,D,D);}                                                                         // and its round outline
   else{g.fillStyle=col;g.beginPath();g.arc(D/2,D/2,D/2,0,Math.PI*2);g.fill();}
   if(expDotImg.complete&&expDotImg.naturalWidth)expDotCache.set(key,c);return c;}
 function drawBoom(){ // the points of light, on top of everything
@@ -2217,17 +2224,22 @@ const EEX_WHITE_SPEED=1.25;     // v112: how fast the white blocks fly out, on i
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
 // cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
 // own size - and only then does the burst of squares begin. The hit sound still starts at the hit itself.
-const SHATTER_MS=[160,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2]. The burst starts when both are done.
-const SHATTER_OVERLAP_MS=0; // start the burst this many ms before frame 2 ends (0 = right after it; up to frame 2's length = together with it)
+// v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
+// 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
+// are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
+const SHATTER_MS=[80,160,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
+const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
-const SHATTER_CONTINUE=true; // the burst picks up where frame 2 leaves off: it starts already spread as wide as frame 2's pieces, so the explosion never shrinks back (false: it starts from the centre)
-const SHATTER_REACH2=1.448;  // (not a setting) how far frame 2's outermost pieces reach from the centre, as a multiple of the enemy's half-size
-const SHATTER_SPAN=1.477;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frame 1 fills the square, frame 2 reaches past it
+const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
+const SHATTER_REACH2=1.448;  // (not a setting) how far the last frame's (frame 3's, v112) outermost pieces reach from the centre, as a multiple of the enemy's half-size
+const SHATTER_SPAN=1.477;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
 let shatterSkip=-1; // seconds of the burst skipped so its edge starts at frame 2's reach (worked out once)
 function shatterSkipS(){if(shatterSkip>=0)return shatterSkip;const ext=(EEX_SIZE-EEX_DOT)/2,want=4*SHATTER_REACH2-EEX_DOT/2;let lo=0,hi=EEX_LIFE*0.9;
   if(eexReach(hi)*ext<=want)return shatterSkip=hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return shatterSkip=lo;}
-const shatterDelay=()=>SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,SHATTER_MS[0]+SHATTER_MS[1]-SHATTER_OVERLAP_MS):0;
+const shatterDelay=()=>SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-SHATTER_OVERLAP_MS):0;
+function shatterTotal(){let n=0;for(const ms of SHATTER_MS)n+=ms;return n;} // v112: all the frames' times added up
+function shatterFrame(t){let e=0;for(let f=0;f<SHATTER_MS.length;f++){e+=SHATTER_MS[f];if(t<e)return f;}return SHATTER_MS.length-1;} // v112: which frame shows t ms after the hit
 function buildShatter(){ // [direction: up, down, right, left][frame], like the enemies (the art points down, as enemy.png does)
   const S=Math.round(8*FXS*SHATTER_SPAN),H=shatterImg.naturalHeight,N=Math.max(1,Math.round(shatterImg.naturalWidth/H));
   const frames=[];for(let f=0;f<N;f++){let c=document.createElement('canvas');c.width=c.height=H;c.getContext('2d').drawImage(shatterImg,f*H,0,H,H,0,0,H,H);let w=H;
@@ -2238,8 +2250,8 @@ function drawShatters(){ // with the overlay at 1:1 canvas pixels
   if(!shatters.length)return;if(!shatterImg.complete||!shatterImg.naturalWidth){shatters.length=0;return;}
   if(!shatterSpr||shatterSpr[0][0].width!==Math.round(8*FXS*SHATTER_SPAN))buildShatter();
   fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;
-  for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=SHATTER_MS[0]+SHATTER_MS[1]){shatters.splice(i,1);continue;}
-    const spr=shatterSpr[q.d&3][t<SHATTER_MS[0]?0:Math.min(1,shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
+  for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=shatterTotal()){shatters.splice(i,1);continue;}
+    const spr=shatterSpr[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
 const EEX_POOL=12;            // how many enemy bursts can be on screen at once. EEX = Enemy EXplosion. A "pool": 12 slots made once at load and reused, so nothing is created or thrown away during play. A kill takes a free slot, or the oldest burst's slot if all 12 are busy (that burst then vanishes early). Visual only.
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
