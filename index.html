@@ -796,7 +796,7 @@ let started=false;
 // While FIRE is held the game would re-fire its own missile whenever its last one is used up, wherever the stream
 // happened to be; instead the game only sees FIRE when a slot in the stream is due and its own missile is free, so its
 // missile takes that slot (and, being the game's own, can still hit a Spectar). A fresh press always reaches the game at once.
-const MISSILE_SPACING=8; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
+const MISSILE_SPACING=9; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
 const EXTRA_MISSILES=6;   // extras for a quick tap (a tap = 4 missiles in total)
 const GAME_LEAD_FRAMES=0; // frames early the game is given FIRE, so its missile leaves on time
 const MPIC={'1,0':7,'-1,0':6,'0,1':4,'0,-1':5};
