@@ -1207,7 +1207,7 @@ const CREATURE_FRAME_MS=1000/CREATURE_FPS;   // how long each frame is shown, mi
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
 // past it is harmless - only running into the body and the legs near it is a crash.
-const CREATURE_SIZE=22;
+const CREATURE_SIZE=24;
 // When the Spectar is shot he stays hidden until the GAME sends out a new one. The game's own flag says so: AIFLAG ($3E) bit 5
 // "Spectar out" is cleared on the very tick he is shot and set again only when a new Spectar leaves its nest. (Earlier this
 // was guessed from timing - "his tiles gone for 1 s" - but the game shows his points for ~64 frames in his cells and then puts
@@ -1276,7 +1276,7 @@ const NEST_SPEED=1.5;
 const ANTS=true;
 const ANTS_DASH=9.5,ANTS_GAP=9.5; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
-const ANTS_SPEED=25;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
+const ANTS_SPEED=20;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
@@ -1330,13 +1330,13 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // Each drop is fastest the moment it leaves and keeps losing speed the farther it gets: its distance grows as
 // ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
 // never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
-const BLOOD_DROPS=3000,BLOOD_LIFE=3000; // drops, and how long the burst lasts in milliseconds
-const BLOOD_TAU=0.05; // seconds: smaller = a harder, faster first burst that then slows more sharply
+const BLOOD_DROPS=3000,BLOOD_LIFE=3300; // drops, and how long the burst lasts in milliseconds
+const BLOOD_TAU=0.0625; // seconds: smaller = a harder, faster first burst that then slows more sharply
 // A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
 // the glass and dry up. Only these are see-through, so they never hide the game under them.
 const SPLAT_MIN=60,SPLAT_MAX=99,SPLAT_RUN=60,SPLAT_ALPHA=0.5; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
 const SPLAT_TAIL=1.8,SPLAT_TAIL_RUN=1.8,SPLAT_WIDTH=1.00; // v106 teardrop: tail length above the head (x the head's radius) at rest, extra while it runs; head width (1 = round). Safe: 1-3, 0-2, 0.6-1
-const SPLAT_LAND_MS=3775; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
+const SPLAT_LAND_MS=4000; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
   for(let i=0;i<BLOOD_DROPS;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
