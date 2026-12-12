@@ -1270,13 +1270,13 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=1.75;
+const NEST_SPEED=1.5;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
 const ANTS_DASH=9.5,ANTS_GAP=9.5; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
-const ANTS_SPEED=225;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
+const ANTS_SPEED=25;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
@@ -1289,7 +1289,7 @@ const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // and a march repeat takes 0.4 s. Both stay locked to animT - nestT0, and both start on yellow/red.
 // The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
 // and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
-const ANTS_FLASH_PERIOD=1/1.125;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
+const ANTS_FLASH_PERIOD=1/2;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
 const ANTS_WHITE='#FFFFFF',ANTS_BLACK='#000000';
 const antsState=ms=>Math.floor(ms/1000/(ANTS_FLASH_PERIOD/2)+1e-9)&1; // 0 = yellow on red, 1 = white on black, from ms since the nest began
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
@@ -1390,7 +1390,7 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
 // the car's front. Only whole-pixel scaling and exact 90-degree turns are done here.
 // The old smoothed car.png is still loaded as a last resort if no car_NN.png can be found.
 const CAR_SIZES=[24,32,40,48];     // native strips available (car_<size>.png, a horizontal strip of square frames)
-const TIRE_STEP_PX=4;              /* game pixels driven per tread step (= one frame of the strip). The game moves the car
+const TIRE_STEP_PX=3;              /* game pixels driven per tread step (= one frame of the strip). The game moves the car
                                       1 px a tick at normal speed (~1.1 average) and 2 px at top speed, 60 ticks/s:
                                       normal ~0.28 steps a tick (~16 frame changes/s), top 0.5 a tick (30/s). */
 const TIRE_MAX_STEP=0.375;           /* v3: the most the tread may advance in ONE game tick, in frames. Caps the wheels at
@@ -1402,9 +1402,9 @@ const TIRE_MAX_STEP=0.375;           /* v3: the most the tread may advance in ON
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
 const CAR_TRAIL_MS=800, CAR_TRAIL_ALPHA=0.5;
 const TREAD_W=2.75;     // width of each tire track, in game pixels. Safe: 1-3
-const TREAD_DASH=4.5;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
+const TREAD_DASH=4.0;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
-const CAR_BOB_EVERY_PX=1;
+const CAR_BOB_EVERY_PX=10;
 let carDist=0,carTread=0,carLX=-1,carLY=-1; // carTread: tread position in strip frames (v3)
 function carRoll(){ // called once per game frame: adds up how far the car has driven
   const x=m.ram[0x1c],y=m.ram[0x1d];
@@ -2010,9 +2010,9 @@ const EXP_RING=0.1;      // share of them in the rim (the rest fill the disc beh
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=1.0;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
+const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
 const EXP_LIFE=4.0;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=1.5;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
+const EXP_REACH=1.75;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
 const EXP_T0=0.01;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
                           // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
 const EXP_MARGIN=8;      // ... by this many game pixels
@@ -2187,7 +2187,7 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.625;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 // v112: EEX_SPEED, how fast the red dots fly out to the rim, apart from how far they go (EEX_FRAC) and how long they last (EEX_LIFE).
 // 1 = as before (the rim is reached just as EEX_LIFE ends); 2 = twice as fast (rim reached at EEX_LIFE/2, then the dots hold there
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
@@ -2227,7 +2227,7 @@ const EEX_WHITE_SPEED=1.5;     // v112: how fast the white blocks fly out, on it
 // v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
 // 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
 // are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
-const SHATTER_MS=[80,100,120];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
+const SHATTER_MS=[80,90,100];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
