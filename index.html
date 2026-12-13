@@ -1273,6 +1273,7 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // in the order spread, half, tucked, half (swapped), spread (swapped), half (swapped), tucked, half: the legs take turns, and every
 // picture leads smoothly into the next. Because it faces you it is never turned on its side; it is mirrored when it runs right, so
 // its eye (drawn looking left) always looks the way it is going. Up and down keep the last left/right look.
+// v116: green, as the user specified: body, fins and legs #5CFF4B, eye white #FFFFFF, a #007D00 ring round the eye, pupil #000000.
 const CYCLOPS_ON=true;      // master switch. false = the cyclops never appears and its picture is not loaded
 const CYCLOPS_CHANCE=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
 const CYCLOPS_SIZE=14;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
