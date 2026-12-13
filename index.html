@@ -2233,7 +2233,7 @@ function drawBoom(){ // the points of light, on top of everything
 // Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
 // Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.275;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
+const EEX_FRAC=0.15;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
 const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
 const EEX_DOT=1.6;          // point size, game pixels (square) - the car's EXP_DOT
 const EEX_N=140;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
@@ -2263,7 +2263,7 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.65;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 // v112: EEX_SPEED, how fast the red dots fly out to the rim, apart from how far they go (EEX_FRAC) and how long they last (EEX_LIFE).
 // 1 = as before (the rim is reached just as EEX_LIFE ends); 2 = twice as fast (rim reached at EEX_LIFE/2, then the dots hold there
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
@@ -2278,10 +2278,10 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then ers faint.
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they don't all vanish at once.
 const EEX_ALPHA_START=1.0;
-const EEX_ALPHA_POW=0.75;
+const EEX_ALPHA_POW=1.0;
 const EEX_LIFESPAN_MIN=0.5;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
-const EEX_WHITE_CUT=0.375;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
+const EEX_WHITE_CUT=0.5;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
@@ -2294,7 +2294,7 @@ const EEX_WHITE_DOT=1.0;      // side of a white block, game pixels (the red dot
 const EEX_WHITE_REACH=0.25;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.9;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
 const EEX_WHITE_HOLD=0.25;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
-const EEX_WHITE_SPEED=1.5;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
+const EEX_WHITE_SPEED=1.0;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
                                // end point (EEX_WHITE_REACH, EEX_WHITE_SPREAD) just as EEX_LIFE ends; 2 = at half the life, then they hold. Safe: 1-4
 // ---- ENEMY SHATTER (v107) ----
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
@@ -2413,7 +2413,7 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=5;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
