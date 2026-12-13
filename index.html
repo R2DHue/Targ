@@ -2263,7 +2263,7 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.5;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 // v112: EEX_SPEED, how fast the red dots fly out to the rim, apart from how far they go (EEX_FRAC) and how long they last (EEX_LIFE).
 // 1 = as before (the rim is reached just as EEX_LIFE ends); 2 = twice as fast (rim reached at EEX_LIFE/2, then the dots hold there
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
@@ -2278,8 +2278,8 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then ers faint.
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they don't all vanish at once.
 const EEX_ALPHA_START=1.0;
-const EEX_ALPHA_POW=1.5;
-const EEX_LIFESPAN_MIN=0.25;
+const EEX_ALPHA_POW=0.75;
+const EEX_LIFESPAN_MIN=0.5;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
 const EEX_WHITE_CUT=0.375;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
