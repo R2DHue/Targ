@@ -582,7 +582,7 @@ function TargAudio(){
     vo.f=()=>{if(i<0){if(++i===0)i=B;vo.r=0;return 0;}if(i>=E){if(!vo.held)return null;i=B;}vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;};
     voices.push(vo);return vo;};
   A.dur=k=>S[k]&&S[k].data?S[k].data.length/sr:0; // length of a recorded sound in seconds (0 if not loaded)
-  A.stop=vo=>{if(!vo||vo.fade)return;vo.fade=true;if(vo.direct)dhFade(vo.direct,0.08);const f=vo.f;let g=1;vo.f=t=>{g-=1/(sr*0.08);if(g<=0)return null;const s=f(t);vo.sg=g;return s===null?null:s*g;};}; // vo.sg: the fade, applied to the right side in the mixer
+  A.stop=(vo,fadeS=0.08)=>{if(!vo||vo.fade)return;vo.fade=true;if(vo.direct)dhFade(vo.direct,fadeS);const f=vo.f;let g=1;vo.f=t=>{g-=1/(sr*fadeS);if(g<=0)return null;const s=f(t);vo.sg=g;return s===null?null:s*g;};}; // vo.sg: the fade, applied to the right side in the mixer
   // Targ_ASMR: starts when the Game Over sound ends and loops on through the attract mode, until a coin goes in or START
   // is pressed (A.endLoopOff). Only one copy ever plays.
   let endLoop=null;A.endLoopOn=delay=>{if(endLoop&&voices.includes(endLoop))return;endLoop=A.repeat('asmr',delay);if(endLoop)endLoop.bg=true;dbg('endLoopOn',delay?('in '+Number(delay).toFixed(2)+' s'):'now');}; // bg: crashes in the attract-mode demo play over it without cutting it out
@@ -767,7 +767,11 @@ const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['h
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
 au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_hit.wav, 16-bit 44.1 kHz stereo, loud from the first milliseconds (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.wav',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
-au.loadAny('skid',['sounds/Targ_skid.m4a',...names('Targ_skid','Skid','skid')],0.9);au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.load('fanfare','sounds/Day_trip_fanfare.wav',1.6);/* v104: the user's one GarageBand mixdown of the SCREEN CLEAR! music, in place of Targ_FanFare_trumpets.m4a (1.9) + DayTrip10.m4a (1.5) layered; 1.6 = as loud as that pair (loudest 400 ms and overall). The fireworks sounds stay separate */au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/bonus_fanfare.wav',0.95);/* v105: the user's new BONUS-screen fanfare, in place of Targ_Bonus_Screen_Fanfare.mp3 (0.85); 0.95 = as loud as that was */au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.wav',OHM_GAIN);au.seamX.ohm=OHM_XFADE_S;for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
+// ---- the starbuggy's skid (v112: starbuggy_skid.m4a; how it is played: see "skid:" further down) ----
+const SKID_GAIN=1.1;      // volume. 1.1 plays it about as loud as the old skid was at 0.9 (the new file is about 2 dB quieter on average)
+const SKID_MAX_S=1.0;     // seconds the squeal may last, counted from the moment you push the stick backwards (the old sound was 1.0 s). 2.7 = the whole file
+const SKID_FADE_S=0.25;   // seconds it takes to fade out at the end of SKID_MAX_S. Smaller = a sharper cut-off
+au.loadAny('skid',['sounds/starbuggy_skid.m4a'],SKID_GAIN);au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.load('fanfare','sounds/Day_trip_fanfare.wav',1.6);/* v104: the user's one GarageBand mixdown of the SCREEN CLEAR! music, in place of Targ_FanFare_trumpets.m4a (1.9) + DayTrip10.m4a (1.5) layered; 1.6 = as loud as that pair (loudest 400 ms and overall). The fireworks sounds stay separate */au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/bonus_fanfare.wav',0.95);/* v105: the user's new BONUS-screen fanfare, in place of Targ_Bonus_Screen_Fanfare.mp3 (0.85); 0.95 = as loud as that was */au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.wav',OHM_GAIN);au.seamX.ohm=OHM_XFADE_S;for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
 const unlock=e=>{au.unlock(e&&e.type);fwPrime();};['pointerdown','touchstart','pointerup','touchend','mouseup','click','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true})); // v100: + mouseup / click, and the event's type is passed on (only touchend / pointerup / click / mouseup / keydown can wake iOS audio)
 document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock('pointerdown');e.target.textContent=au.toggle()?'🔊':'🔇';});
@@ -1509,6 +1513,10 @@ const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
 // v112: picture 5 is the user's game_rooftop.png: its blue field (539 x 520, the white surround and transparent margin cut off) scaled to
 // 252 x 252. It has no yellow border of its own, so the whole building shows blue. Smooth scaling now (was crisp): it is drawn art with
 // diagonal edges, which nearest-neighbour would make jagged at the building's size.
+// v114: picture 5 is the user's corrected mini-Targ rooftop (mini_Targ_rooftop.png, 4096 x 4096, Display P3 converted to sRGB; its art
+// square cut from the white surround), Lanczos-scaled to 208 x 208 and set inside a 22-pixel border of the building's own yellow
+// (#FFFF00) - the same border width as the photograph tops (pictures 0, 2 and 8 average 22 of 252) - so the building stays yellow with
+// the mini Targ on its roof. Smooth scaling (its triangles have diagonal edges).
 const BLD_MAP=new Map(BUILDING_TOPS.map(([r,c,f,crisp])=>[(r-1)+','+(c-1),[f,crisp?1:0]]));
 const bldImg=new Image();let bldOK=false,bldN=0,bldSpr={};
 bldImg.onload=()=>{const w=bldImg.naturalWidth,h=bldImg.naturalHeight;if(!w||!h)return;bldN=Math.max(1,Math.round(w/h));bldOK=true;bldSpr={};};
@@ -1909,16 +1917,20 @@ function gameOverCheck(){const a=16*32+12,on=m.vram[a]===0x45&&m.vram[a+1]===0x4
   if(on)realGame=false;
   if(on&&!endShown){if(started&&frameNo-finalCrash>60*6){au.sample('gameover','gameover');if(au.has('gameover'))au.endLoopOn(au.audEnd('gameover'));}}endShown=on;}
 
-// ---------- skid: the game itself makes the car brake before it can reverse; play a skid while it does ----------
-let skidV=null,skidding=false,skHx=0,skHy=0;
-function skidCheck(){
-  if(au.silence)return; // v91: never during the car's death (nothing may start before GET READY / GAME OVER)
+// ---------- skid: the game itself makes the starbuggy brake before it can reverse; a tyre squeal plays while it does ----------
+// v112: the sound is sounds/starbuggy_skid.m4a (was Targ_skid.m4a). It is 2.7 s of steady squeal, but braking only takes about 0.2-0.55 s,
+// so the squeal is faded out after SKID_MAX_S instead of running on after the starbuggy has turned round.
+// (its settings, SKID_GAIN / SKID_MAX_S / SKID_FADE_S, are with the sound loading: search for SKID_GAIN)
+let skidVoice=null,skidding=false,skidHeadX=0,skidHeadY=0,skidStartMs=0; // skidHeadX/Y: which way the starbuggy was heading when the squeal began
+function skidCheck(){ // called once per game frame
+  if(au.silence)return; // v91: never during the starbuggy's death (nothing may start before GET READY / GAME OVER)
   const d=I.up?'up':I.down?'down':I.left?'left':I.right?'right':null;
-  const rev=!!d&&alive()&&!!(headX||headY)&&MOVES[d][0]===-headX&&MOVES[d][1]===-headY;
-  if(rev&&!skidding){skidV=au.sample('skid','skid');skHx=headX;skHy=headY;}
-  else if(!rev&&skidding){ // braking ended: if the car never turned round (stick released / dead), cut the squeal short
-    if(headX===skHx&&headY===skHy||!alive())au.stop(skidV);skidV=null;}
-  skidding=rev;
+  const reversing=!!d&&alive()&&!!(headX||headY)&&MOVES[d][0]===-headX&&MOVES[d][1]===-headY; // stick pushed opposite to the way it is heading
+  if(reversing&&!skidding){skidVoice=au.sample('skid','skid');skidHeadX=headX;skidHeadY=headY;skidStartMs=performance.now();}
+  else if(!reversing&&skidding){ // braking ended: if the starbuggy never turned round (stick released / dead), cut the squeal short
+    if(headX===skidHeadX&&headY===skidHeadY||!alive()){au.stop(skidVoice);skidVoice=null;}}
+  skidding=reversing;
+  if(skidVoice&&performance.now()-skidStartMs>=Math.max(0,SKID_MAX_S-SKID_FADE_S)*1000){au.stop(skidVoice,Math.max(0.01,SKID_FADE_S));skidVoice=null;} // time's up: fade out
 }
 
 // ---------- the car's fire sound (car_fire.m4a) ----------
@@ -2005,7 +2017,7 @@ let bonusLen=0;
 // flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
 // when the next car appears (or the board goes away).
 // Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
-const EXP_N=1200;          // points of light
+const EXP_N=1400;          // points of light
 const EXP_RING=0.1;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
@@ -2027,18 +2039,18 @@ const EXP_MARGIN=8;      // ... by this many game pixels
 //     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
 //     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
 //   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=1.0;  // v100: one cell of the plus, game pixels (the plus is 3 cells across) - no longer drawn (v106 draws round dots, EXP_ROUND)
+const EXP_PLUS_CELL=0.775;  // v100: one cell of the plus, game pixels (the plus is 3 cells across) - no longer drawn (v106 draws round dots, EXP_ROUND)
 // v106 (R2DHue: round dots for the car's explosion, square ones for the red enemies): every point of light is a round, shaded white dot -
 // the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
 // then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
 // At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
 // v112: expdot.png is now the user's white_dot_128x128.png, a solid white disc (no shading): flat white, then flat yellow, orange, red as it
 // ages. expDot halves it step by step to the dot's size before the last resize, so its edge stays round at every FXS.
-const EXP_ROUND=1.85;      // diameter of a dot, game pixels. Safe: 1.5-3
+const EXP_ROUND=1.75;      // diameter of a dot, game pixels. Safe: 1.5-3
 const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
 const EXP_FLASH=8;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.25;
-const EXP_HOLE=1.0;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
+const EXP_HOLE=0.90;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
 // colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
@@ -2187,13 +2199,13 @@ const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the 
 // (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
 // the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
 // The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=0.475;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
+const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
 // v112: EEX_SPEED, how fast the red dots fly out to the rim, apart from how far they go (EEX_FRAC) and how long they last (EEX_LIFE).
 // 1 = as before (the rim is reached just as EEX_LIFE ends); 2 = twice as fast (rim reached at EEX_LIFE/2, then the dots hold there
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
 // the rim when the burst ends, so the burst comes out smaller: to slow the dots and keep the radius, EEX_LIFE must go up as well
 // (rim reached at EEX_LIFE/EEX_SPEED). Safe: 1-4
-const EEX_SPEED=2.0;
+const EEX_SPEED=1.775;
 const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
 const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
 const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
@@ -2205,7 +2217,7 @@ const EEX_ALPHA_START=1.0;
 const EEX_ALPHA_POW=0.5;
 const EEX_LIFESPAN_MIN=0.25;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
-const EEX_WHITE_CUT=0.25;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
+const EEX_WHITE_CUT=0.5;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
@@ -2218,7 +2230,7 @@ const EEX_WHITE_DOT=1.0;      // side of a white block, game pixels (the red dot
 const EEX_WHITE_REACH=0.8;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.9;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
 const EEX_WHITE_HOLD=0.5;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
-const EEX_WHITE_SPEED=2.5;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
+const EEX_WHITE_SPEED=2.0;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
                                // end point (EEX_WHITE_REACH, EEX_WHITE_SPREAD) just as EEX_LIFE ends; 2 = at half the life, then they hold. Safe: 1-4
 // ---- ENEMY SHATTER (v107) ----
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
@@ -2227,7 +2239,7 @@ const EEX_WHITE_SPEED=2.5;     // v112: how fast the white blocks fly out, on it
 // v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
 // 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
 // are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
-const SHATTER_MS=[60,40,25];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
+const SHATTER_MS=[90,60,20];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
@@ -2337,9 +2349,9 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=7;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=8;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINKS=5;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
