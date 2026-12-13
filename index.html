@@ -2269,15 +2269,15 @@ const EEX_LIFE=0.6;                 // seconds, hit to the last dot gone. Safe: 
 // while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
 // the rim when the burst ends, so the burst comes out smaller: to slow the dots and keep the radius, EEX_LIFE must go up as well
 // (rim reached at EEX_LIFE/EEX_SPEED). Safe: 1-4
-const EEX_SPEED=1.5;
+const EEX_SPEED=1.25;
 const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
 const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
 const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
 // v100: each dot's opacity. It starts at EEX_ALPHA_START and falls to 0 as the dot ages, so the burst is bright at the hit and a haze by
 // the end, and the board behind it (the car, the walls) shows through instead of being hidden by opaque dots. a = START x (1 - age / its own
-// lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then lingers faint.
-// Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they do not all vanish at once.
-const EEX_ALPHA_START=1.5;
+// lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then ers faint.
+// Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they don't all vanish at once.
+const EEX_ALPHA_START=1.0;
 const EEX_ALPHA_POW=0.5;
 const EEX_LIFESPAN_MIN=0.25;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
@@ -2291,9 +2291,9 @@ const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crims
 // opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
 const EEX_WHITE_N=0.5;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
 const EEX_WHITE_DOT=1.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
-const EEX_WHITE_REACH=0.8;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
+const EEX_WHITE_REACH=0.5;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
 const EEX_WHITE_SPREAD=0.9;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
-const EEX_WHITE_HOLD=0.5;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
+const EEX_WHITE_HOLD=0.25;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
 const EEX_WHITE_SPEED=1.0;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
                                // end point (EEX_WHITE_REACH, EEX_WHITE_SPREAD) just as EEX_LIFE ends; 2 = at half the life, then they hold. Safe: 1-4
 // ---- ENEMY SHATTER (v107) ----
