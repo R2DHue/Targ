@@ -2277,27 +2277,27 @@ function drawBoom(){ // the points of light, on top of everything
 const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_N=200;            // squares in each burst. Changing this needs a reload (it sizes the storage), so it is not on the ?tune panel
 const BURST={
-  size:            0.20,  // width of the burst at its largest, as a share of the board's width (0.275 = 27.5%)
-  dot:             1.5,    // side of each red square, game pixels
-  rimShare:        0.05,   // share of the squares on the rim (the rest fill the inside)
-  rimMin:          1.00,   // rim squares end 0.88-1.0 of the way out; the inside ones anywhere up to 0.88
-  reachS:          0.5,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
+  size:            0.325,  // width of the burst at its largest, as a share of the board's width (0.275 = 27.5%)
+  dot:             1.625,    // side of each red square, game pixels
+  rimShare:        0.025,   // share of the squares on the rim (the rest fill the inside)
+  rimMin:          0.88,   // rim squares end 0.88-1.0 of the way out; the inside ones anywhere up to 0.88
+  reachS:          0.25,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
   fadeHoldS:       0.0,    // seconds every square stays at full brightness before it starts to fade. 0 = fading starts at the hit
-  fadeS:           1.0,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
-  fadeShortest:    0.25,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
+  fadeS:           0.75,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
+  fadeShortest:    0.2,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
                            //   1 = all fade together; 0.2 = some are gone very soon while others linger
   fadeCurve:       1.0,    // shape of each square's fade. 1 = steady. HIGHER = drops fast at first, then lingers faint (2, 3, 4...).
                            //   LOWER than 1 = stays bright, then drops near the end (0.5, 0.3...)
   alphaStart:      1.0,    // brightness at the hit: 1 = solid, 0.5 = half see-through from the start
   whiteMiddle:     0.10,    // squares that start nearer the middle than this share of the way out are white (the rest red)
-  whiteCut:        0.75,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
-  whiteBlocks:     0.75,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
+  whiteCut:        0.825,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
+  whiteBlocks:     0.5,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
   whiteBlockDot:   1.0,    // side of a white block, game pixels
-  whiteBlockReach: 0.25,    // how far the white blocks fly, as a share of the burst's reach
-  whiteBlockSpread:0.25,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
-  whiteBlockReachS:0.25,  // seconds for the white blocks to fly out. SMALLER = FASTER
+  whiteBlockReach: 0.125,    // how far the white blocks fly, as a share of the burst's reach
+  whiteBlockSpread:0.215,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
+  whiteBlockReachS:0.125,  // seconds for the white blocks to fly out. SMALLER = FASTER
   whiteBlockHoldS: 0.125,    // seconds the white blocks stay solid
-  whiteBlockFadeS: 0.5,    // then seconds to fade to invisible. SMALLER = FASTER
+  whiteBlockFadeS: 0.25,    // then seconds to fade to invisible. SMALLER = FASTER
 };
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // the enemy's crimson / the white of its light
 const EEX_CURVE_RATIO=(BLOOD_LIFE/1000)/BLOOD_TAU; // 50: the Spectar's blood-burst curve (its life / its drag). Read from BLOOD_*, never written
@@ -2312,11 +2312,11 @@ const eexReach=(t,reachS=BURST.reachS)=>Math.min(1,Math.log(1+EEX_CURVE_RATIO*Ma
 // v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
 // 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
 // are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
-const SHATTER_MS=[60,30,10];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
+const SHATTER_MS=[50,30,20];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
-const SHATTER_REACH2=1.5;  // (not a setting) how far the last frame's (frame 3's, v112) outermost pieces reach from the centre, as a multiple of the enemy's half-size
+const SHATTER_REACH2=1.0;  // (not a setting) how far the last frame's (frame 3's, v112) outermost pieces reach from the centre, as a multiple of the enemy's half-size
 const SHATTER_SPAN=1.25;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
 let shatterSkip=-1; // seconds of the burst skipped so its edge starts at frame 2's reach (worked out once)
@@ -2337,7 +2337,7 @@ function drawShatters(){ // with the overlay at 1:1 canvas pixels
   fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;
   for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=shatterTotal()){shatters.splice(i,1);continue;}
     const spr=shatterSpr[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
-const EEX_POOL=5;            // how many enemy bursts can be on screen at once. EEX = Enemy EXplosion. A "pool": 12 slots made once at load and reused, so nothing is created or thrown away during play. A kill takes a free slot, or the oldest burst's slot if all 12 are busy (that burst then vanishes early). Visual only.
+const EEX_POOL=6;            // how many enemy bursts can be on screen at once. EEX = Enemy EXplosion. A "pool": 12 slots made once at load and reused, so nothing is created or thrown away during play. A kill takes a free slot, or the oldest burst's slot if all 12 are busy (that burst then vanishes early). Visual only.
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
 const eexPX=new Float32Array(EEX_POOL*EEX_N),eexPY=new Float32Array(EEX_POOL*EEX_N),eexFS=new Float32Array(EEX_POOL*EEX_N),eexHotF=new Uint8Array(EEX_POOL*EEX_N); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
