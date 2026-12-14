@@ -1053,45 +1053,55 @@ function rippleWarp(src,dst,f){ // draws the warped picture of src into dst
 function drawCrests(f){ // the faint glowing ring lines over the board (with the overlay scaled to game pixels)
   fx.lineWidth=2;for(const [rr,a] of rippleCrests(f))if(rr>0&&rr<200){fx.strokeStyle=`rgba(140,220,255,${(0.16*a).toFixed(3)})`;fx.beginPath();fx.arc(120,128,rr,0,Math.PI*2);fx.stroke();}}
 
-// ---- the ?tune panel: sliders for every WARP number, a preview, and "Copy settings" ----
-if(/[?&]tune\b/.test(location.search))setTimeout(warpPanel,0);
-function warpPanel(){
-  const RANGE={overall:[0,3,0.05],ringHeight:[0,40,0.5],ringTwist:[0,3,0.05],ringSpacing:[8,80,1],ringSpeed:[0.5,10,0.1],ringReach:[20,400,5],ringFadeS:[0.3,6,0.1],
-    secondDrop:[0,2,0.05],bend:[0,30,0.5],bendSize:[30,500,5],bendSpeed:[0,4,0.05],swirl:[0,180,1],swirlReach:[20,400,5],shimmer:[0,8,0.1]};
-  const FILE={...WARP};let saved=null;try{saved=JSON.parse(localStorage.getItem('targWarp')||'null');}catch(e){}
-  if(saved)for(const k in saved)if(k in WARP&&typeof saved[k]===typeof WARP[k])WARP[k]=saved[k];
-  const save=()=>{try{localStorage.setItem('targWarp',JSON.stringify(WARP));}catch(e){}};
+// ---- the ?tune panels: live sliders for a block of settings, a preview, and "Copy settings" ----
+// Open the game with ?tune (the Hyperspace warp), ?tune=burst (the enemy burst) or ?tune=boom (the starbuggy explosion) at the end of
+// its address. Each section registers itself in TUNERS: the object holding its numbers, the name of its block in this file, slider
+// ranges, and what "Preview" does. Slider positions are remembered on that device (per panel) until "Reset"; they only apply when the
+// game is opened with ?tune..., so the normal address always uses the file's numbers.
+const TUNERS={};
+setTimeout(()=>{const m=location.search.match(/[?&]tune(?:=(\w+))?/);if(m)tunePanel((m[1]||'warp').toLowerCase());},0);
+function tunePanel(name){
+  const T=TUNERS[name];if(!T){console.warn('no ?tune panel named',name);return;}
+  const O=T.obj,FILE={...O},KEY=T.storeKey||('targTune_'+name);let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
+  if(saved)for(const k in saved)if(k in O&&typeof saved[k]===typeof O[k])O[k]=saved[k];
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(O));}catch(e){}};
   const P=document.createElement('div');
-  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(330px,46vw);max-height:92vh;overflow:auto;background:rgba(10,10,30,.88);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
+  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(340px,46vw);max-height:92vh;overflow:auto;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
   const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 6px 0;padding:6px 9px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
-  const head=document.createElement('div');head.innerHTML='<b>Hyperspace warp</b> ';P.appendChild(head);
-  const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof WARP[k]==='boolean')r.in.checked=WARP[k];else{r.in.value=WARP[k];r.val.textContent=WARP[k];}}};
-  head.appendChild(btn('Preview',()=>{warpPreview=0;}));
-  head.appendChild(btn('Loop: off',b=>{warpLoop=!warpLoop;b.textContent='Loop: '+(warpLoop?'on':'off');if(warpLoop&&warpPreview<0)warpPreview=0;}));
-  head.appendChild(btn('Reset',()=>{Object.assign(WARP,FILE);try{localStorage.removeItem('targWarp');}catch(e){}render();}));
-  head.appendChild(btn('Copy settings',warpCopy));
+  const head=document.createElement('div');head.innerHTML='<b>'+T.title+'</b> ';P.appendChild(head);
+  const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof O[k]==='boolean')r.in.checked=O[k];else{r.in.value=O[k];r.val.textContent=O[k];}}};
+  let looping=false;
+  if(T.preview){head.appendChild(btn('Preview',()=>T.preview()));
+    head.appendChild(btn('Loop: off',b=>{looping=!looping;b.textContent='Loop: '+(looping?'on':'off');}));
+    (function loop(){if(looping&&!T.busy())T.preview();requestAnimationFrame(loop);})();}
+  head.appendChild(btn('Reset',()=>{Object.assign(O,FILE);try{localStorage.removeItem(KEY);}catch(e){}render();}));
+  head.appendChild(btn('Copy settings',copy));
   const body=document.createElement('div');
   head.appendChild(btn('Fold',b=>{const f=body.style.display!=='none';body.style.display=f?'none':'';b.textContent=f?'Unfold':'Fold';})); // folds the sliders away so the board is clear
-  for(const k in WARP){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:6px;margin:3px 0';
-    const name=document.createElement('span');name.textContent=k;name.style.cssText='width:82px;flex:none';row.appendChild(name);
-    let input;const val=document.createElement('span');val.style.cssText='width:36px;flex:none;text-align:right';
-    if(typeof WARP[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{WARP[k]=input.checked;save();};}
-    else{const [lo,hi,st]=RANGE[k]||[0,WARP[k]*4||10,0.1];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;input.style.flex='1';
-      input.oninput=()=>{WARP[k]=+input.value;val.textContent=input.value;save();};}
+  for(const k in O){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:6px;margin:3px 0';
+    const nm=document.createElement('span');nm.textContent=k;nm.style.cssText='width:112px;flex:none';row.appendChild(nm);
+    let input;const val=document.createElement('span');val.style.cssText='width:40px;flex:none;text-align:right';
+    if(typeof O[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{O[k]=input.checked;save();};}
+    else{const [lo,hi,st]=T.ranges[k]||[0,Math.max(1,O[k]*4),0.01];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;input.style.flex='1';
+      input.oninput=()=>{O[k]=+input.value;val.textContent=input.value;save();};}
     row.appendChild(input);row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};}
   P.appendChild(body);
   for(const ev of ['pointerdown','touchstart','keydown'])P.addEventListener(ev,e=>e.stopPropagation()); // the game never sees touches or keys meant for the panel
   document.body.appendChild(P);render();
-  async function warpCopy(b){
-    let text='';
-    try{const src=await (await fetch(location.pathname,{cache:'no-store'})).text();const a=src.indexOf('\nconst WARP={')+1,z=src.indexOf('\n};',a); /* at the start of a line: the instructions above mention it too */
+  async function copy(b){ // this block of index.html with the panel's numbers in it
+    let text='';const fmt=v=>typeof v==='string'?"'"+v+"'":String(v);
+    try{const src=await (await fetch(location.pathname,{cache:'no-store'})).text();const a=src.indexOf('\nconst '+T.block+'={')+1,z=src.indexOf('\n};',a); /* at the start of a line: notes mention the name too */
       if(a<1||z<0)throw 0;text=src.slice(a,z+3);
-      for(const k in WARP)text=text.replace(new RegExp('(\\n\\s*'+k+':\\s*)([^,]+)(,)'),(m0,p1,p2,p3)=>p1+String(WARP[k]).padStart(p2.length,' ')+p3);}
-    catch(e){text='const WARP={\n'+Object.keys(WARP).map(k=>'  '+k+': '+WARP[k]+',').join('\n')+'\n};';}
+      for(const k in O)text=text.replace(new RegExp('(\\n\\s*'+k+':\\s*)([^,]+)(,)'),(m0,p1,p2,p3)=>p1+fmt(O[k]).padEnd(p2.length,' ')+p3);}
+    catch(e){text='const '+T.block+'={\n'+Object.keys(O).map(k=>'  '+k+': '+fmt(O[k])+',').join('\n')+'\n};';}
     let ok=false;try{await navigator.clipboard.writeText(text);ok=true;}catch(e){}
     if(ok){b.textContent='Copied ✓';setTimeout(()=>b.textContent='Copy settings',1600);return;}
     const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='width:100%;height:160px;font:11px monospace';P.appendChild(ta);ta.focus();ta.select();}
 }
+TUNERS.warp={title:'Hyperspace warp',obj:WARP,block:'WARP',storeKey:'targWarp',
+  ranges:{overall:[0,3,0.05],ringHeight:[0,40,0.5],ringTwist:[0,3,0.05],ringSpacing:[8,80,1],ringSpeed:[0.5,10,0.1],ringReach:[20,400,5],ringFadeS:[0.3,6,0.1],
+    secondDrop:[0,2,0.05],bend:[0,30,0.5],bendSize:[30,500,5],bendSpeed:[0,4,0.05],swirl:[0,180,1],swirlReach:[20,400,5],shimmer:[0,8,0.1]},
+  preview:()=>{warpPreview=0;},busy:()=>warpPreview>=0};
 
 // ---------- effects layer ----------
 const P=[];
@@ -2064,33 +2074,46 @@ function bonusScreenCheck(){
 }
 let bonusLen=0;
 
-// ---------- the player's car explodes like the player's ship in Williams Defender (1981) ----------
-// The game's own blocky green explosion pictures (car pictures 8-13) are never drawn (the game still runs them, so its timing is
-// untouched). Instead, the moment the car is hit: a 3-frame flash, then EXP_N points of light fly straight out from the car as a
-// filled, expanding disc with a dense rim (the "circumference"), white, then yellow, orange, red and dark red, fading out at
-// EXP_LIFE. Measured from the Defender clips: ~130 dots on screen, 3-frame flash, white for about half its life, yellow -> orange ->
-// red over the next third, gone at about 1.8 s; square dots about 1.5 pixels; no flicker. v87: the dots no longer fly at a
-// constant speed: they burst out and lose speed as they go. v88: the drag now grows with the distance flown - a dot's speed falls
-// by the same share for every pixel it travels (speed = start speed x e^(-distance/L)), so the farther out it is, the more it has
-// lost: distance = log(1 + t/EXP_T0). With EXP_T0 = 0.03 s half the way is flown in 0.18 s, 80% by 0.67 s, and the rest is a crawl
-// at 1/50 of the opening speed. EXP_LIFE and EXP_REACH are a little longer so the crawl is seen.
-// (v88's black trails through the buildings were taken out again in v89: the dots only punch the border.)
-// Wherever the car dies, the speed is set so the rim's slowest dot passes the board's farthest corner (plus EXP_MARGIN) at
-// EXP_REACH seconds, so it always sweeps the whole board and on to the edge of the screen.
-// Each dot punches a gap (EXP_HOLE pixels long) in the border around the maze (v89: the fuchsia frame, FRAME below) where it
-// flies through it - along the frame's real path, round its corners too. The gaps stay for the rest of that death and close up
-// when the next car appears (or the board goes away).
-// Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once; one pass of fillRect per frame.
+// ==================== STARBUGGY EXPLOSION: the player's starbuggy explodes like the ship in Williams Defender (1981) ====================
+// (Notes rewritten in v118; the older version history is in git.)
+// The game's own blocky green explosion pictures are never drawn (the game still runs them, so its timing is untouched). Instead, the
+// moment the starbuggy is hit: a short white flash, then EXP_N round dots fly straight out as a filled, expanding disc with a dense rim,
+// white, then yellow, orange, red and dark red (EXP_COLS), and fade out. Each dot punches a small gap in the border round the maze where
+// it flies through it; the gaps close when the next starbuggy appears.
+// SIZE: "the full radius" below = the distance at which the slowest rim dot passes the board's farthest corner from the crash (plus
+// EXP_MARGIN), so the explosion always sweeps the whole board, wherever it happens.
+// HOW IT FLIES (v118): three stages, all in BUGGY_BOOM below - a very fast burst, a sudden hard brake, then a slow drift whose speed keeps
+// halving until the dots have faded. BUGGY_BOOM.oldCurve = true brings back the v88-v117 single smooth slow-down (EXP_REACH, EXP_T0).
+// TUNING BY EYE: open the game with ?tune=boom at the end of the address: sliders for every BUGGY_BOOM number; "Preview" explodes a
+// pretend starbuggy in the middle of the board (the game carries on underneath); "Copy settings" copies the BUGGY_BOOM block with your numbers.
+// Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once.
 const EXP_N=1400;          // points of light
 const EXP_RING=0.1;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
 const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
                           // middle of the board that is every way almost alike; in a corner it sends most dots across the board
                           // instead of straight off the screen, so the ring is as dense there as from the middle.
 const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const EXP_LIFE=4.0;       // seconds until the last dot has faded (v87: 1.8)
-const EXP_REACH=1.75;      // seconds for the slowest rim dot to pass the farthest corner of the board (v87: 1.1)
-const EXP_T0=0.01;        // seconds: the drag (v88). Speed at time t is the opening speed x EXP_T0/(EXP_T0+t): 1/51 of it by EXP_REACH.
-                          // Smaller = a harder burst and a longer crawl (0.02: 1/76); larger = gentler (0.1: 1/16). (v87: EXP_DRAG_TAU 0.28, EXP_COAST 0.12)
+const BUGGY_BOOM={
+  // -- stage 1: the burst --
+  fastShare:  0.15,  // share of the full radius the dots cover at top speed (0.10-0.20 = 10-20%)
+  fastS:      0.06,  // ... in this many seconds: this sets the top speed. SMALLER = FASTER burst (0.06 s = under 4 frames)
+  // -- stage 2: the brake --
+  brakeTo:    0.20,  // the speed the dots brake down to, as a share of the top speed: 0.20 = 80% slower, 0.10 = 90% slower
+  brakeS:     0.06,  // seconds the braking takes. SMALLER = more sudden (0 = instant)
+  // -- stage 3: the drift --
+  driftHalfS: 1.2,   // after the brake the speed keeps falling slowly: it HALVES every this many seconds (20% of the top speed ->
+                     //   10% -> 5% -> 2.5%...). BIGGER = drifts on faster and farther; SMALLER = settles sooner and closer in
+  // -- how long, and the fade --
+  lifeS:      4.0,   // seconds from the hit until the last dot is gone (the board waits for this, plus 0.1 s)
+  fadeS:      0,     // 0 = the dots fade with the colour table (EXP_COLS: solid until 79% of lifeS, gone at the end).
+                     //   Above 0 = instead, solid until this many seconds before the end, then fading to invisible. BIGGER = longer fade
+  fadeCurve:  1.0,   // (with fadeS above 0) 1 = steady fade. HIGHER = drops fast, then lingers faint. LOWER than 1 = stays bright, then drops
+  oldCurve:   false, // true = the old single smooth slow-down instead of the three stages (EXP_REACH, EXP_T0 below)
+};
+// With these defaults the dots reach about 41% of the full radius by 0.5 s, 58% by 1 s, 81% by 2 s and 101% by 4 s;
+// their speed is 20% of the top speed after the brake, 12% at 1 s, 7% at 2 s, 2% at 4 s.
+const EXP_REACH=1.75;     // (oldCurve only) seconds for the slowest rim dot to pass the farthest corner of the board
+const EXP_T0=0.01;        // (oldCurve only) the drag: speed at time t is the opening speed x EXP_T0/(EXP_T0+t). Smaller = harder burst, longer crawl
 const EXP_MARGIN=8;      // ... by this many game pixels
 // v100 (the user: the dots were too big, then too small - "more medium, and less square, more round, like a + arrangement"): each dot is now a PLUS,
 // 5 cells: a centre cell, one above, below, left and right (corners empty). Small pluses dither to a round dot where a square stays square, and
@@ -2116,7 +2139,7 @@ const EXP_FLASH=9;        // frames of the opening flash (0 = none)
 const EXP_FLASH_ALPHA=0.5;
 const EXP_HOLE=0.825;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
 const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
-// colour over its life (0..1 of EXP_LIFE): [time, r, g, b, alpha] - from the Defender clips
+// colour over its life (0..1 of BUGGY_BOOM.lifeS): [time, r, g, b, alpha] - from the Defender clips (the alpha is used unless BUGGY_BOOM.fadeS is above 0)
 const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
 // ---- v89: the border around the maze - the user's fuchsia frame with rounded corners (boundary.png) instead of the game's 1-pixel cyan line ----
 // The game still writes its cyan line (characters in the maze's edge cells); the page leaves those pixels blue (frameHideRom) and
@@ -2165,16 +2188,22 @@ const EXP_LUT=(()=>{const n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=
   const a=EXP_COLS[k],b=EXP_COLS[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
   o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
 let boom=null; // {x,y,v,f,holes}: x,y the centre (canvas coords), v the distance a dot of speed 1 has gone by EXP_REACH, f game frames since the hit
-// how far (as a share of its distance at EXP_REACH) a dot has gone after t seconds: fast at first, then slower and slower - its
-// speed drops in proportion to the distance it has already flown
+// how far a dot has flown after t seconds, as a share of the full radius (see BUGGY_BOOM): the three stages, or the old smooth curve
 const expG=t=>Math.log(1+t/EXP_T0),EXP_G1=expG(EXP_REACH);
-function boomK(t){return boom?boom.v*expG(t)/EXP_G1:0;} // the distance a dot of speed 1 has gone at t
-function expTimeAt(q){ // the time at which expG(t)/EXP_G1 = q (q > 0); expG only grows, so halve the interval
-  if(q*EXP_G1>=expG(EXP_LIFE))return 1e9;let lo=0,hi=EXP_LIFE;for(let k=0;k<24;k++){const mid=(lo+hi)/2;if(expG(mid)/EXP_G1<q)lo=mid;else hi=mid;}return hi;}
+function boomP(t){
+  const B=BUGGY_BOOM;if(B.oldCurve)return expG(Math.max(0,t))/EXP_G1;
+  t=Math.max(0,t);const tf=Math.max(0.001,B.fastS),v0=B.fastShare/tf,tb=Math.max(0,B.brakeS),b=B.brakeTo; // v0: top speed, full radii per second
+  if(t<=tf)return v0*t;                                                     // stage 1: top speed
+  const tau=t-tf;if(tb>0&&tau<=tb)return B.fastShare+v0*(tau-(1-b)*tau*tau/(2*tb)); // stage 2: the speed falls steadily from v0 to b x v0
+  const h=Math.max(0.01,B.driftHalfS);                                        // stage 3: b x v0, halving every h seconds
+  return B.fastShare+v0*(1+b)/2*tb+b*v0*h/Math.LN2*(1-Math.pow(2,-(tau-tb)/h));}
+function boomK(t){return boom?boom.v*boomP(t):0;} // the distance a dot of speed share 1 has gone at t
+function expTimeAt(q){ // the time at which the dots have flown share q of the full radius (boomP only grows, so halve the interval)
+  if(q>=boomP(BUGGY_BOOM.lifeS))return 1e9;let lo=0,hi=BUGGY_BOOM.lifeS;for(let k=0;k<30;k++){const mid=(lo+hi)/2;if(boomP(mid)<q)lo=mid;else hi=mid;}return hi;}
 const boomState={x:0,y:0,v:0,f:0,on:false,holes:false};
 function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
   const b=BORDER;let D=0;for(const [px,py] of [[b.L,b.T],[b.R,b.T],[b.L,b.B],[b.R,b.B]])D=Math.max(D,Math.hypot(px-cx,py-cy));
-  const v=(D+EXP_MARGIN)/EXP_RIM_MIN; // a speed-1 dot's distance at EXP_REACH: the slowest rim dot is then past the farthest corner
+  const v=(D+EXP_MARGIN)/EXP_RIM_MIN; // the full radius for a dot of speed share 1: the slowest rim dot (share EXP_RIM_MIN) then passes the farthest corner
   let tot=0;for(let k=0;k<EXP_BINS;k++){const a=(k+0.5)/EXP_BINS*Math.PI*2,c=Math.cos(a),s=Math.sin(a); // how far the board reaches each way
     const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;tot+=Math.max(0,Math.min(tx,ty));expCDF[k]=tot;}
   const aim=()=>{const q=Math.random()*tot;let k=0;while(k<EXP_BINS-1&&expCDF[k]<q)k++;return (k+Math.random())/EXP_BINS*Math.PI*2;};
@@ -2187,9 +2216,12 @@ function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
 }
 function boomTick(){ // once per game step, frozen or not
   if(!boom)return;boom.f++;
-  if(boom.f>EXP_LIFE*60)boom.on=false;
+  if(boom.f>BUGGY_BOOM.lifeS*60)boom.on=false;
   if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // next car on the board (or the board gone): the border is whole again
 }
+TUNERS.boom={title:'Starbuggy explosion',obj:BUGGY_BOOM,block:'BUGGY_BOOM',
+  ranges:{fastShare:[0.01,0.6,0.005],fastS:[0.01,0.5,0.005],brakeTo:[0.01,1,0.01],brakeS:[0,0.5,0.005],driftHalfS:[0.05,5,0.05],lifeS:[0.5,8,0.1],fadeS:[0,8,0.05],fadeCurve:[0.1,8,0.05]},
+  preview:()=>boomStart(120,136),busy:()=>!!(boom&&boom.on)};  // explodes a pretend starbuggy in the middle; the game carries on underneath
 const expDotImg=new Image();expDotImg.src='expdot.png';const expDotCache=new Map(); // [size|colour] -> the tinted dot, made once
 function expDot(D,col){const key=D+'|'+col;let c=expDotCache.get(key);if(c)return c;
   c=document.createElement('canvas');c.width=c.height=D;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
@@ -2200,102 +2232,66 @@ function expDot(D,col){const key=D+'|'+col;let c=expDotCache.get(key);if(c)retur
   else{g.fillStyle=col;g.beginPath();g.arc(D/2,D/2,D/2,0,Math.PI*2);g.fill();}
   if(expDotImg.complete&&expDotImg.naturalWidth)expDotCache.set(key,c);return c;}
 function drawBoom(){ // the points of light, on top of everything
-  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/EXP_LIFE;if(u>=1)return;const K=boomK(t);
+  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/BUGGY_BOOM.lifeS;if(u>=1)return;const K=boomK(t);
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
   if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
-  const [col,al]=EXP_LUT[Math.min(127,Math.round(u*127))];if(al<=0)return;
+  const lut=EXP_LUT[Math.min(127,Math.round(u*127))],col=lut[0],fadeIn=BUGGY_BOOM.lifeS-BUGGY_BOOM.fadeS; // the colour always follows EXP_COLS
+  const al=BUGGY_BOOM.fadeS>0?(t<fadeIn?1:Math.pow(Math.max(0,1-(t-fadeIn)/BUGGY_BOOM.fadeS),BUGGY_BOOM.fadeCurve)):lut[1];if(al<=0.004)return; // the fade: BUGGY_BOOM.fadeS, or the table's
   // v106: every dot is the round dot expDot(D, colour), drawn whole-pixel aligned so it stays crisp
   fx.globalAlpha=al;const D=Math.max(3,Math.round(EXP_ROUND*FXS)),h=D/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS,dot=expDot(D,col);
   for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-D||y<-D||x>W||y>H)continue;fx.drawImage(dot,x,y);}
   fx.globalAlpha=1;
 }
 
-// ---------- a destroyed enemy bursts (v93: the same motion as the car's explosion, small and square) ----------
-// The game shows a destroyed enemy as a blob of scattered red pixels - characters $21 and $22, which it uses for nothing else - for
-// about 3 frames in the enemy's two cells. Those two characters are never drawn now, wherever they are (display only: the game
-// still writes them, so its timing is untouched), and from the enemy's own position a burst of square points flies out instead.
-// v93 (the user: the v91 lattice "looks terrible, the physics is off"; the car's and the Spectar's bursts look right): rebuilt from the
-// reference clips. Measured from the user's iPad recording of the car's explosion: the farthest dots are 37% of the way to where they
-// stop after 0.1 s, 52% after 0.2 s, 61% after 0.3 s, 73% after 0.5 s and 90% after 1 s - the log law of the car's code (EXP_T0) - and the
-// dots are scattered, not on a grid: each has its own speed, from the rim (fastest, spread out all round) down to the slow ones filling the
-// middle (a filled disc). Defender's own clips: the same filled disc of ~130 dots, each dot a constant size, no flicker, and
-// all gone together. So here, exactly the car's law in a smaller, quicker form:
-//  - EEX_N points start at the enemy's centre; each has a direction and a speed share 0..1 (a fraction of the rim's), so the burst
-//    fills in instead of moving as one rigid ring: half of them on the rim (88-100% of the top speed, spaced evenly round the square),
-//    half filling the inside (jittered grid, so no clumps and no holes);
-//  - the distance a point has flown is its share x ln(1 + t/EEX_T0) / ln(1 + EEX_LIFE/EEX_T0): the same curve as the car's
-//    (EXP_T0, EXP_LIFE), everything scaled by EEX_SCALE in time (v97: 0.3 s). Its speed falls in proportion to the distance already flown, ending
-//    at 1/74 of the opening speed, so the points are almost still near the edge;
-//  - the shape is a SQUARE: a point's direction is on a square, not a circle (and the speed share is its Chebyshev distance), so the
-//    formation is a filled square and the rim is the square's outline; it reaches EEX_FRAC of the board's width across as it ends;
-//  - the points that start in the middle (speed share < 0.45) are white (the enemy's ring and light), the rest its crimson #FA0F4B;
-//    constant size (EEX_DOT, square), no flicker; each fades out over its own last 8-30% of the life, so the burst fizzles away.
-// Self-contained: it draws only its own points, on the overlay, and never touches the maze, the frame or anything else.
-// Clock: a live burst follows animT (real time, same speed on 60 Hz and 120 Hz, stopped while paused or the car blinks); tests may step eexF instead. A fixed pool, nothing allocated while playing.
+// ==================== ENEMY BURST: a red enemy hit by a missile bursts into a square spray of red and white squares ====================
+// (Rewritten in v118 with fresh, current notes; the older version history is in git.)
+// The game marks a destroyed enemy with characters $21/$22 for a few frames. Those are never drawn; instead, from the enemy's own
+// position, EEX_N squares fly out and fade. Display only: the game's timing and scoring are untouched.
+//
+// HOW IT MOVES: every square flies straight out from the centre; together they make a filled square with a denser rim. They start fast and
+// slow down (the Spectar's blood-burst curve: the speed falls to 1/51 of the opening speed by the time they reach the edge), reaching the
+// edge of the burst after BURST.reachS seconds, and then stay there while they fade.
+// HOW IT FADES (separate from the motion since v118): every square stays at BURST.alphaStart for BURST.fadeHoldS seconds, then fades to
+// invisible over its own fade time: a random time between BURST.fadeShortest x BURST.fadeS and BURST.fadeS, so they do not all vanish at
+// once. BURST.fadeCurve shapes each fade. The burst is over when the last square (and the white block) is invisible - there is no
+// separate "life" setting any more.
+//
+// TUNING BY EYE: open the game with ?tune=burst at the end of the address. Sliders for every number below; "Preview" sets off a burst in
+// the middle of the board; "Copy settings" copies this block with your numbers in it, to paste over it. Changes show on the next burst.
+//
+// Defaults below reproduce the user's own tuned v117 burst exactly (reachS 1.0 = EEX_LIFE 2.0 / EEX_SPEED 2.0; fadeS 2.0 = EEX_LIFE;
+// fadeShortest 0.625 = EEX_LIFESPAN_MIN; fadeCurve 2.0 = EEX_ALPHA_POW; white block: reach 2.0 / 3.0 = 0.667 s, hold 0.3 x 2.0 = 0.6 s, fade 1.4 s).
 const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_FRAC=0.275;        // the burst's width as a share of the board's width (v99: back to 10%, as first drawn in v88: EEX_SIZE=24 of a ~225-wide maze, about 10.7%; v89-v92: 48 px = 21%; v93-v98: 15%)
-const EEX_SIZE=(BORDER.R-BORDER.L)*EEX_FRAC; // game pixels: width of the square at its largest, points included
-const EEX_DOT=1.8;          // point size, game pixels (square) - the car's EXP_DOT
-const EEX_N=200;             // points (v99: doubled from 40, so the smaller 10% square is still a dense spray of little squares; v93-v98: 40; the car: 360 over a board 30x the area)
-const EEX_RING=0.10;          // share of them on the rim
-const EEX_RIM_MIN=0.88;     // rim points fly at 0.88-1.0 of the top speed (the car's EXP_RIM_MIN)
-// v97 (the user: drop the life to 300 ms, keep every visual stage, just faster): EEX_LIFE = 0.3 s. This is a pure time-scaling of
-// the v96 500 ms burst: the same log-law curve, every point, fade and phase still happens, only sooner. (v99 keeps that life and curve; only the square is 10% of the board and there are 80 points instead of 40.)
-// The SHAPE of the motion is kept exactly: the curve ln(1+t/T0)/ln(1+LIFE/T0) only depends on the ratio LIFE/T0, so T0 is scaled by the
-// same factor as the life. The car's own numbers are EXP_LIFE 2.2 s and EXP_T0 0.03 s (ratio 73.3); here 0.3 s and 0.03 x 0.3/2.2 =
-// 0.004091 s (the same ratio 73.3, speed again falling to 1/74 of the opening speed by the end). v96 used life 0.5 s, T0 0.006818 s;
-// v95 used 0.8 s / 0.010909 s; v93/v94 used 1.1 s / 0.015 s. Only the pace changes: every point reaches each share of its final
-// distance in 0.3/0.5 = 60% of the v96 time, and the opening speed (at the then-15% size) rose from about 531 to about 828 px/s. v99's 10% square is 2/3 of that width, so the opening speed is about 552 px/s; the curve shape is unchanged.
-// Display frames in 300 ms: 18 on a 60 Hz screen, 36 on a 120 Hz ProMotion screen. A 60 Hz game-step counter (v93-v96: t = eexF/60,
-// L = round(LIFE*60)) would only ever produce 18 samples of the curve, even on a 120 Hz display, and would drop or merge stages of the
-// 30-sample 500 ms version. So a live burst is now timed from animT (the same real-time clock as the ants; it stops while paused or
-// during a blink/death freeze). drawEnemyBooms samples t continuously, so a 120 Hz screen paints 36 distinct stages in 300 ms - every
-// stage of the 500 ms version, and then some. A 60 Hz screen can only refresh 18 times in 300 ms: that is the display's own limit, not
-// a gate in this code. Tests that poke eexF and leave eexT0 at -1 still step at 60 Hz (life 18 frames, last point gone on frame 18,
-// pool free on frame 19).
-// v100 (the user: "the entire cycle for the burst should be shortened (by 50%?)"): EEX_LIFE 0.3 s -> 0.15 s, with every dot fading as it ages (see EEX_ALPHA_* below).
-// v101 (the user: "twice as long, keep the alpha fades"): EEX_LIFE 0.15 s -> 0.30 s. The fades are kept: each dot still starts at EEX_ALPHA_START and falls to 0
-// over its own EEX_LIFESPAN_MIN..1 share of the (now longer) life. 0.30 s is 18 frames on a 60 Hz screen, 36 on a 120 Hz screen, all drawn (timed from animT).
-// v101 (the user: the Spectar's death burst is "chef's kiss" and its math is the basis for every other burst): the SHAPE of the enemy's motion is now the Spectar's.
-// The Spectar's drops fly distance = A x ln(1 + t/BLOOD_TAU) over BLOOD_LIFE, so the speed falls as 1/(BLOOD_TAU + t): the opening speed has dropped to 1/51 by the end
-// (BLOOD_LIFE/BLOOD_TAU = 2.5 s / 0.05 s = 50). The enemy's curve below is ln(1 + t/EEX_T0)/ln(1 + EEX_LIFE/EEX_T0), which depends only on the ratio EEX_LIFE/EEX_T0, so with the same
-// ratio (50) the enemy's dots fall off the same way, only 2.5/0.3 = 8.33 times sooner. (v93-v100 used the car's ratio 73.3.) What is NOT matched, on purpose: the SIZE of the burst
-// (the Spectar's drops reach 6-100 px; the enemy's 10% square is EEX_FRAC), the number and size of dots (EEX_N, EEX_DOT) and the Spectar's "no fade until the last 0.5 s":
-// the user asked to keep the enemy's per-dot fades. Opening speed here: about 450 px/s at the 10% size, inside the Spectar's own range (6-100 px / 0.05 s = 120-2000 px/s).
-// The Spectar's own constants (BLOOD_*) are only READ here, never written; test_v101_spectar_guard.js fails if they change.
-const EEX_LIFE=2.0;                 // seconds, hit to the last dot gone. Safe: 0.1-0.6 (the burst must end before the enemy's cell can be reused; v100: 0.15 s; v97-v99: 0.3 s; v96: 0.5 s)
-// v112: EEX_SPEED, how fast the red dots fly out to the rim, apart from how far they go (EEX_FRAC) and how long they last (EEX_LIFE).
-// 1 = as before (the rim is reached just as EEX_LIFE ends); 2 = twice as fast (rim reached at EEX_LIFE/2, then the dots hold there
-// while they fade). The curve keeps its shape (a hard first burst that slows), only played faster. Below 1 the dots are still short of
-// the rim when thburst ends, so the burst comes out smaller: to slow the dots and keep the radius, EEX_LIFE must go up as well
-// (rim reached at EEX_LIFE/EEX_SPEED). Safe: 1-4
-const EEX_SPEED=2.0;
-const EEX_SHAPE_LIFE=BLOOD_LIFE/1000,EEX_SHAPE_T0=BLOOD_TAU; // the Spectar's life (2.5 s) and drag (0.05 s): their ratio 50 is the curve's shape. Not constants to edit here: change BLOOD_* and the Spectar changes with them
-const EEX_SCALE=EEX_LIFE/EEX_SHAPE_LIFE;             // 0.12: how many times shorter than the Spectar's burst this one is (2.5 s -> 0.30 s)
-const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag constant scaled with it (0.05 s -> 0.006 s), so the curve keeps the Spectar's shape. Safe: follows EEX_LIFE
-// v100: each dot's opacity. It starts at EEX_ALPHA_START and falls to 0 as the dot ages, so the burst is bright at tit and a haze by
-// the end, and the ard behind it (the car, the walls) shows through instead of being hidden by opaque dots. a = START x (1 - age / its own
-// lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then ers faint.
-// Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they don't all vanish at once.
-const EEX_ALPHA_START=1.0;
-const EEX_ALPHA_POW=2.0;
-const EEX_LIFESPAN_MIN=0.625;
-const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
-const EEX_WHITE_CUT=0.225;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
-const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
-// v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
-// longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
-// spray and "white" meant "started near the middle" (EEX_HOT), and from v100 every dot fades from its first frame, so the white core became a pale haze that is gone in
-// a few frames. v102 puts back a few WHITE BLOCKS of their own: EEX_WHITE_N squares that start together at the enemy's centre and fly out on the SAME Spectar-law curve
-// (eexReach) as the red dots, but only EEX_WHITE_REACH of the way, so they stay in the middle of the red spray. They are drawn ON TOP of the red dots and stay fully
-// opaque for the first EEX_WHITE_HOLD of the life. The same burst is used for every enemy, red-beacon ones included (no separate animation).
-const EEX_WHITE_N=0.2;          // how many white blocks (the old lattice's 2 x 2 centre). 0 = none. Safe: 2-6
-const EEX_WHITE_DOT=1.0;      // side of a white block, game pixels (the red dots are EEX_DOT = 1.5). Safe: 1.5-3
-const EEX_WHITE_REACH=0.8;    // how far the blocks fly, as a share of the red burst's full reach (0.5 = half way to the rim). Safe: 0.3-0.8
-const EEX_WHITE_SPREAD=0.8;  // how far apart the blocks are at the end, as a share of how far they fly (0 = all on one spot). Safe: 0.3-0.8
-const EEX_WHITE_HOLD=0.3;     // share of the burst's life the blocks stay fully opaque before fading to 0 at the end (the old lattice held 0.62). Safe: 0.3-0.9
-const EEX_WHITE_SPEED=3.0;     // v112: how fast the white blocks fly out, on its own (EEX_SPEED is the red dots'). Same meaning: 1 = they reach their
-                               // end point (EEX_WHITE_REACH, EEX_WHITE_SPREAD) just as EEX_LIFE ends; 2 = at half the life, then they hold. Safe: 1-4
+const EEX_N=200;            // squares in each burst. Changing this needs a reload (it sizes the storage), so it is not on the ?tune panel
+const BURST={
+  size:            0.275,  // width of the burst at its largest, as a share of the board's width (0.275 = 27.5%)
+  dot:             1.8,    // side of each red square, game pixels
+  rimShare:        0.10,   // share of the squares on the rim (the rest fill the inside)
+  rimMin:          0.88,   // rim squares end 0.88-1.0 of the way out; the inside ones anywhere up to 0.88
+  reachS:          1.0,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
+  fadeHoldS:       0.0,    // seconds every square stays at full brightness before it starts to fade. 0 = fading starts at the hit
+  fadeS:           2.0,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
+  fadeShortest:    0.625,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
+                           //   1 = all fade together; 0.2 = some are gone very soon while others linger
+  fadeCurve:       2.0,    // shape of each square's fade. 1 = steady. HIGHER = drops fast at first, then lingers faint (2, 3, 4...).
+                           //   LOWER than 1 = stays bright, then drops near the end (0.5, 0.3...)
+  alphaStart:      1.0,    // brightness at the hit: 1 = solid, 0.5 = half see-through from the start
+  whiteMiddle:     0.5,    // squares that start nearer the middle than this share of the way out are white (the rest red)
+  whiteCut:        0.225,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
+  whiteBlocks:     1,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
+  whiteBlockDot:   1.0,    // side of a white block, game pixels
+  whiteBlockReach: 0.8,    // how far the white blocks fly, as a share of the burst's reach
+  whiteBlockSpread:0.8,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
+  whiteBlockReachS:0.667,  // seconds for the white blocks to fly out. SMALLER = FASTER
+  whiteBlockHoldS: 0.6,    // seconds the white blocks stay solid
+  whiteBlockFadeS: 1.4,    // then seconds to fade to invisible. SMALLER = FASTER
+};
+const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // the enemy's crimson / the white of its light
+const EEX_CURVE_RATIO=(BLOOD_LIFE/1000)/BLOOD_TAU; // 50: the Spectar's blood-burst curve (its life / its drag). Read from BLOOD_*, never written
+const eexSize=()=>(BORDER.R-BORDER.L)*BURST.size; // game pixels: width of the burst at its largest
+const eexLifeS=()=>Math.max(BURST.fadeHoldS+BURST.fadeS,BURST.whiteBlocks>0?BURST.whiteBlockHoldS+BURST.whiteBlockFadeS:0); // seconds until everything is invisible
+// share of its final distance a square has flown after t seconds, when it takes reachS seconds to get there: fast at first, then slower
+const eexReach=(t,reachS=BURST.reachS)=>Math.min(1,Math.log(1+EEX_CURVE_RATIO*Math.max(0,t)/Math.max(0.001,reachS))/Math.log(1+EEX_CURVE_RATIO));
 // ---- ENEMY SHATTER (v107) ----
 // The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
 // cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
@@ -2311,8 +2307,8 @@ const SHATTER_REACH2=1.5;  // (not a setting) how far the last frame's (frame 3'
 const SHATTER_SPAN=1.25;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
 let shatterSkip=-1; // seconds of the burst skipped so its edge starts at frame 2's reach (worked out once)
-function shatterSkipS(){if(shatterSkip>=0)return shatterSkip;const ext=(EEX_SIZE-EEX_DOT)/2,want=4*SHATTER_REACH2-EEX_DOT/2;let lo=0,hi=EEX_LIFE*0.9;
-  if(eexReach(hi)*ext<=want)return shatterSkip=hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return shatterSkip=lo;}
+function shatterSkipS(){const ext=(eexSize()-BURST.dot)/2,want=4*SHATTER_REACH2-BURST.dot/2;let lo=0,hi=BURST.reachS; // v118: worked out for each burst (the ?tune panel can change the burst)
+  if(eexReach(hi)*ext<=want)return hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return lo;}
 const shatterDelay=()=>SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-SHATTER_OVERLAP_MS):0;
 function shatterTotal(){let n=0;for(const ms of SHATTER_MS)n+=ms;return n;} // v112: all the frames' times added up
 function shatterFrame(t){let e=0;for(let f=0;f<SHATTER_MS.length;f++){e+=SHATTER_MS[f];if(t<e)return f;}return SHATTER_MS.length-1;} // v112: which frame shows t ms after the hit
@@ -2331,7 +2327,7 @@ function drawShatters(){ // with the overlay at 1:1 canvas pixels
 const EEX_POOL=12;            // how many enemy bursts can be on screen at once. EEX = Enemy EXplosion. A "pool": 12 slots made once at load and reused, so nothing is created or thrown away during play. A kill takes a free slot, or the oldest burst's slot if all 12 are busy (that burst then vanishes early). Visual only.
 const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
 const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
-const eexPX=new Float32Array(EEX_POOL*EEX_N),eexPY=new Float32Array(EEX_POOL*EEX_N),eexFS=new Float32Array(EEX_POOL*EEX_N),eexHotF=new Uint8Array(EEX_POOL*EEX_N); // per burst, per point: direction x speed share (-1..1 square), fade start, white?
+const eexPX=new Float32Array(EEX_POOL*EEX_N),eexPY=new Float32Array(EEX_POOL*EEX_N),eexFS=new Float32Array(EEX_POOL*EEX_N),eexHotF=new Uint8Array(EEX_POOL*EEX_N); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
 const eexCol=[EEX_RED,EEX_WHITE].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
 function enemyPos(i,t){ // centre (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
@@ -2354,46 +2350,54 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
   eexPrev.set(v);eexReady=true;m.noEnemyBlob=EEX;return n;
 }
 function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
-function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const L=Math.round(EEX_LIFE*60);
-  for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000;eexF[k]=Math.max(0,t*60);if(t>EEX_LIFE){eexF[k]=-1;eexT0[k]=-1;}}
+function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const life=eexLifeS(),L=Math.round(life*60);
+  for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000;eexF[k]=Math.max(0,t*60);if(t>life){eexF[k]=-1;eexT0[k]=-1;}}
     else if(++eexF[k]>L){eexF[k]=-1;eexT0[k]=-1;}}}
-const eexG=t=>Math.log(1+t/EEX_T0),EEX_G1=eexG(EEX_LIFE);
-const eexReach=(t,sp=EEX_SPEED)=>Math.min(1,eexG(Math.max(0,t)*Math.max(0.01,sp))/EEX_G1); // the share of its final distance a point has flown after t seconds: fast at first, then slower and slower. v112: sp plays the curve sp times faster (red: EEX_SPEED, white: EEX_WHITE_SPEED); the final distance does not change
+// (eexReach, the flight curve, is with the BURST settings above)
 function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
-  const nr=Math.round(EEX_N*EEX_RING),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
+  const nr=Math.round(EEX_N*BURST.rimShare),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
   let n=0;const minD=(x,y)=>{let d=99;for(let j=0;j<n;j++)d=Math.min(d,Math.hypot(PX[o+j]-x,PY[o+j]-y));return d;};
   const put=(make)=>{let x,y,bx,by,bd=-1;for(let t=0;t<48;t++){[x,y]=make();const d=minD(x,y);if(d>bd){bd=d;bx=x;by=y;if(d>=SEP)break;}}PX[o+n]=bx;PY[o+n]=by;n++;}; // keep the farthest-from-existing try if SEP cannot be met
   for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
-    const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=EEX_RIM_MIN+(1-EEX_RIM_MIN)*rnd();
+    const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=BURST.rimMin+(1-BURST.rimMin)*rnd();
     return [side===0?c:side===2?-c:f*c,side===1?c:side===3?-c:f*c];});
   const gx=Math.ceil(Math.sqrt(nf*1.25)),gy=Math.ceil(nf/gx); // the inside: a jittered grid over the square, a few cells left unused at random (no clumps, no holes)
   const cells=[];for(let a=0;a<gx*gy;a++)cells.push(a);for(let a=cells.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=cells[a];cells[a]=cells[b];cells[b]=t;}
-  for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*EEX_RIM_MIN,((cy+rnd())/gy*2-1)*EEX_RIM_MIN]);}
-  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<EEX_HOT?1:0;FS[o+i]=EEX_LIFESPAN_MIN+(1-EEX_LIFESPAN_MIN)*rnd();}
+  for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*BURST.rimMin,((cy+rnd())/gy*2-1)*BURST.rimMin]);}
+  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<BURST.whiteMiddle?1:0;FS[o+i]=rnd();} // FS: this square's own random 0..1, turned into its fade time when drawn
   {const hot=[];for(let i=0;i<EEX_N;i++)if(HOT[o+i])hot.push(i);for(let a=hot.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=hot[a];hot[a]=hot[b];hot[b]=t;}
-   for(let a=0;a<Math.round(hot.length*EEX_WHITE_CUT);a++)HOT[o+hot[a]]=0;} // v106: EEX_WHITE_CUT of the white points turn red
+   for(let a=0;a<Math.round(hot.length*BURST.whiteCut);a++)HOT[o+hot[a]]=0;} // BURST.whiteCut of the white squares turn red
 }
 function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
-  if(!EEX)return;fx.setTransform(1,0,0,1,0,0);const sz=Math.max(2,Math.round(EEX_DOT*FXS)),h=sz/2,ext=(EEX_SIZE-EEX_DOT)/2;let any=false,col=-1;
-  for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexAge(k),u=t/EEX_LIFE;if(t<0){any=true;continue;} /* v107: still waiting for the shatter frames */ if(u>=1)continue;any=true;
-    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N;
-    for(let i=0;i<EEX_N;i++){const a=EEX_ALPHA_START*Math.pow(Math.max(0,1-u/eexFS[o+i]),EEX_ALPHA_POW);if(a<=0.004)continue; // v100: fades from the first frame; eexFS = this dot's lifespan as a share of the life
-      const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=a;
+  if(!EEX)return;fx.setTransform(1,0,0,1,0,0);
+  const B=BURST,sz=Math.max(2,Math.round(B.dot*FXS)),h=sz/2,ext=(eexSize()-B.dot)/2,life=eexLifeS(),fs=Math.min(1,Math.max(0.01,B.fadeShortest));let any=false,col=-1;
+  for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexAge(k);if(t<0){any=true;continue;} /* still waiting for the shatter frames */ if(t>=life)continue;any=true;
+    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N,tf=t-B.fadeHoldS; // tf: seconds into the fade (negative = still holding)
+    for(let i=0;i<EEX_N;i++){
+      const myFade=B.fadeS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
+      const a=tf<=0?B.alphaStart:B.alphaStart*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.fadeCurve);if(a<=0.004)continue;
+      const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
-    drawWhiteBlocks(X,Y,t,u,ext);}
+    drawWhiteBlocks(X,Y,t,ext);}
   if(any)fx.globalAlpha=1;
 }
-// v102: the white blocks (see EEX_WHITE_*). With 4 of them they sit on the corners of a square, like the old 2 x 2 centre of the lattice.
-const EEX_WHITE_CORNERS=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, EEX_WHITE_N of them (4 = the four corners)
-function drawWhiteBlocks(X,Y,t,u,ext){
-  if(EEX_WHITE_N<=0)return;
-  const a=u<EEX_WHITE_HOLD?1:Math.max(0,1-(u-EEX_WHITE_HOLD)/(1-EEX_WHITE_HOLD));if(a<=0.004)return;
-  const sz=Math.max(2,Math.round(EEX_WHITE_DOT*FXS)),h=sz/2,d=eexReach(t,EEX_WHITE_SPEED)*ext*EEX_WHITE_REACH; // distance flown: the red dots' curve, scaled by EEX_WHITE_REACH, at its own speed (v112: EEX_WHITE_SPEED)
+TUNERS.burst={title:'Enemy burst',obj:BURST,block:'BURST',
+  ranges:{size:[0.05,0.8,0.005],dot:[0.5,5,0.05],rimShare:[0,0.5,0.01],rimMin:[0.5,1,0.01],reachS:[0.05,4,0.01],fadeHoldS:[0,3,0.01],fadeS:[0.05,6,0.01],
+    fadeShortest:[0.01,1,0.005],fadeCurve:[0.1,8,0.05],alphaStart:[0.05,1,0.01],whiteMiddle:[0,1,0.01],whiteCut:[0,1,0.005],whiteBlocks:[0,8,1],
+    whiteBlockDot:[0.5,4,0.05],whiteBlockReach:[0,1,0.01],whiteBlockSpread:[0,1.5,0.01],whiteBlockReachS:[0.05,4,0.01],whiteBlockHoldS:[0,3,0.01],whiteBlockFadeS:[0.05,6,0.01]},
+  preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
+  busy:()=>{for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0)return true;return false;}};
+// the white blocks (BURST.whiteBlock*): they start together at the centre and spread to the corners of a square as they fly out
+const EEX_WHITE_CORNERS=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, BURST.whiteBlocks of them (4 = the four corners)
+function drawWhiteBlocks(X,Y,t,ext){
+  const B=BURST;if(B.whiteBlocks<=0)return;
+  const a=t<B.whiteBlockHoldS?1:Math.max(0,1-(t-B.whiteBlockHoldS)/Math.max(0.001,B.whiteBlockFadeS));if(a<=0.004)return;
+  const sz=Math.max(2,Math.round(B.whiteBlockDot*FXS)),h=sz/2,d=eexReach(t,B.whiteBlockReachS)*ext*B.whiteBlockReach;
   fx.fillStyle=eexCol[1];fx.globalAlpha=a;
-  for(let i=0;i<Math.min(EEX_WHITE_N,EEX_WHITE_CORNERS.length);i++){const [cx,cy]=EEX_WHITE_CORNERS[i];
-    // a block sits at the centre plus its corner offset x (how far apart they are): the offset grows with the distance flown, so they start together and spread
-    fx.fillRect(Math.round((X+cx*d*EEX_WHITE_SPREAD)*FXS-h),Math.round((Y+cy*d*EEX_WHITE_SPREAD)*FXS-h),sz,sz);}
+  for(let i=0;i<Math.min(Math.ceil(B.whiteBlocks),EEX_WHITE_CORNERS.length);i++){const [cx,cy]=EEX_WHITE_CORNERS[i];
+    fx.fillRect(Math.round((X+cx*d*B.whiteBlockSpread)*FXS-h),Math.round((Y+cy*d*B.whiteBlockSpread)*FXS-h),sz,sz);}
 }
 
 // ---------- main loop ----------
@@ -2409,14 +2413,14 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    is at 0.12 s) and roars on unbroken to 1.25 s, where it drops to near silence (-51 dB at 1.29 s) and comes back 42 dB louder in
 //    10 ms at 1.30-1.31 s - its "boom" after the roar. 6 blinks x 13 frames = 78 frames = 1.300 s puts the explosion right on it
 //    (5 blinks: 1.083 s, in the middle of the roar, with no edge in the sound to meet - so DEATH_BLINKS stays 6);
-//  - the board stays frozen while the explosion plays out (DEATH_HOLD), then the game is let run on, unseen and unheard - the
+//  - the board stays frozen while the explosion plays out (deathHold()), then the game is let run on, unseen and unheard - the
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
-const DEATH_HOLD=Math.round(EXP_LIFE*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
+const deathHold=()=>Math.round(BUGGY_BOOM.lifeS*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
@@ -2441,7 +2445,7 @@ function deathGo(pc){ // the explosion, at the end of the white blinks
   dbg('deathGo');
   boomStart(228-m.s1x,244-m.s1y); // from the car's centre: the Defender-style explosion (also in the attract demo)
   if(!started)return;
-  fireOff();frozen={type:'death',f:0,dur:DEATH_HOLD,pc0:pc};au.hold=true;
+  fireOff();frozen={type:'death',f:0,dur:deathHold(),pc0:pc};au.hold=true;
 }
 function deathScreenCheck(){ // once per step while the frozen death picture is up: the next screen has come = sound and picture back
   if(!deathScreen)return;
