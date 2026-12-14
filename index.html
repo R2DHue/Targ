@@ -2278,25 +2278,25 @@ const EEX=true;             // false: the game's own blocky enemy explosion
 const EEX_N=200;            // squares in each burst. Changing this needs a reload (it sizes the storage), so it is not on the ?tune panel
 const BURST={
   size:            0.325,  // width of the burst at its largest, as a share of the board's width (0.275 = 27.5%)
-  dot:             1.625,    // side of each red square, game pixels
+  dot:             1.8,    // side of each red square, game pixels
   rimShare:        0.025,   // share of the squares on the rim (the rest fill the inside)
   rimMin:          0.88,   // rim squares end 0.88-1.0 of the way out; the inside ones anywhere up to 0.88
-  reachS:          0.25,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
+  reachS:          0.5,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
   fadeHoldS:       0.0,    // seconds every square stays at full brightness before it starts to fade. 0 = fading starts at the hit
-  fadeS:           0.75,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
-  fadeShortest:    0.2,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
+  fadeS:           0.625,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
+  fadeShortest:    0.10,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
                            //   1 = all fade together; 0.2 = some are gone very soon while others linger
-  fadeCurve:       1.0,    // shape of each square's fade. 1 = steady. HIGHER = drops fast at first, then lingers faint (2, 3, 4...).
+  fadeCurve:       2.0,    // shape of each square's fade. 1 = steady. HIGHER = drops fast at first, then lingers faint (2, 3, 4...).
                            //   LOWER than 1 = stays bright, then drops near the end (0.5, 0.3...)
   alphaStart:      1.0,    // brightness at the hit: 1 = solid, 0.5 = half see-through from the start
   whiteMiddle:     0.10,    // squares that start nearer the middle than this share of the way out are white (the rest red)
-  whiteCut:        0.825,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
-  whiteBlocks:     0.5,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
+  whiteCut:        0.5,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
+  whiteBlocks:     0.75,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
   whiteBlockDot:   1.0,    // side of a white block, game pixels
-  whiteBlockReach: 0.125,    // how far the white blocks fly, as a share of the burst's reach
-  whiteBlockSpread:0.215,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
-  whiteBlockReachS:0.125,  // seconds for the white blocks to fly out. SMALLER = FASTER
-  whiteBlockHoldS: 0.125,    // seconds the white blocks stay solid
+  whiteBlockReach: 0.325,    // how far the white blocks fly, as a share of the burst's reach
+  whiteBlockSpread:0.2,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
+  whiteBlockReachS:0.115,  // seconds for the white blocks to fly out. SMALLER = FASTER
+  whiteBlockHoldS: 0.115,    // seconds the white blocks stay solid
   whiteBlockFadeS: 0.25,    // then seconds to fade to invisible. SMALLER = FASTER
 };
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // the enemy's crimson / the white of its light
@@ -2312,7 +2312,7 @@ const eexReach=(t,reachS=BURST.reachS)=>Math.min(1,Math.log(1+EEX_CURVE_RATIO*Ma
 // v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
 // 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
 // are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
-const SHATTER_MS=[50,30,20];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
+const SHATTER_MS=[50,35,10];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
 const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
@@ -2431,10 +2431,10 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=7;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_ON=8;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=7;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const deathHold=()=>Math.round(BUGGY_BOOM.lifeS*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
-const DEATH_WAIT_MAX=600;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
+const DEATH_WAIT_MAX=500;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
 let deathScreen=0;         // > 0 while the frozen death picture is kept up (counts frames)
