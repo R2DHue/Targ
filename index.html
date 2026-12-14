@@ -1066,7 +1066,7 @@ function tunePanel(name){
   if(saved)for(const k in saved)if(k in O&&typeof saved[k]===typeof O[k])O[k]=saved[k];
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(O));}catch(e){}};
   const P=document.createElement('div');
-  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(340px,46vw);max-height:92vh;overflow:auto;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
+  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(380px,48vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
   const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 6px 0;padding:6px 9px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
   const head=document.createElement('div');head.innerHTML='<b>'+T.title+'</b> ';P.appendChild(head);
   const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof O[k]==='boolean')r.in.checked=O[k];else{r.in.value=O[k];r.val.textContent=O[k];}}};
@@ -1078,15 +1078,28 @@ function tunePanel(name){
   head.appendChild(btn('Copy settings',copy));
   const body=document.createElement('div');
   head.appendChild(btn('Fold',b=>{const f=body.style.display!=='none';body.style.display=f?'none':'';b.textContent=f?'Unfold':'Fold';})); // folds the sliders away so the board is clear
-  for(const k in O){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:6px;margin:3px 0';
-    const nm=document.createElement('span');nm.textContent=k;nm.style.cssText='width:112px;flex:none';row.appendChild(nm);
+  for(const k in O){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:5px;margin:2px 0;min-height:30px';
+    const nm=document.createElement('span');nm.textContent=k;nm.style.cssText='width:104px;flex:none;overflow:hidden;text-overflow:ellipsis';row.appendChild(nm);
     let input;const val=document.createElement('span');val.style.cssText='width:40px;flex:none;text-align:right';
     if(typeof O[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{O[k]=input.checked;save();};}
-    else{const [lo,hi,st]=T.ranges[k]||[0,Math.max(1,O[k]*4),0.01];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;input.style.flex='1';
-      input.oninput=()=>{O[k]=+input.value;val.textContent=input.value;save();};}
+    else{const [lo,hi,st]=T.ranges[k]||[0,Math.max(1,O[k]*4),0.01];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;
+      // v119: iPadOS never lets a native slider be dragged on this page (the game cancels every finger movement so the board cannot scroll
+      // or zoom), so the slider is only a picture: the strip round it reads the finger / Pencil itself, by pointer events, which still arrive
+      input.style.cssText='width:100%;pointer-events:none;margin:0';
+      const track=document.createElement('div');track.style.cssText='flex:1;touch-action:none;padding:8px 0;cursor:pointer';track.appendChild(input);
+      const dec=String(st).includes('.')?String(st).split('.')[1].length:0;
+      const set=v=>{v=Math.min(hi,Math.max(lo,Math.round((v-lo)/st)*st+lo));v=+v.toFixed(dec);O[k]=v;input.value=v;val.textContent=v;save();};
+      const fromX=e=>{const r=input.getBoundingClientRect();set(lo+(hi-lo)*Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)));};
+      let drag=null;
+      track.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();drag=e.pointerId;try{track.setPointerCapture(e.pointerId);}catch(_){}fromX(e);});
+      track.addEventListener('pointermove',e=>{if(e.pointerId===drag){e.preventDefault();fromX(e);}});
+      for(const t of ['pointerup','pointercancel','lostpointercapture'])track.addEventListener(t,e=>{if(e.pointerId===drag)drag=null;});
+      const step=(txt,d)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='flex:none;width:26px;height:26px;padding:0;font:15px/1 -apple-system,sans-serif;border-radius:5px;border:1px solid #778;background:#334;color:#fff';
+        b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();set(O[k]+d*st);});return b;}; // one step: the finest change this slider makes
+      row.appendChild(step('−',-1));row.appendChild(track);row.appendChild(step('+',1));row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};continue;}
     row.appendChild(input);row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};}
   P.appendChild(body);
-  for(const ev of ['pointerdown','touchstart','keydown'])P.addEventListener(ev,e=>e.stopPropagation()); // the game never sees touches or keys meant for the panel
+  for(const ev of ['pointerdown','touchstart','touchmove','keydown'])P.addEventListener(ev,e=>e.stopPropagation(),{passive:true}); // the game never sees touches, swipes or keys meant for the panel (so the panel can scroll)
   document.body.appendChild(P);render();
   async function copy(b){ // this block of index.html with the panel's numbers in it
     let text='';const fmt=v=>typeof v==='string'?"'"+v+"'":String(v);
