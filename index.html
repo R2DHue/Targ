@@ -2278,10 +2278,10 @@ const EEX_T0=EEX_SHAPE_T0*EEX_SCALE;                 // seconds: the drag consta
 // lifespan) ^ POW: POW 1 = straight down, above 1 = holds bright a little longer then drops, below 1 = drops quickly then ers faint.
 // Each dot's own lifespan is a random EEX_LIFESPAN_MIN..1 share of EEX_LIFE (the old per-dot stagger), so they don't all vanish at once.
 const EEX_ALPHA_START=1.0;
-const EEX_ALPHA_POW=1.5;
-const EEX_LIFESPAN_MIN=0.5;
+const EEX_ALPHA_POW=1.75;
+const EEX_LIFESPAN_MIN=0.625;
 const EEX_HOT=0.5;         // a point whose speed share is below this starts in the middle: white
-const EEX_WHITE_CUT=0.25;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
+const EEX_WHITE_CUT=0.225;  // v106: this share of those middle points is made red instead, picked at random (0.25 = 25% fewer white squares: 34 -> 25 of 120). Safe: 0-1
 const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // #FA0F4B, the enemy's crimson / the white of its ring
 // v102 (R2DHue: "There used to be a couple of white blocks in the center of the burst, coming from the flashing light on top of the enemy. They're gone or no
 // longer visible now."): the old burst (v88-v92) was a lattice whose middle 2 x 2 points were WHITE, bright for 62% of a 1 s life. From v93 the points were a random
@@ -2308,7 +2308,7 @@ const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last fram
 const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
 const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
 const SHATTER_REACH2=1.5;  // (not a setting) how far the last frame's (frame 3's, v112) outermost pieces reach from the centre, as a multiple of the enemy's half-size
-const SHATTER_SPAN=1.5;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
+const SHATTER_SPAN=1.25;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
 let shatterSkip=-1; // seconds of the burst skipped so its edge starts at frame 2's reach (worked out once)
 function shatterSkipS(){if(shatterSkip>=0)return shatterSkip;const ext=(EEX_SIZE-EEX_DOT)/2,want=4*SHATTER_REACH2-EEX_DOT/2;let lo=0,hi=EEX_LIFE*0.9;
