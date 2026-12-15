@@ -2469,12 +2469,12 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 const RED_ENEMY_EXPLOSION_ON=true;        // false = the game's own blocky enemy explosion instead of this one
 const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
                                           //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
-const RED_ENEMY_EXPLOSION_MAX_BLOCKS=750; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=500; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
   // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 250,  // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 200,  // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
   RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.8 ,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
-  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.25,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.325,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
   RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.1 ,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
   RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
@@ -2482,29 +2482,29 @@ const RED_ENEMY_EXPLOSION={
   // ---- how they move ----
   RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.85  ,  // seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           52.0,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           55.0,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
   RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.0,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
-  RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.5,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
-  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.5,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+  RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.25,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.625,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
-  RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.5,  // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
+  RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.75,  // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
                                                           //   ↓ BELOW 1 = stays bright, then drops near the end.
   // ---- white blocks near the middle ----
-  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.5 ,  // blocks that start closer to the middle than this share of the way out are white (the rest red).
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.25 ,  // blocks that start closer to the middle than this share of the way out are white (the rest red).
                                                           //   ↑ more white blocks. ↓ fewer. 0 = none.
-  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.25,  // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
+  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.225,  // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
   // ---- the big white blocks (the enemy's light) ----
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1  ,  // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.75 ,  // side of a big white block, in game pixels. ↑ bigger.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.85,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         2,  // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.75,  // side of a big white block, in game pixels. ↑ bigger.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.875,  // how far they fly, as a share of the burst's reach. ↑ farther.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       0.85,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.667, // seconds they take to fly out. ↓ SMALLER = FASTER.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.6  , // seconds they stay solid. ↑ longer.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 1.4  , // then seconds to fade to invisible. ↓ SMALLER = FASTER.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.625, // seconds they take to fly out. ↓ SMALLER = FASTER.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.5, // seconds they stay solid. ↑ longer.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 1.125, // then seconds to fade to invisible. ↓ SMALLER = FASTER.
 };
 const RED_ENEMY_EXPLOSION_RED_RGB=[255,30,30],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
 // ---- the workings (no settings below, apart from the RED_ENEMY_SHATTER_ ones) ----
@@ -2520,7 +2520,7 @@ const eexReach=(t,flyS=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS)=>{const R=Math.m
 // the way the enemy was going, at the enemy's own size; only then does the burst of blocks begin. The hit sound starts at the hit itself.
 // enemy_shatter.png has three frames (the user's art): 1 = the ship diced into a 4 x 4 of pieces in place, 2 = cut into pieces,
 // 3 = the pieces flown apart. Any number of frames works: RED_ENEMY_SHATTER_FRAME_MS needs one time per frame, in order.
-const RED_ENEMY_SHATTER_FRAME_MS=[90,40,10]; // milliseconds each frame is shown: [frame 1, frame 2, frame 3]. ↑ a longer, slower shatter. The burst starts when all are done.
+const RED_ENEMY_SHATTER_FRAME_MS=[90,30,10]; // milliseconds each frame is shown: [frame 1, frame 2, frame 3]. ↑ a longer, slower shatter. The burst starts when all are done.
 const RED_ENEMY_SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const RED_ENEMY_SHATTER_ON=true;      // false: no shatter frames, the burst of blocks starts at the hit
 const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
@@ -2643,9 +2643,9 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
-const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
+const DEATH_BLINKS=5;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=15;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=7;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINK_OFF=8;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const deathHold=()=>Math.round(PLAYER_EXPLOSION.PLAYER_EXPLOSION_TOTAL_MS/1000*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=500;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
