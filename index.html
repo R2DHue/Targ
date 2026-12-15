@@ -2250,7 +2250,7 @@ function drawFrame(){ // on the overlay, under everything else; gaps the player 
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 const PLAYER_EXPLOSION={
   // ---- the whole explosion ----
-  PLAYER_EXPLOSION_TOTAL_MS:                3000,  // milliseconds from the burst to the instant the last dot vanishes (the board waits for this +0.1 s).
+  PLAYER_EXPLOSION_TOTAL_MS:                1000,  // milliseconds from the burst to the instant the last dot vanishes (the board waits for this +0.1 s).
                                                    //   ↑ longer: every stage stretches and the drift is slower. ↓ shorter: quicker, faster drift.
   // ---- stage 1: the fast zone (the "nucleus") ----
   PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT:  10,  // how far the dots fly at top speed, as a percentage of the full radius: 10 = 10%, 15 = 15%, 20 = 20%.
@@ -2284,8 +2284,8 @@ const PLAYER_EXPLOSION={
   PLAYER_EXPLOSION_FADE_OUT_CURVE:           1.0,  // (only with FADE_OUT_MS above 0) 1 = a steady fade. ↑ ABOVE 1 = drops fast, then lingers faint.
                                                    //   ↓ BELOW 1 = stays bright, then drops near the end.
   // ---- the dots ----
-  PLAYER_EXPLOSION_DOT_NUMBER:              1400,  // how many dots. ↑ denser (and more work for the iPad). ↓ sparser. Up to PLAYER_EXPLOSION_MAX_DOTS.
-  PLAYER_EXPLOSION_DOT_SIZE:                1.8,  // each dot's diameter in game pixels (the board is 240 wide). ↑ bigger dots. ↓ smaller. Sensible: 1.5-3.
+  PLAYER_EXPLOSION_DOT_NUMBER:              1000,  // how many dots. ↑ denser (and more work for the iPad). ↓ sparser. Up to PLAYER_EXPLOSION_MAX_DOTS.
+  PLAYER_EXPLOSION_DOT_SIZE:                1.0,  // each dot's diameter in game pixels (the board is 240 wide). ↑ bigger dots. ↓ smaller. Sensible: 1.5-3.
   PLAYER_EXPLOSION_RIM_DOT_PERCENT:           10,  // percentage of the dots that make up the dense rim (the outer ring); the rest fill the disc behind it.
                                                    //   ↑ a stronger ring, emptier inside. ↓ a weaker ring, fuller disc. 0-100.
   PLAYER_EXPLOSION_RIM_START_PERCENT:         88,  // the rim dots travel 88-100% as far as the farthest dot; the filling dots 0-88%.
