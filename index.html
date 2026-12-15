@@ -251,7 +251,7 @@ function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff
     const art=(c,i)=>m.missArt&&c>=4&&c<=7&&m.missArt(i); // its picture from MISSILE_ART is painted on the overlay instead
     {const c=(m.mol>>4)|((m.cpl&0x40)?16:0);if(!art(c,m.gameMArt))drawS(c,m.s2x,m.s2y,m.gameMCol||pal[1]);} // each missile in its own colour (see MISSILE_ART)
     if(m.extra)for(const [c,x,y,k,i] of m.extra)if(!art(c,i))drawS(c,x,y,k||pal[1]);
-    {const pc=(m.mol&15)|((m.cpl&0x20)?16:0);if(!m.hideP&&!m.hideBoom&&!(m.hiCar&&pc<4)&&!(m.noBlocky&&(pc&15)>=8&&(pc&15)<=13))drawS(pc,m.s1x,m.s1y,pal[0]);} // noBlocky: the car's explosion pictures are not drawn (see EXP_HIDE_BLOCKY)
+    {const pc=(m.mol&15)|((m.cpl&0x20)?16:0);if(!m.hideP&&!m.hideBoom&&!(m.hiCar&&pc<4)&&!(m.noBlocky&&(pc&15)>=8&&(pc&15)<=13))drawS(pc,m.s1x,m.s1y,pal[0]);} // noBlocky: the starbuggy's own blocky explosion pictures are not drawn (see PLAYER_EXPLOSION_HIDE_GAME_BLOCKS)
   };
 }
 if(typeof module!=='undefined')module.exports=TargMachine;
@@ -1054,7 +1054,7 @@ function drawCrests(f){ // the faint glowing ring lines over the board (with the
   fx.lineWidth=2;for(const [rr,a] of rippleCrests(f))if(rr>0&&rr<200){fx.strokeStyle=`rgba(140,220,255,${(0.16*a).toFixed(3)})`;fx.beginPath();fx.arc(120,128,rr,0,Math.PI*2);fx.stroke();}}
 
 // ---- the ?tune panels: live sliders for a block of settings, a preview, and "Copy settings" ----
-// Open the game with ?tune (the Hyperspace warp), ?tune=burst (the enemy burst) or ?tune=boom (the starbuggy explosion) at the end of
+// Open the game with ?tune (the Hyperspace warp), ?tune=burst or ?tune=enemy (the red enemy explosion) or ?tune=boom or ?tune=player (the player's starbuggy explosion) at the end of
 // its address. Each section registers itself in TUNERS: the object holding its numbers, the name of its block in this file, slider
 // ranges, and what "Preview" does. Slider positions are remembered on that device (per panel) until "Reset"; they only apply when the
 // game is opened with ?tune..., so the normal address always uses the file's numbers.
@@ -1066,9 +1066,11 @@ function tunePanel(name){
   if(saved)for(const k in saved)if(k in O&&typeof saved[k]===typeof O[k])O[k]=saved[k];
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(O));}catch(e){}};
   const P=document.createElement('div');
-  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(380px,48vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
+  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(420px,52vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
   const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 6px 0;padding:6px 9px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
   const head=document.createElement('div');head.innerHTML='<b>'+T.title+'</b> ';P.appendChild(head);
+  if(T.info){const inf=document.createElement('div');inf.style.cssText='margin:0 0 6px;color:#ffd;white-space:normal'; // v120: a live read-out of what the numbers produce
+    P.appendChild(inf);const up=()=>{try{inf.textContent=T.info();}catch(e){}};up();setInterval(up,250);}
   const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof O[k]==='boolean')r.in.checked=O[k];else{r.in.value=O[k];r.val.textContent=O[k];}}};
   let looping=false;
   if(T.preview){head.appendChild(btn('Preview',()=>T.preview()));
@@ -1079,7 +1081,8 @@ function tunePanel(name){
   const body=document.createElement('div');
   head.appendChild(btn('Fold',b=>{const f=body.style.display!=='none';body.style.display=f?'none':'';b.textContent=f?'Unfold':'Fold';})); // folds the sliders away so the board is clear
   for(const k in O){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:5px;margin:2px 0;min-height:30px';
-    const nm=document.createElement('span');nm.textContent=k;nm.style.cssText='width:104px;flex:none;overflow:hidden;text-overflow:ellipsis';row.appendChild(nm);
+    const nm=document.createElement('span');nm.textContent=T.prefix&&k.startsWith(T.prefix)?k.slice(T.prefix.length):k;nm.title=k; // v120: long names shown without their section prefix, wrapped
+    nm.style.cssText='width:132px;flex:none;font-size:10.5px;line-height:1.15;word-break:break-all';row.appendChild(nm);
     let input;const val=document.createElement('span');val.style.cssText='width:40px;flex:none;text-align:right';
     if(typeof O[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{O[k]=input.checked;save();};}
     else{const [lo,hi,st]=T.ranges[k]||[0,Math.max(1,O[k]*4),0.01];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;
@@ -1283,17 +1286,19 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // ==================== CYCLOPS (v115): the second Spectar creature - QUARANTINED, self-contained ====================
 // The one-eyed runner (creature_cyclops.png). Each time a Spectar leaves the nest, a coin is tossed: CYCLOPS_CHANCE of the time it is
 // this creature instead of the original one. It keeps that look until it is shot or the round ends; the next one out tosses again.
-// Display only, like the original creature: the game still moves the Spectar, decides what hits it and what it scores, and its blood
-// burst and death scream are the same.
+// Display only, like the original creature: the game still moves the Spectar, decides what hits it and what it scores, and its death
+// scream is the same. Its blood burst is the same burst with one difference (v120): the blood is GREEN (CYCLOPS_BLOOD_COLOURS).
 //
-// QUARANTINE - everything for this creature is in this block, and it touches the rest of the game in exactly two places:
+// QUARANTINE - everything for this creature is in this block, and it touches the rest of the game in exactly three places:
 //   hook 1, in drawSpectar():  if(cyclopsDrawn())return;   - "if this Spectar is the cyclops, it has been drawn; skip the original"
 //   hook 2, in specFind():     cyclopsHatchToss();         - "a Spectar just left the nest: toss the coin"
-// Both are marked "CYCLOPS hook". Nothing else in the game reads or changes anything in here.
+//   hook 3, in bloodBurst():   cyclopsBloodColours()||...  - "if the Spectar just shot is the cyclops, bleed green"
+// All three are marked "CYCLOPS hook". Nothing else in the game reads or changes anything in here.
 //  * To switch it off: CYCLOPS_ON=false. The picture is then not even loaded, and the game is exactly as before v115.
 //  * If its code ever fails (an error while drawing), it switches itself off for the rest of the session and the original creature
 //    is drawn instead - a bug in here cannot stop the game.
-//  * To remove it for good: delete this block (from the ==== CYCLOPS line to the ==== END CYCLOPS line), the two hook lines,
+//  * To remove it for good: delete this block (from the ==== CYCLOPS line to the ==== END CYCLOPS line), the hook lines 1 and 2, change
+//    hook 3 to just SPECTAR_BLOOD_COLOURS,
 //    './creature_cyclops.png' in sw.js, and the file creature_cyclops.png.
 //
 // creature_cyclops.png: 8 square frames side by side, the creature seen FROM THE FRONT (head up, legs down), made from the user's
@@ -1305,6 +1310,19 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 const CYCLOPS_ON=true;      // master switch. false = the cyclops never appears and its picture is not loaded
 const CYCLOPS_CHANCE=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
 const CYCLOPS_SIZE=14;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
+// v120: the cyclops's blood: the Spectar blood burst exactly as it is, in green instead of red. Main green #64D200 = (100, 210, 0), as the
+// user specified; the other shades are the same green made darker or paler, in the same proportions as the red set's shades
+// (SPECTAR_BLOOD_COLOURS). [red, green, blue] 0-255.
+const CYCLOPS_BLOOD_COLOURS={
+  splash:      [100,210,0],    // the brief splash at the creature
+  dropBright:  [100,210,0],    // a drop as it leaves: #64D200 ...
+  dropDark:    [45,100,0],     // ... darkening to this deep green
+  streakTop:   [60,135,0],     // the trail a splat leaves on the glass: its top ...
+  streakBottom:[85,185,0],     // ... and its bottom
+  splatHead:   [100,210,0],    // the teardrop on the glass: #64D200
+  splatRim:    [45,100,0],     // its darker outline
+  splatGlint:  [215,255,190],  // the glint of light on it
+};
 const CYCLOPS_FPS=12;       // pictures of its run shown per second: 8 pictures = one full stride every 0.67 s. Higher = faster legs
 const cyc={on:CYCLOPS_ON,isThisOne:false,wasOut:false,flip:false,img:null,ok:false,n:0,spr:null}; // all of the cyclops's state, in one place
 if(cyc.on){cyc.img=new Image();cyc.img.onload=()=>{const w=cyc.img.naturalWidth,h=cyc.img.naturalHeight;if(!w||!h)return;cyc.n=Math.max(1,Math.round(w/h));cyc.ok=true;cyc.spr=null;};cyc.img.src='creature_cyclops.png';}
@@ -1314,6 +1332,8 @@ function cyclopsHatchToss(){ // hook 2: called every frame; the moment a Spectar
   try{const out=specOut();
     if(out&&!cyc.wasOut){cyc.isThisOne=Math.random()<CYCLOPS_CHANCE;cyc.flip=false;dbg('spectarKind',{kind:cyc.isThisOne?'cyclops':'original'});}
     cyc.wasOut=out;}catch(e){cyclopsFail('toss',e);}}
+function cyclopsBloodColours(){ // hook 3: the blood colours if the Spectar being shot is the cyclops, otherwise null (the original's red)
+  try{return cyc.on&&cyc.ok&&cyc.isThisOne?CYCLOPS_BLOOD_COLOURS:null;}catch(e){cyclopsFail('blood',e);return null;}}
 function cyclopsBuild(){ // every frame at the drawn size, as drawn and mirrored: cyc.spr[0 as drawn | 1 mirrored][frame]
   const S=Math.round(CYCLOPS_SIZE*FXS),img=cyc.img,fw=img.naturalWidth/cyc.n,fh=img.naturalHeight;
   cyc.spr=[false,true].map(mirror=>{const out=[];for(let f=0;f<cyc.n;f++){
@@ -1414,54 +1434,84 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
     fx.setLineDash([ANTS_DASH*FXS,ANTS_GAP*FXS]);fx.lineDashOffset=ANTS_CW?-d:d;fx.strokeStyle=flip?ANTS_WHITE:ANTS_YELLOW;fx.strokeRect(X-o,Y-o,w,w);
     fx.setLineDash([]);fx.lineDashOffset=0;}
 }
-// When the Spectar is shot it bursts: hundreds of drops of blood fly out in every direction, far enough to cross the
-// whole board, darkening and fading as they go (after the player's-ship explosion in Defender).
-// Each drop is fastest the moment it leaves and keeps losing speed the farther it gets: its distance grows as
-// ln(1 + t/BLOOD_TAU), so its speed is cut in half each time it travels another ~70% of its "reach" (A below) - it
-// never quite stops, so the fast drops still sail across the board and off its edges, ever more slowly.
-const BLOOD_DROPS=3000,BLOOD_LIFE=3300; // drops, and how long the burst lasts in milliseconds
-const BLOOD_TAU=0.0625; // seconds: smaller = a harder, faster first burst that then slows more sharply
-// A few drops fly at the screen instead and hit it like a windshield: they splat, sit a moment, then trickle down
-// the glass and dry up. Only these are see-through, so they never hide the game under them.
-const SPLAT_MIN=60,SPLAT_MAX=99,SPLAT_RUN=60,SPLAT_ALPHA=0.5; // how many land (at random, between the two); how far each runs down, in board pixels; how see-through (0-1)
-const SPLAT_TAIL=1.8,SPLAT_TAIL_RUN=1.8,SPLAT_WIDTH=1.00; // v106 teardrop: tail length above the head (x the head's radius) at rest, extra while it runs; head width (1 = round). Safe: 1-3, 0-2, 0.6-1
-const SPLAT_LAND_MS=4000; // they keep landing over this long after the kill, so the glass keeps dripping through the pause
+// ==================== SPECTAR BLOOD BURST: the Spectar (the alien creature) bursts into blood when shot ====================
+// (v120: settings renamed SPECTAR_BLOOD_..., colours gathered into SPECTAR_BLOOD_COLOURS, notes rewritten. The motion, timing and
+// colours are unchanged.)
+// SELF-CONTAINED: nothing in here reads any other explosion's settings, and no other explosion reads these (the red enemy explosion used
+// to borrow this burst's slow-down; since v120 it has its own number). The one outside contact: when the Spectar shot is the cyclops,
+// the CYCLOPS block hands this burst its own colours (cyclopsBloodColours(), CYCLOPS hook 3) - green blood. Same burst, other colours.
+//
+// WHAT YOU SEE: a short bright splash at the creature, and SPECTAR_BLOOD_DROP_NUMBER drops flying out in every direction, far enough to
+// cross the board, darkening as they go (bright -> dark) and fading out over the last half second of SPECTAR_BLOOD_TOTAL_MS. A few
+// drops (the "splats") hit the screen like a windshield: they splat, sit a moment, run down the glass as teardrops, and dry up. Only the
+// splats are see-through, so they never hide the game under them.
+// HOW THE DROPS MOVE: distance = the drop's reach x ln(1 + t / SPECTAR_BLOOD_SLOWDOWN_SECONDS). Fastest at the instant of the hit, then
+// slowing all the time without ever quite stopping, so the far-flung drops still sail off the edges of the board.
+//
+// ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
+const SPECTAR_BLOOD_DROP_NUMBER=3000;       // drops in the burst. ↑ denser spray (more work for the iPad). ↓ sparser.
+const SPECTAR_BLOOD_TOTAL_MS=3300;          // milliseconds the burst lasts. ↑ longer, and the drops get farther (they keep moving). ↓ shorter.
+const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.0625; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
+                                            //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
+const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=60,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=99; // how many splats land on the glass: a random number between these two
+const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=60;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
+const SPECTAR_BLOOD_SPLAT_OPACITY=0.5;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
+const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.8;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
+const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.8; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
+const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=1.00;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
+const SPECTAR_BLOOD_SPLAT_LANDING_MS=4000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
+// The colours, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLOURS, in the CYCLOPS block).
+const SPECTAR_BLOOD_COLOURS={
+  splash:      [255,40,40],    // the brief splash at the creature
+  dropBright:  [255,70,56],    // a drop as it leaves (bright blood red) ...
+  dropDark:    [185,5,4],      // ... darkening to this (crimson) over its first ~1.6 s
+  streakTop:   [150,0,12],     // the trail a splat leaves on the glass: its top (where it fades out) ...
+  streakBottom:[210,0,25],     // ... and its bottom, next to the drop
+  splatHead:   [235,10,30],    // the teardrop itself
+  splatRim:    [110,0,10],     // its darker outline (so it reads on yellow and on blue)
+  splatGlint:  [255,210,210],  // the glint of light on it
+};
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
-  for(let i=0;i<BLOOD_DROPS;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
+  const C=cyclopsBloodColours()||SPECTAR_BLOOD_COLOURS; /* CYCLOPS hook (3 of 3): if the cyclops block is removed, make this just SPECTAR_BLOOD_COLOURS */
+  for(let i=0;i<SPECTAR_BLOOD_DROP_NUMBER;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
     d.push({a:Math.cos(a)*A,b:Math.sin(a)*A,s:Math.random()<0.2?3:2,h:Math.random()});}
-  blood={x,y,t0:animT,d};
-  const n=SPLAT_MIN+Math.floor(Math.random()*(SPLAT_MAX-SPLAT_MIN+1));
+  blood={x,y,t0:animT,d,C};
+  const n=SPECTAR_BLOOD_SPLAT_MIN_NUMBER+Math.floor(Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_NUMBER-SPECTAR_BLOOD_SPLAT_MIN_NUMBER+1));
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=20+70*Math.random(); // where along the spray it hits the glass
     splats.push({x:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
-      t0:animT+80+Math.pow(Math.random(),1.6)*SPLAT_LAND_MS, // lands soon after the kill, most of them early
+      t0:animT+80+Math.pow(Math.random(),1.6)*SPECTAR_BLOOD_SPLAT_LANDING_MS, // lands soon after the kill, most of them early
       r:1+Math.random()*2.75,              // drop size (radius), board pixels: a mix of small and large
       wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
       run:2+Math.random()*2.75,            // then runs down for this long
-      len:SPLAT_RUN*(1+Math.random()*0.8)});}}
+      len:SPECTAR_BLOOD_SPLAT_RUN_DISTANCE*(1+Math.random()*0.8),C});}}
 function drawBlood(){ // with the overlay scaled to board pixels
-  if(!blood)return;const t=(animT-blood.t0)/1000;if(t>BLOOD_LIFE/1000){blood=null;return;}
-  const fade=Math.min(1,Math.max(0,(BLOOD_LIFE/1000-t)/0.5)),go=Math.log(1+t/BLOOD_TAU); // fastest at first, slower the farther out
-  if(t<0.15){fx.fillStyle=`rgba(255,40,40,${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // first splash
+  if(!blood)return;const t=(animT-blood.t0)/1000;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;return;}
+  const C=blood.C,fade=Math.min(1,Math.max(0,(SPECTAR_BLOOD_TOTAL_MS/1000-t)/0.5)),go=Math.log(1+t/SPECTAR_BLOOD_SLOWDOWN_SECONDS); // fastest at first, slower the farther out
+  if(t<0.15){fx.fillStyle=`rgba(${C.splash[0]},${C.splash[1]},${C.splash[2]},${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // the splash
+  const B=C.dropBright,K=C.dropDark;
   for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>242||y<-2||y>258)continue;
-    const age=Math.min(1,t/1.6+p.h*0.2),r=Math.round(255-70*age),g=Math.round(70-65*age);   // bright blood red, darkening to crimson
-    fx.fillStyle=`rgba(${r},${g},${Math.round(g*0.8)},${fade})`;fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
+    const age=Math.min(1,t/1.6+p.h*0.2);   // 0 = just left, 1 = fully darkened
+    fx.fillStyle=`rgba(${Math.round(B[0]+(K[0]-B[0])*age)},${Math.round(B[1]+(K[1]-B[1])*age)},${Math.round(B[2]+(K[2]-B[2])*age)},${fade})`;
+    fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
 }
 function drawSplats(){ // drops on the "glass", drawn over everything else
   if(!splats.length)return;
   splats=splats.filter(q=>(animT-q.t0)/1000<q.wait+q.run+0.35);
-  for(const q of splats){const t=(animT-q.t0)/1000;if(t<0)continue;
+  const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  for(const q of splats){const t=(animT-q.t0)/1000;if(t<0)continue;const C=q.C;
     const grow=Math.min(1,t/0.06),k=t<q.wait?0:Math.min(1,(t-q.wait)/q.run),ease=k*k*(3-2*k); // splat in 60 ms; run: slow start, steady, easing to a stop
-    const end=t-q.wait-q.run,a=SPLAT_ALPHA*(end>0?Math.max(0,1-end/0.375):1);             // dries up over the last 0.35 s
+    const end=t-q.wait-q.run,a=SPECTAR_BLOOD_SPLAT_OPACITY*(end>0?Math.max(0,1-end/0.375):1); // dries up over the last 0.35 s
     const dy=q.len*ease,r=q.r*(0.55+0.45*grow)*(1-0.35*k);                                    // gets smaller as it leaves a trail behind
-    if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,`rgba(150,0,12,0)`);gr.addColorStop(1,`rgba(210,0,25,${a*0.75})`);
+    if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,rgba(C.streakTop,0));gr.addColorStop(1,rgba(C.streakBottom,a*0.75));
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
-    // v106: a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
-    const hx=q.x,hy=q.y+dy,rw=r*SPLAT_WIDTH,L=r*(SPLAT_TAIL+SPLAT_TAIL_RUN*k);                          // head radius (a little narrow), tail length above the head's centre
-    fx.fillStyle=`rgba(235,10,30,${a})`;fx.beginPath();fx.moveTo(hx,hy-L);
+    // a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
+    const hx=q.x,hy=q.y+dy,rw=r*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,L=r*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k); // head radius, tail length above the head's centre
+    fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
     fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
-    fx.strokeStyle=`rgba(110,0,10,${a})`;fx.lineWidth=0.5;fx.stroke();                                   // darker rim, so it reads on yellow and on blue
-    fx.fillStyle=`rgba(255,210,210,${a*0.6})`;fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}} // glint
+    fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
+    fx.fillStyle=rgba(C.splatGlint,a*0.6);fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}} // glint
+// ==================== END SPECTAR BLOOD BURST ====================
 
 // ---------- animated player car ----------
 // Display only: the game still decides where the car is, which way it faces and what it hits. Its video hardware
@@ -1824,6 +1874,11 @@ function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the RO
 // or $21 in that cell killed the car - including the invisible empty half of an enemy that sits between two cells, and with the car up to 7 pixels away
 // from that cell. Measured on real deaths: about half of them had the car and the enemy not overlapping at all, some with a visible gap.
 // For ENEMIES, that cell test is retired: the test below decides. For anything else in the cell (the Spectar, for now) the ROM still decides, as before.
+// v121 - A DESTROYED ENEMY IS NEVER LETHAL. When a missile hits an enemy, the ROM replaces its two cells with the "destroyed" characters $21 and $22
+// for a few frames (the page shows the shatter frames and the burst there instead). The ROM's test ($1AC4-$1ACE: "kill unless $20 or $21") let $21
+// pass but KILLED the car on $22 - so driving into the shattering enemy's second cell, up to 7 game pixels away from it (15-20 screen pixels on an
+// iPad), cost a starbuggy while the enemy was visibly exploding, and its burst then played on over GET READY. That is 1980 behaviour; the owner's
+// rule overrides it: $22 is now skipped like $21. A car death the ROM still decides is logged as "romHit" (with the character found) in ?dbg.
 //
 // HOW IT WORKS
 //  1. Shapes ("masks"): each enemy direction and each car direction gets an 8 x 8 grid of game pixels, made from the artwork itself (enemy.png's first
@@ -1912,8 +1967,9 @@ function carTouchesEnemy(){ // true if the car, as drawn, touches an enemy, as d
 {const H=m.cpu.hooks;
   H[0x1ab8]=c=>{if(FAIR_CAR_HITS&&fairReady()&&carTouchesEnemy()){dbg('fairHit');return 0x3f69;}}; // every pass: a touch = the ROM's own car-lost routine
   H[0x1ac2]=c=>{if(!FAIR_CAR_HITS||!fairReady())return;                                              // the ROM's cell test
-    const t=m.vram[((m.ram[0x2b]<<8)|m.ram[0x2a])&0x3ff];
-    if(t<0x20)return 0x2d94;}};                               // an enemy character: retired, the car carries on. Anything else: the ROM decides
+    const a=((m.ram[0x2b]<<8)|m.ram[0x2a])&0x3ff,t=m.vram[a];
+    if(t<0x20||t===0x22)return 0x2d94;                        // an enemy (the fair test above decides) or a DESTROYED enemy ($22, v121): never lethal, the car carries on
+    if(t!==0x20&&t!==0x21)dbg('romHit',{char:'$'+t.toString(16),cell:a,carX:224-m.s1x,carY:240-m.s1y});}}; // anything else: the ROM kills the car, as in 1980 (logged so ?dbg shows what it was)
 window.__fair={carTouchesEnemy,enemiesOnBoard,hitMasks,fairReady};
 
 // ---------- free cars: the first at FREE_FIRST points; then each threshold is the last plus a gap (the first 1,000, each next 1.5 times the one before) ----------
@@ -2087,74 +2143,10 @@ function bonusScreenCheck(){
 }
 let bonusLen=0;
 
-// ==================== STARBUGGY EXPLOSION: the player's starbuggy explodes like the ship in Williams Defender (1981) ====================
-// (Notes rewritten in v118; the older version history is in git.)
-// The game's own blocky green explosion pictures are never drawn (the game still runs them, so its timing is untouched). Instead, the
-// moment the starbuggy is hit: a short white flash, then EXP_N round dots fly straight out as a filled, expanding disc with a dense rim,
-// white, then yellow, orange, red and dark red (EXP_COLS), and fade out. Each dot punches a small gap in the border round the maze where
-// it flies through it; the gaps close when the next starbuggy appears.
-// SIZE: "the full radius" below = the distance at which the slowest rim dot passes the board's farthest corner from the crash (plus
-// EXP_MARGIN), so the explosion always sweeps the whole board, wherever it happens.
-// HOW IT FLIES (v118): three stages, all in BUGGY_BOOM below - a very fast burst, a sudden hard brake, then a slow drift whose speed keeps
-// halving until the dots have faded. BUGGY_BOOM.oldCurve = true brings back the v88-v117 single smooth slow-down (EXP_REACH, EXP_T0).
-// TUNING BY EYE: open the game with ?tune=boom at the end of the address: sliders for every BUGGY_BOOM number; "Preview" explodes a
-// pretend starbuggy in the middle of the board (the game carries on underneath); "Copy settings" copies the BUGGY_BOOM block with your numbers.
-// Runs on the game clock (60 steps a second; stops when paused). All storage is allocated once.
-const EXP_N=1400;          // points of light
-const EXP_RING=0.1;      // share of them in the rim (the rest fill the disc behind it, as in Defender)
-const EXP_AIM=0.8;        // share whose direction is weighted by how far the board reaches that way (the rest: any direction). In the
-                          // middle of the board that is every way almost alike; in a corner it sends most dots across the board
-                          // instead of straight off the screen, so the ring is as dense there as from the middle.
-const EXP_RIM_MIN=0.88;   // rim dots fly at 0.88-1.0 of the top speed; the others at 0-0.88 (spread evenly over the disc)
-const BUGGY_BOOM={
-  // -- stage 1: the burst --
-  fastShare:  0.15,  // share of the full radius the dots cover at top speed (0.10-0.20 = 10-20%)
-  fastS:      0.06,  // ... in this many seconds: this sets the top speed. SMALLER = FASTER burst (0.06 s = under 4 frames)
-  // -- stage 2: the brake --
-  brakeTo:    0.20,  // the speed the dots brake down to, as a share of the top speed: 0.20 = 80% slower, 0.10 = 90% slower
-  brakeS:     0.06,  // seconds the braking takes. SMALLER = more sudden (0 = instant)
-  // -- stage 3: the drift --
-  driftHalfS: 1.2,   // after the brake the speed keeps falling slowly: it HALVES every this many seconds (20% of the top speed ->
-                     //   10% -> 5% -> 2.5%...). BIGGER = drifts on faster and farther; SMALLER = settles sooner and closer in
-  // -- how long, and the fade --
-  lifeS:      4.0,   // seconds from the hit until the last dot is gone (the board waits for this, plus 0.1 s)
-  fadeS:      0,     // 0 = the dots fade with the colour table (EXP_COLS: solid until 79% of lifeS, gone at the end).
-                     //   Above 0 = instead, solid until this many seconds before the end, then fading to invisible. BIGGER = longer fade
-  fadeCurve:  1.0,   // (with fadeS above 0) 1 = steady fade. HIGHER = drops fast, then lingers faint. LOWER than 1 = stays bright, then drops
-  oldCurve:   false, // true = the old single smooth slow-down instead of the three stages (EXP_REACH, EXP_T0 below)
-};
-// With these defaults the dots reach about 41% of the full radius by 0.5 s, 58% by 1 s, 81% by 2 s and 101% by 4 s;
-// their speed is 20% of the top speed after the brake, 12% at 1 s, 7% at 2 s, 2% at 4 s.
-const EXP_REACH=1.75;     // (oldCurve only) seconds for the slowest rim dot to pass the farthest corner of the board
-const EXP_T0=0.01;        // (oldCurve only) the drag: speed at time t is the opening speed x EXP_T0/(EXP_T0+t). Smaller = harder burst, longer crawl
-const EXP_MARGIN=8;      // ... by this many game pixels
-// v100 (the user: the dots were too big, then too small - "more medium, and less square, more round, like a + arrangement"): each dot is now a PLUS,
-// 5 cells: a centre cell, one above, below, left and right (corners empty). Small pluses dither to a round dot where a square stays square, and
-// the car's death can no longer be mistaken for the enemy's burst (little squares, EEX_DOT).
-//   EXP_PLUS_CELL = one cell's size in game pixels; the plus is 3 cells across (and 3 high). It is rounded to whole overlay pixels (at least 1) so
-//   the arms stay crisp: cell = max(1, round(EXP_PLUS_CELL x FXS)). FXS (overlay pixels per game pixel) is 3 on a small window, 5-6 on an iPad.
-//   Plus size across, in overlay pixels, and the ink (pixels lit) against the old squares:
-//     FXS 3: cell 2 -> 6 px across, 20 px lit    (v99 square 1.5: 5 px, 25 lit;  the user's last edit, 1.0: 3 px, 9 lit)
-//     FXS 4: cell 2 -> 6 px across, 20 lit       (v99 6 px, 36 lit;  edit 4 px, 16 lit)
-//     FXS 5: cell 3 -> 9 px across, 45 lit       (v99 8 px, 64 lit;  edit 5 px, 25 lit)
-//     FXS 6: cell 3 -> 9 px across, 45 lit       (v99 9 px, 81 lit;  edit 6 px, 36 lit)
-//   i.e. between the v99 size and the last, too-small edit, and rounder than either. EXP_PLUS_CELL 0.4 is a little smaller, 0.6 a little bigger.
-const EXP_PLUS_CELL=0.825;  // v100: one cell of the plus, game pixels (the plus is 3 cells across) - no longer drawn (v106 draws round dots, EXP_ROUND)
-// v106 (R2DHue: round dots for the car's explosion, square ones for the red enemies): every point of light is a round, shaded white dot -
-// the user's own sphere art, expdot.png - drawn EXP_ROUND game pixels across and tinted with the explosion's colour of the moment (white,
-// then yellow, orange, red), so it ages exactly as the plus signs did. Across: FXS 3 -> 7 px, 4 -> 9, 5 -> 11, 6 -> 14 (the plus was 6/9/12/15).
-// At 7 px a round dot comes out as a rounded, plus-like cluster of pixels by itself. If expdot.png is missing, plain round dots are drawn.
-// v112: expdot.png is now the user's white_dot_128x128.png, a solid white disc (no shading): flat white, then flat yellow, orange, red as it
-// ages. expDot halves it step by step to the dot's size before the last resize, so its edge stays round at every FXS.
-const EXP_ROUND=1.75;      // diameter of a dot, game pixels. Safe: 1.5-3
-const EXP_DOT=2.0;        // v99's square dot size, game pixels: no longer drawn (v100 draws a plus, EXP_PLUS_CELL); kept for EEX_DOT's reference
-const EXP_FLASH=9;        // frames of the opening flash (0 = none)
-const EXP_FLASH_ALPHA=0.5;
-const EXP_HOLE=0.825;         // gap a dot punches in the border, game pixels along it (2 = the dot's own size, but then half the border is gone after a death in the middle)
-const EXP_HIDE_BLOCKY=true; // false brings back the game's own green explosion pictures
-// colour over its life (0..1 of BUGGY_BOOM.lifeS): [time, r, g, b, alpha] - from the Defender clips (the alpha is used unless BUGGY_BOOM.fadeS is above 0)
-const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],[0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
-// ---- v89: the border around the maze - the user's fuchsia frame with rounded corners (boundary.png) instead of the game's 1-pixel cyan line ----
+// ==================== BOARD FRAME: the fuchsia border round the maze ====================
+// (v120: moved out of the starbuggy explosion's section into its own. It is not part of any explosion; the player explosion only
+// punches gaps in it, through playerExplosionCutsFrame() / playerExplosionCutFrameGaps() / playerExplosionFrameRebuilt().)
+// v89: the user's fuchsia frame with rounded corners (boundary.png) instead of the game's 1-pixel cyan line.
 // The game still writes its cyan line (characters in the maze's edge cells); the page leaves those pixels blue (frameHideRom) and
 // draws this frame on the overlay instead, smooth at the overlay's resolution. From boundary.png (1178 x 1165 px box, cropped):
 // colour #D52EE1, stroke 7.5 px = 0.64% of its width, outer corner radius 25 px = 2.1% of its width; in the game that is a 1.5 px
@@ -2162,15 +2154,13 @@ const EXP_COLS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,
 // 24). The game's own line leaves the outermost lanes 9 (its pixel sits in the lane), and the user's overlay screenshot had them
 // 10 / 12.3 / 10.1 / 11.1 (left / right / top / bottom). So the frame's INNER edge is put exactly 10 px out from the outer buildings
 // on all four sides (FRAME.L/T/R/B, overlay coordinates: x 7..233, y 23..249, a 226-px square round the maze's centre (120, 136)), and the
-// stroke goes outward from there (to 5.5 / 21.5 / 234.5 / 250.5, up to 1.5 px past where the cyan line was). Cars and enemies are 8 x 8
+// stroke goes outward from there (to 5.5 / 21.5 / 234.5 / 250.5, up to 1.5 px past where the cyan line was). Starbuggies and enemies are 8 x 8
 // and drive 1 px off the frame, so in a corner turn their square's outer corner is 1 px in from both edges: an inner corner radius up
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
-// v100: restored to exactly v89-v99. (An overnight edit had moved T to 20, R to 180, W to 2.0 and RI to 4.0: the lines no longer met - the
-// frame's right side sat 53 px inside, which also made frameHideRom's fixed cyan-line columns miss. The fixed numbers belong together with
-// frameHideRom (x 7 and 232, y 23 and 248), BORDER and the burst's frameHit: change them only as a set.)
+// The fixed numbers belong together with frameHideRom (x 7 and 232, y 23 and 248) and BORDER: change them only as a set.
 const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[255,21,227]}; // inner edges, stroke width, inner corner radius (game px), colour
-const FRAME_ON=true; // false: the game's own cyan line (and gaps punched in it as in v86-v88 are then not shown)
+const FRAME_ON=true; // false: the game's own cyan line (and the player explosion's gaps are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
 function frameHit(cx,cy,c,s){const b=BORDER,r=b.RC;
@@ -2185,164 +2175,356 @@ function framePath(g,S){const b=BORDER,r=b.RC;g.beginPath();g.moveTo((b.L+r)*S,b
   g.lineTo(b.R*S,(b.B-r)*S);g.arcTo(b.R*S,b.B*S,(b.R-r)*S,b.B*S,r*S);g.lineTo((b.L+r)*S,b.B*S);g.arcTo(b.L*S,b.B*S,b.L*S,(b.B-r)*S,r*S);
   g.lineTo(b.L*S,(b.T+r)*S);g.arcTo(b.L*S,b.T*S,(b.L+r)*S,b.T*S,r*S);g.closePath();}
 function frameBuild(){frameC.width=240*FXS;frameC.height=256*FXS;const g=frameG;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,frameC.width,frameC.height);
-  framePath(g,FXS);g.lineWidth=FRAME.W*FXS;g.strokeStyle=`rgb(${FRAME.RGB[0]},${FRAME.RGB[1]},${FRAME.RGB[2]})`;g.stroke();frameFXS=FXS;expHP.fill(0);frameCut=0;}
+  framePath(g,FXS);g.lineWidth=FRAME.W*FXS;g.strokeStyle=`rgb(${FRAME.RGB[0]},${FRAME.RGB[1]},${FRAME.RGB[2]})`;g.stroke();frameFXS=FXS;frameCut=0;
+  playerExplosionFrameRebuilt();} // a whole frame again: any gaps still due are cut afresh
 function frameHideRom(img){ // the game's cyan line around the maze is left out of its picture (the fuchsia frame replaces it)
   if(!FRAME_ON||!boardUp())return;const line=(0xff000000|(m.palette[5][2]<<16)|(m.palette[5][1]<<8)|m.palette[5][0])>>>0,bg=0xff000000|(m.palette[7][2]<<16)|(m.palette[7][1]<<8)|m.palette[7][0];
   for(let x=7;x<=232;x++)for(const y of [23,248]){const j=y*256+x+8;if(img[j]>>>0===line)img[j]=bg;}
   for(let y=23;y<=248;y++)for(const x of [7,232]){const j=y*256+x+8;if(img[j]>>>0===line)img[j]=bg;}}
-function drawFrame(){ // on the overlay, under everything else; gaps that are due are cut first
-  if(!FRAME_ON||!boardUp())return;if(frameFXS!==FXS||(frameCut&&!(boom&&boom.holes)))frameBuild();
-  if(boom&&boom.holes){const t=boom.f/60,g=frameG,S=FXS,hl=EXP_HOLE*S,hw=(FRAME.W+1)*S;g.globalCompositeOperation='destination-out';g.fillStyle='#000';
-    for(let i=0;i<EXP_N;i++){if(expHP[i]||expHT[i]>t)continue;expHP[i]=1;frameCut++;g.setTransform(Math.cos(expHA[i]),Math.sin(expHA[i]),-Math.sin(expHA[i]),Math.cos(expHA[i]),expHX[i]*S,expHY[i]*S);g.fillRect(-hl/2,-hw/2,hl,hw);}
-    g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';}
+function drawFrame(){ // on the overlay, under everything else; gaps the player explosion has due are cut first
+  if(!FRAME_ON||!boardUp())return;if(frameFXS!==FXS||(frameCut&&!playerExplosionCutsFrame()))frameBuild();
+  frameCut+=playerExplosionCutFrameGaps(frameG,FXS);
   fx.setTransform(1,0,0,1,0,0);fx.drawImage(frameC,0,0);}
-const EXP_BINS=90,expCDF=new Float32Array(EXP_BINS),expDX=new Float32Array(EXP_N),expDY=new Float32Array(EXP_N),expHT=new Float32Array(EXP_N),expHX=new Float32Array(EXP_N),expHY=new Float32Array(EXP_N),expHA=new Float32Array(EXP_N),expHP=new Uint8Array(EXP_N);
-const EXP_LUT=(()=>{const n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<EXP_COLS.length-2&&EXP_COLS[k+1][0]<u)k++;
-  const a=EXP_COLS[k],b=EXP_COLS[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
+// ==================== END BOARD FRAME ====================
+
+
+// ==================== PLAYER (STARBUGGY) EXPLOSION ====================
+// (v120: rewritten from scratch. Every earlier note about this explosion - BUGGY_BOOM, EXP_REACH, EXP_T0, the plus-shaped dots,
+// EXP_DOT, "oldCurve" - is retired; the history is in git.)
+//
+// SELF-CONTAINED. Every setting this explosion uses is in this section, and nothing in here reads the settings of any other explosion
+// (the Spectar's blood burst, the red enemy explosion). No other explosion reads anything in here. Changing a number below changes this
+// explosion and nothing else. Its only contacts outside are: the BOARD FRAME (the dots punch gaps in it), the game clock, and the
+// death sequence further down (it starts this explosion, and holds the board still for PLAYER_EXPLOSION_TOTAL_MS + 0.1 s).
+//
+// WHAT YOU SEE: the starbuggy is hit and blinks white (DEATH_BLINKS, in the death sequence), then: a short white flash over the whole
+// board, and PLAYER_EXPLOSION_DOT_NUMBER round dots shoot out of the starbuggy in every direction (all 360 degrees) as a filled,
+// expanding disc with a denser rim. They change colour as they age - white, yellow, orange, red, dark red (PLAYER_EXPLOSION_COLOURS) -
+// and fade out WHILE STILL MOVING: no dot ever comes to a stop and hangs in the air. Where a dot crosses the fuchsia frame it punches a
+// small gap in it; the gaps heal when the next starbuggy appears. The game's own blocky green explosion pictures are not drawn (the game
+// still runs them, so its timing is untouched).
+//
+// "THE FULL RADIUS" (= 100%): the distance the explosion must cover so that even its slowest rim dot passes the corner of the board
+// farthest from the crash (plus PLAYER_EXPLOSION_EDGE_MARGIN). It is worked out afresh for every crash, so the explosion always sweeps
+// the whole board: a crash in a corner gets a bigger full radius (and faster dots) than one in the middle. All the percentages below
+// are percentages of this full radius.
+//
+// HOW THE DOTS MOVE: three stages, one after the other. Every dot follows the same timing (only its distance share differs), so the
+// disc keeps its shape as it grows.
+//
+//    speed
+//      |########
+//      |########  1. FAST ZONE: top speed, held steady. The dots cover PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT of the full radius
+//      |########     in PLAYER_EXPLOSION_FAST_ZONE_MS milliseconds. Top speed = that distance / that time.
+//      |########\
+//      |         \   2. BRAKE: the speed drops in a straight line over PLAYER_EXPLOSION_BRAKE_MS (0 = an instant drop).
+//      |          \
+//      |           ''''----.....      3. DRIFT: the dots keep slowing, every frame, all the way to the end. At the instant they
+//      |                        '''--..   vanish they are still moving at PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT of the speed the
+//      |                               '-  drift began with. PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE sets how the slowdown is spread out.
+//      +--------------------------------------> time
+//      |<-- fast -->|<brake>|<----------- drift ----------->|
+//      |<------------- PLAYER_EXPLOSION_TOTAL_MS ------------>|
+//
+// THE BRAKE IS WORKED OUT FOR YOU. You set where the fast zone ends (its radius %) and how long it takes (its ms). The code then
+// chooses the drift's starting speed so that the dots cover exactly the REST of the full radius in the REST of the time: the fast zone
+// is always exactly your share of the radius, and the explosion always ends exactly at 100%. So how deep the brake is (how much speed
+// the dots lose) is a RESULT of your numbers, not a separate dial - open ?tune=boom and the panel prints it live ("brake: speed drops
+// 88%"). The rule that decides it: the brake is deep when the fast zone's share of the RADIUS is much bigger than its share of the TIME.
+//   With the other defaults (TOTAL 4000 ms, BRAKE 30 ms, END SPEED 5%, CURVE 1.0) and a 15% fast zone:
+//     FAST_ZONE_MS   30 (0.75% of the time) -> speed drops ~93%     the hardest brake
+//     FAST_ZONE_MS   60 (1.5%)              -> speed drops ~84%     (the default)
+//     FAST_ZONE_MS  100 (2.5%)              -> speed drops ~73%
+//     FAST_ZONE_MS  200 (5%)                -> speed drops ~44%     barely a brake: it reads as one smooth slow-down
+//     FAST_ZONE_MS  400 (10%)               -> no brake at all (the drift would have to start FASTER than the fast zone; the panel says so)
+//   So "10-20% of the radius in 10-20% of the time" cannot give a sudden brake: for a violent burst followed by a sudden slow drift, keep
+//   the fast zone's time share far below its radius share (60 ms for 15% of the radius is about a tenth).
+//
+// TUNING BY EYE: open the game with ?tune=boom (or ?tune=player) at the end of the address. Sliders for every setting in
+// PLAYER_EXPLOSION; "Preview" explodes a pretend starbuggy in the middle of the board (the game carries on underneath); the line under
+// the buttons shows the brake and speeds those numbers produce; "Copy settings" copies the whole PLAYER_EXPLOSION block below with your
+// numbers in it, ready to paste over it here. Slider changes apply from the next explosion.
+// With the defaults the dots are at 15% of the full radius after 60 ms, ~19% after 90 ms (the brake is done), 35% at 0.5 s, 51% at 1 s,
+// 77% at 2 s, 93% at 3 s, 100% at 4 s.
+//
+// ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
+const PLAYER_EXPLOSION={
+  // ---- the whole explosion ----
+  PLAYER_EXPLOSION_TOTAL_MS:                4000,  // milliseconds from the burst to the instant the last dot vanishes (the board waits for this +0.1 s).
+                                                   //   ↑ longer: every stage stretches and the drift is slower. ↓ shorter: quicker, faster drift.
+  // ---- stage 1: the fast zone (the "nucleus") ----
+  PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT:  15,  // how far the dots fly at top speed, as a percentage of the full radius: 10 = 10%, 15 = 15%, 20 = 20%.
+                                                   //   ↑ the ultra-fast zone reaches farther out (and, for the same time, its top speed is higher).
+                                                   //   ↓ a smaller nucleus. Sensible: 5-30.
+  PLAYER_EXPLOSION_FAST_ZONE_MS:              60,  // milliseconds the dots take to cross the fast zone. THIS IS THE TOP-SPEED DIAL, and it runs backwards:
+                                                   //   ↓ SMALLER = FASTER (30 is twice as fast as 60). ↑ BIGGER = SLOWER (and the brake gets shallower,
+                                                   //   see the table above). 60 ms is under 4 frames. Sensible: 20-150.
+  // ---- stage 2: the brake ----
+  PLAYER_EXPLOSION_BRAKE_MS:                  30,  // milliseconds the braking takes, from top speed down to the drift speed.
+                                                   //   ↓ SMALLER = more sudden (0 = an instant drop). ↑ BIGGER = a softer, more visible slow-down.
+                                                   //   Sensible: 0-150. (One frame is about 17 ms.)
+  // ---- stage 3: the drift ----
+  PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT:    5,  // the dots' speed at the instant they vanish, as a percentage of the speed the drift STARTED at.
+                                                   //   ↓ SMALLER = closer to a standstill when they vanish (but never 0: the code keeps at least 0.5,
+                                                   //   so no dot ever hangs still). ↑ BIGGER = still visibly travelling when they go
+                                                   //   (100 = no slow-down at all during the drift). Sensible: 1-20.
+  PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE:     1.0,  // HOW the drift loses its speed (it always loses it continuously, from start to end):
+                                                   //   1.0 = steady: the speed falls by the same amount every frame (a straight line down).
+                                                   //   BELOW 1 (0.7, 0.5, 0.3) = the dots hold their drift speed longer and the slowdown gets STRONGER and
+                                                   //     stronger toward the end ("losing momentum at an increasing rate"); they are still clearly moving as
+                                                   //     the fade begins, then brake hard as they vanish. The drift also starts a little slower (deeper brake).
+                                                   //   ABOVE 1 (1.5, 2, 3) = most of the drift speed goes soon after the brake, then the slowdown eases off
+                                                   //     and the dots creep, nearly still, for a long time (like friction; closer to Defender). The drift
+                                                   //     starts a little faster (shallower brake), because it must make up the distance early.
+                                                   //   Sensible: 0.3-3.
+  // ---- the fade ----
+  PLAYER_EXPLOSION_FADE_OUT_MS:                0,  // 0 = the dots fade with the colour table (PLAYER_EXPLOSION_COLOURS: solid until 79% of the time,
+                                                   //   then fading to invisible as they turn dark red). Above 0 = they stay solid until this many ms before
+                                                   //   the end, then fade over those ms. ↑ a longer, more gradual fade. ↓ a shorter, later one.
+  PLAYER_EXPLOSION_FADE_OUT_CURVE:           1.0,  // (only with FADE_OUT_MS above 0) 1 = a steady fade. ↑ ABOVE 1 = drops fast, then lingers faint.
+                                                   //   ↓ BELOW 1 = stays bright, then drops near the end.
+  // ---- the dots ----
+  PLAYER_EXPLOSION_DOT_NUMBER:              1400,  // how many dots. ↑ denser (and more work for the iPad). ↓ sparser. Up to PLAYER_EXPLOSION_MAX_DOTS.
+  PLAYER_EXPLOSION_DOT_SIZE:                1.75,  // each dot's diameter in game pixels (the board is 240 wide). ↑ bigger dots. ↓ smaller. Sensible: 1.5-3.
+  PLAYER_EXPLOSION_RIM_DOT_PERCENT:           10,  // percentage of the dots that make up the dense rim (the outer ring); the rest fill the disc behind it.
+                                                   //   ↑ a stronger ring, emptier inside. ↓ a weaker ring, fuller disc. 0-100.
+  PLAYER_EXPLOSION_RIM_START_PERCENT:         88,  // the rim dots travel 88-100% as far as the farthest dot; the filling dots 0-88%.
+                                                   //   ↑ (towards 100) a thinner, sharper ring. ↓ a thicker, softer ring. Sensible: 70-98.
+  PLAYER_EXPLOSION_AIM_ACROSS_BOARD_PERCENT:  80,  // percentage of the dots aimed where the board is (more of them where the board reaches farther);
+                                                   //   the rest go any way at random. From the middle of the board it makes no difference; from a corner it
+                                                   //   sends most dots across the board instead of straight off the screen. ↑ more across the board. ↓ more even.
+  PLAYER_EXPLOSION_EDGE_MARGIN:                8,  // game pixels the slowest rim dot travels PAST the farthest corner by the end. ↑ the explosion overshoots
+                                                   //   the board more (and everything is a bit faster). ↓ it only just reaches the far corner.
+  // ---- the opening flash, and the gaps in the frame ----
+  PLAYER_EXPLOSION_FLASH_FRAMES:               9,  // frames (60 a second) of the white flash over the whole board at the start. 0 = no flash.
+  PLAYER_EXPLOSION_FLASH_OPACITY:            0.5,  // how solid the flash is: 0 = invisible, 1 = solid white. ↑ brighter.
+  PLAYER_EXPLOSION_BORDER_GAP_SIZE:        0.825,  // length of the gap each dot punches in the fuchsia frame, in game pixels. ↑ bigger gaps (2 = the dot's
+                                                   //   own size, but then half the frame is gone after a crash in the middle). ↓ smaller. 0 = no gaps.
+};
+const PLAYER_EXPLOSION_MAX_DOTS=6000;          // the most dots PLAYER_EXPLOSION_DOT_NUMBER can ask for (the storage is made once, at this size)
+const PLAYER_EXPLOSION_HIDE_GAME_BLOCKS=true;  // true = the game's own blocky green explosion pictures are hidden (this explosion replaces them)
+// Colour over the explosion's life: [time (0 = the burst, 1 = PLAYER_EXPLOSION_TOTAL_MS), red, green, blue, opacity] - from the Defender
+// clips. The opacity column is the fade (unless PLAYER_EXPLOSION_FADE_OUT_MS is above 0, which then decides the fade instead).
+const PLAYER_EXPLOSION_COLOURS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],
+  [0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
+
+// ---- the workings (no settings below this line) ----
+const PE=PLAYER_EXPLOSION; // short name inside this section only
+const PEX_BINS=90,pexCDF=new Float32Array(PEX_BINS); // how far the board reaches in each of 90 directions (for AIM_ACROSS_BOARD)
+const pexDX=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexDY=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS); // each dot: direction x its distance share (0..1)
+const pexGapT=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapX=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapY=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),
+  pexGapA=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapDone=new Uint8Array(PLAYER_EXPLOSION_MAX_DOTS); // each dot: when / where / at what angle it crosses the frame, and whether its gap is cut
+const PEX_LUT=(()=>{const C=PLAYER_EXPLOSION_COLOURS,n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<C.length-2&&C[k+1][0]<u)k++;
+  const a=C[k],b=C[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
   o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
-let boom=null; // {x,y,v,f,holes}: x,y the centre (canvas coords), v the distance a dot of speed 1 has gone by EXP_REACH, f game frames since the hit
-// how far a dot has flown after t seconds, as a share of the full radius (see BUGGY_BOOM): the three stages, or the old smooth curve
-const expG=t=>Math.log(1+t/EXP_T0),EXP_G1=expG(EXP_REACH);
-function boomP(t){
-  const B=BUGGY_BOOM;if(B.oldCurve)return expG(Math.max(0,t))/EXP_G1;
-  t=Math.max(0,t);const tf=Math.max(0.001,B.fastS),v0=B.fastShare/tf,tb=Math.max(0,B.brakeS),b=B.brakeTo; // v0: top speed, full radii per second
-  if(t<=tf)return v0*t;                                                     // stage 1: top speed
-  const tau=t-tf;if(tb>0&&tau<=tb)return B.fastShare+v0*(tau-(1-b)*tau*tau/(2*tb)); // stage 2: the speed falls steadily from v0 to b x v0
-  const h=Math.max(0.01,B.driftHalfS);                                        // stage 3: b x v0, halving every h seconds
-  return B.fastShare+v0*(1+b)/2*tb+b*v0*h/Math.LN2*(1-Math.pow(2,-(tau-tb)/h));}
-function boomK(t){return boom?boom.v*boomP(t):0;} // the distance a dot of speed share 1 has gone at t
-function expTimeAt(q){ // the time at which the dots have flown share q of the full radius (boomP only grows, so halve the interval)
-  if(q>=boomP(BUGGY_BOOM.lifeS))return 1e9;let lo=0,hi=BUGGY_BOOM.lifeS;for(let k=0;k<30;k++){const mid=(lo+hi)/2;if(boomP(mid)<q)lo=mid;else hi=mid;}return hi;}
-const boomState={x:0,y:0,v:0,f:0,on:false,holes:false};
-function boomStart(cx,cy){ // the car has just been hit at (cx,cy)
+// The three stages, worked out from the settings. Distances are shares of the full radius (1 = 100%); times are seconds; speeds are
+// full radii per second. v0 = top speed, v1 = the drift's starting speed (chosen so the explosion ends at exactly 100%).
+function playerExplosionPlan(){
+  const cl=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  const T=Math.max(0.2,PE.PLAYER_EXPLOSION_TOTAL_MS/1000);
+  const F=cl(PE.PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT/100,0.001,0.95);
+  const tf=cl(PE.PLAYER_EXPLOSION_FAST_ZONE_MS/1000,0.001,T*0.9);
+  const tb=cl(PE.PLAYER_EXPLOSION_BRAKE_MS/1000,0,Math.max(0,T-tf-0.05));
+  const td=T-tf-tb,v0=F/tf;
+  const e=cl(PE.PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT/100,0.005,1),c=cl(PE.PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE,0.1,10);
+  const I=e+(1-e)/(c+1); // the drift's average speed, as a share of its starting speed
+  // fast zone + brake + drift = 1:   F + (v0+v1)/2 x tb + v1 x td x I = 1
+  let v1=(1-F-v0*tb/2)/(tb/2+td*I),note='';
+  if(v1>v0){v1=v0;note='NO BRAKE: the fast zone is too slow to leave the drift less to do - make FAST_ZONE_MS smaller (or the radius % bigger). The dots fall short of the full radius.';}
+  else if(v1<v0*0.002){v1=v0*0.002;note='The fast zone + brake already go past 100%: the dots overshoot the board. Make BRAKE_MS or the radius % smaller.';}
+  return {T,F,tf,tb,td,v0,v1,e,c,note};}
+// how far the dots have flown t seconds after the burst, as a share of the full radius, following plan P
+function playerExplosionDistance(t,P){
+  if(t<=0)return 0;if(t<=P.tf)return P.v0*t;                                       // 1. fast zone: steady top speed
+  let d=P.F;t-=P.tf;
+  if(t<P.tb)return d+P.v0*t-(P.v0-P.v1)*t*t/(2*P.tb);                              // 2. brake: speed falls in a straight line, v0 -> v1
+  d+=(P.v0+P.v1)/2*P.tb;t-=P.tb;
+  const s=Math.min(1,t/P.td),e=P.e,c=P.c;                                          // 3. drift: speed = v1 x (e + (1-e) x (1-s)^c), s = 0..1
+  d+=P.v1*P.td*(e*s+(1-e)*(1-Math.pow(1-s,c+1))/(c+1));
+  if(t>P.td)d+=P.v1*e*(t-P.td);                                                    // (after the end: only the gap timing looks here)
+  return d;}
+function playerExplosionSpeed(t,P){ // full radii per second at t (for the ?tune panel's read-out)
+  if(t<=P.tf)return P.v0;t-=P.tf;if(t<P.tb)return P.v0-(P.v0-P.v1)*t/P.tb;t-=P.tb;
+  const s=Math.min(1,t/P.td);return P.v1*(P.e+(1-P.e)*Math.pow(1-s,P.c));}
+let boom=null; // the explosion in progress (null = none): {x,y} centre (game px), v the full radius (game px), f game frames since the burst, P its plan, n its dots, on, holes
+const boomState={x:0,y:0,v:0,f:0,P:null,n:0,on:false,holes:false};
+function playerExplosionTimeAt(q){ // seconds until the dots have flown share q of the full radius (the distance only grows, so halve the interval)
+  const P=boom.P;if(q>=playerExplosionDistance(P.T,P))return 1e9;let lo=0,hi=P.T;
+  for(let k=0;k<30;k++){const mid=(lo+hi)/2;if(playerExplosionDistance(mid,P)<q)lo=mid;else hi=mid;}return hi;}
+function playerExplosionStart(cx,cy){ // the starbuggy has just exploded at (cx,cy), game pixels
   const b=BORDER;let D=0;for(const [px,py] of [[b.L,b.T],[b.R,b.T],[b.L,b.B],[b.R,b.B]])D=Math.max(D,Math.hypot(px-cx,py-cy));
-  const v=(D+EXP_MARGIN)/EXP_RIM_MIN; // the full radius for a dot of speed share 1: the slowest rim dot (share EXP_RIM_MIN) then passes the farthest corner
-  let tot=0;for(let k=0;k<EXP_BINS;k++){const a=(k+0.5)/EXP_BINS*Math.PI*2,c=Math.cos(a),s=Math.sin(a); // how far the board reaches each way
-    const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;tot+=Math.max(0,Math.min(tx,ty));expCDF[k]=tot;}
-  const aim=()=>{const q=Math.random()*tot;let k=0;while(k<EXP_BINS-1&&expCDF[k]<q)k++;return (k+Math.random())/EXP_BINS*Math.PI*2;};
-  for(let i=0;i<EXP_N;i++){const a=(tot>0&&Math.random()<EXP_AIM)?aim():Math.random()*Math.PI*2,fr=i<EXP_N*EXP_RING?EXP_RIM_MIN+(1-EXP_RIM_MIN)*Math.random():EXP_RIM_MIN*Math.sqrt(Math.random());
-    const c=Math.cos(a),s=Math.sin(a);expDX[i]=c*fr;expDY[i]=s*fr;
-    // where (and when) this dot crosses the frame round the maze: that is where it punches its gap
-    const [d,hx,hy,ha]=frameHit(cx,cy,c,s);expHT[i]=fr>0?expTimeAt(d/(fr*v)):1e9;expHX[i]=hx;expHY[i]=hy;expHA[i]=ha;}
-  expHP.fill(0);if(frameCut)frameFXS=0; // a fresh frame for the new death
-  Object.assign(boomState,{x:cx,y:cy,v,f:0,on:true,holes:true});boom=boomState;
+  const rimMin=Math.min(0.999,Math.max(0.01,PE.PLAYER_EXPLOSION_RIM_START_PERCENT/100));
+  const v=(D+PE.PLAYER_EXPLOSION_EDGE_MARGIN)/rimMin; // the full radius: the slowest rim dot (share rimMin) then passes the farthest corner
+  const n=Math.max(1,Math.min(PLAYER_EXPLOSION_MAX_DOTS,Math.round(PE.PLAYER_EXPLOSION_DOT_NUMBER)));
+  const rimN=n*Math.max(0,Math.min(1,PE.PLAYER_EXPLOSION_RIM_DOT_PERCENT/100)),aimP=Math.max(0,Math.min(1,PE.PLAYER_EXPLOSION_AIM_ACROSS_BOARD_PERCENT/100));
+  Object.assign(boomState,{x:cx,y:cy,v,f:0,P:playerExplosionPlan(),n,on:true,holes:true});boom=boomState;
+  let tot=0;for(let k=0;k<PEX_BINS;k++){const a=(k+0.5)/PEX_BINS*Math.PI*2,c=Math.cos(a),s=Math.sin(a); // how far the board reaches each way
+    const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;tot+=Math.max(0,Math.min(tx,ty));pexCDF[k]=tot;}
+  const aim=()=>{const q=Math.random()*tot;let k=0;while(k<PEX_BINS-1&&pexCDF[k]<q)k++;return (k+Math.random())/PEX_BINS*Math.PI*2;};
+  for(let i=0;i<n;i++){const a=(tot>0&&Math.random()<aimP)?aim():Math.random()*Math.PI*2,fr=i<rimN?rimMin+(1-rimMin)*Math.random():rimMin*Math.sqrt(Math.random());
+    const c=Math.cos(a),s=Math.sin(a);pexDX[i]=c*fr;pexDY[i]=s*fr;
+    const [d,hx,hy,ha]=frameHit(cx,cy,c,s);pexGapT[i]=fr>0?playerExplosionTimeAt(d/(fr*v)):1e9;pexGapX[i]=hx;pexGapY[i]=hy;pexGapA[i]=ha;} // where and when it crosses the frame
+  pexGapDone.fill(0);if(frameCut)frameFXS=0; // a whole frame again for the new explosion
 }
-function boomTick(){ // once per game step, frozen or not
+function playerExplosionTick(){ // once per game step, frozen or not
   if(!boom)return;boom.f++;
-  if(boom.f>BUGGY_BOOM.lifeS*60)boom.on=false;
-  if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // next car on the board (or the board gone): the border is whole again
+  if(boom.f>boom.P.T*60)boom.on=false;
+  if(!boom.on&&(alive()||!boardUp())){boom.holes=false;boom=null;} // the next starbuggy is on the board (or the board is gone): the frame heals
 }
-TUNERS.boom={title:'Starbuggy explosion',obj:BUGGY_BOOM,block:'BUGGY_BOOM',
-  ranges:{fastShare:[0.01,0.6,0.005],fastS:[0.01,0.5,0.005],brakeTo:[0.01,1,0.01],brakeS:[0,0.5,0.005],driftHalfS:[0.05,5,0.05],lifeS:[0.5,8,0.1],fadeS:[0,8,0.05],fadeCurve:[0.1,8,0.05]},
-  preview:()=>boomStart(120,136),busy:()=>!!(boom&&boom.on)};  // explodes a pretend starbuggy in the middle; the game carries on underneath
-const expDotImg=new Image();expDotImg.src='expdot.png';const expDotCache=new Map(); // [size|colour] -> the tinted dot, made once
-function expDot(D,col){const key=D+'|'+col;let c=expDotCache.get(key);if(c)return c;
+// the BOARD FRAME's three calls into this explosion
+function playerExplosionCutsFrame(){return !!(boom&&boom.holes);}
+function playerExplosionFrameRebuilt(){pexGapDone.fill(0);}
+function playerExplosionCutFrameGaps(g,S){ // cuts the gaps of the dots that have reached the frame by now; returns how many it cut
+  if(!boom||!boom.holes||PE.PLAYER_EXPLOSION_BORDER_GAP_SIZE<=0)return 0;const t=boom.f/60,hl=PE.PLAYER_EXPLOSION_BORDER_GAP_SIZE*S,hw=(FRAME.W+1)*S;let n=0;
+  g.globalCompositeOperation='destination-out';g.fillStyle='#000';
+  for(let i=0;i<boom.n;i++){if(pexGapDone[i]||pexGapT[i]>t)continue;pexGapDone[i]=1;n++;
+    g.setTransform(Math.cos(pexGapA[i]),Math.sin(pexGapA[i]),-Math.sin(pexGapA[i]),Math.cos(pexGapA[i]),pexGapX[i]*S,pexGapY[i]*S);g.fillRect(-hl/2,-hw/2,hl,hw);}
+  g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';return n;}
+// the dot picture: expdot.png (the user's white disc), tinted to the colour of the moment; made once per size and colour
+const pexDotImg=new Image();pexDotImg.src='expdot.png';const pexDotCache=new Map();
+function playerExplosionDot(D,col){const key=D+'|'+col;let c=pexDotCache.get(key);if(c)return c;
   c=document.createElement('canvas');c.width=c.height=D;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-  if(expDotImg.complete&&expDotImg.naturalWidth){let src=expDotImg,w=expDotImg.naturalWidth; // v112: halve step by step down to the dot's size first, so a big source keeps a clean round edge
+  if(pexDotImg.complete&&pexDotImg.naturalWidth){let src=pexDotImg,w=pexDotImg.naturalWidth; // halve step by step down to the dot's size first, so the edge stays round
     while(w>=D*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const hg=h.getContext('2d');hg.imageSmoothingEnabled=true;hg.imageSmoothingQuality='high';hg.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;}
-    g.drawImage(src,0,0,w,w,0,0,D,D);g.globalCompositeOperation='multiply';g.fillStyle=col;g.fillRect(0,0,D,D); // tint, keeping the shading
-    g.globalCompositeOperation='destination-in';g.drawImage(src,0,0,w,w,0,0,D,D);}                                                                         // and its round outline
-  else{g.fillStyle=col;g.beginPath();g.arc(D/2,D/2,D/2,0,Math.PI*2);g.fill();}
-  if(expDotImg.complete&&expDotImg.naturalWidth)expDotCache.set(key,c);return c;}
-function drawBoom(){ // the points of light, on top of everything
-  if(!boom||!boom.on)return;const t=(boom.f+Math.min(1,acc*0.06))/60,u=t/BUGGY_BOOM.lifeS;if(u>=1)return;const K=boomK(t);
+    g.drawImage(src,0,0,w,w,0,0,D,D);g.globalCompositeOperation='multiply';g.fillStyle=col;g.fillRect(0,0,D,D); // tint
+    g.globalCompositeOperation='destination-in';g.drawImage(src,0,0,w,w,0,0,D,D);}                             // keep its round outline
+  else{g.fillStyle=col;g.beginPath();g.arc(D/2,D/2,D/2,0,Math.PI*2);g.fill();} // expdot.png missing: a plain round dot
+  if(pexDotImg.complete&&pexDotImg.naturalWidth)pexDotCache.set(key,c);return c;}
+function playerExplosionDraw(){ // the dots, on top of everything
+  if(!boom||!boom.on)return;const P=boom.P,t=(boom.f+Math.min(1,acc*0.06))/60,u=t/P.T;if(u>=1)return;
+  const K=boom.v*playerExplosionDistance(t,P); // game pixels flown by a dot of distance share 1
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
-  if(boom.f<EXP_FLASH){fx.fillStyle=`rgba(255,255,255,${EXP_FLASH_ALPHA})`;fx.fillRect(0,0,W,H);}
-  const lut=EXP_LUT[Math.min(127,Math.round(u*127))],col=lut[0],fadeIn=BUGGY_BOOM.lifeS-BUGGY_BOOM.fadeS; // the colour always follows EXP_COLS
-  const al=BUGGY_BOOM.fadeS>0?(t<fadeIn?1:Math.pow(Math.max(0,1-(t-fadeIn)/BUGGY_BOOM.fadeS),BUGGY_BOOM.fadeCurve)):lut[1];if(al<=0.004)return; // the fade: BUGGY_BOOM.fadeS, or the table's
-  // v106: every dot is the round dot expDot(D, colour), drawn whole-pixel aligned so it stays crisp
-  fx.globalAlpha=al;const D=Math.max(3,Math.round(EXP_ROUND*FXS)),h=D/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS,dot=expDot(D,col);
-  for(let i=0;i<EXP_N;i++){const x=Math.round(X+expDX[i]*k-h),y=Math.round(Y+expDY[i]*k-h);if(x<-D||y<-D||x>W||y>H)continue;fx.drawImage(dot,x,y);}
+  if(boom.f<PE.PLAYER_EXPLOSION_FLASH_FRAMES){fx.fillStyle=`rgba(255,255,255,${PE.PLAYER_EXPLOSION_FLASH_OPACITY})`;fx.fillRect(0,0,W,H);}
+  const lut=PEX_LUT[Math.min(127,Math.round(u*127))],col=lut[0],fo=PE.PLAYER_EXPLOSION_FADE_OUT_MS/1000,fadeAt=P.T-fo; // the colour always follows PLAYER_EXPLOSION_COLOURS
+  const al=fo>0?(t<fadeAt?1:Math.pow(Math.max(0,1-(t-fadeAt)/fo),PE.PLAYER_EXPLOSION_FADE_OUT_CURVE)):lut[1];if(al<=0.004)return;
+  fx.globalAlpha=al;const D=Math.max(3,Math.round(PE.PLAYER_EXPLOSION_DOT_SIZE*FXS)),h=D/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS,dot=playerExplosionDot(D,col);
+  for(let i=0;i<boom.n;i++){const x=Math.round(X+pexDX[i]*k-h),y=Math.round(Y+pexDY[i]*k-h);if(x<-D||y<-D||x>W||y>H)continue;fx.drawImage(dot,x,y);} // whole pixels: crisp
   fx.globalAlpha=1;
 }
+TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLOSION,block:'PLAYER_EXPLOSION',prefix:'PLAYER_EXPLOSION_',
+  ranges:{PLAYER_EXPLOSION_TOTAL_MS:[500,8000,50],PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT:[1,60,0.5],PLAYER_EXPLOSION_FAST_ZONE_MS:[5,600,5],
+    PLAYER_EXPLOSION_BRAKE_MS:[0,300,5],PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT:[0.5,100,0.5],PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE:[0.1,5,0.05],
+    PLAYER_EXPLOSION_FADE_OUT_MS:[0,8000,50],PLAYER_EXPLOSION_FADE_OUT_CURVE:[0.1,8,0.05],PLAYER_EXPLOSION_DOT_NUMBER:[50,PLAYER_EXPLOSION_MAX_DOTS,50],
+    PLAYER_EXPLOSION_DOT_SIZE:[0.5,5,0.05],PLAYER_EXPLOSION_RIM_DOT_PERCENT:[0,100,1],PLAYER_EXPLOSION_RIM_START_PERCENT:[50,99,1],
+    PLAYER_EXPLOSION_AIM_ACROSS_BOARD_PERCENT:[0,100,1],PLAYER_EXPLOSION_EDGE_MARGIN:[0,60,1],PLAYER_EXPLOSION_FLASH_FRAMES:[0,60,1],
+    PLAYER_EXPLOSION_FLASH_OPACITY:[0,1,0.05],PLAYER_EXPLOSION_BORDER_GAP_SIZE:[0,4,0.025]},
+  info:()=>{const P=playerExplosionPlan(),pc=x=>(Math.round(x*1000)/10)+'%',fo=PE.PLAYER_EXPLOSION_FADE_OUT_MS/1000,tFade=fo>0?Math.max(0,P.T-fo):P.T*0.79;
+    return 'Fast zone: '+pc(P.F)+' of the radius in '+pc(P.tf/P.T)+' of the time. Brake: speed drops '+pc(1-P.v1/P.v0)+' (to '+pc(P.v1/P.v0)+' of top speed). '+
+      'As the fade begins ('+Math.round(tFade*1000)+' ms) the dots move at '+pc(playerExplosionSpeed(tFade,P)/P.v0)+' of top speed; as they vanish, '+pc(playerExplosionSpeed(P.T,P)/P.v0)+'.'+
+      (P.note?' ⚠ '+P.note:'');},
+  preview:()=>playerExplosionStart(120,136),busy:()=>!!(boom&&boom.on)};
+// ==================== END PLAYER (STARBUGGY) EXPLOSION ====================
 
-// ==================== ENEMY BURST: a red enemy hit by a missile bursts into a square spray of red and white squares ====================
-// (Rewritten in v118 with fresh, current notes; the older version history is in git.)
-// The game marks a destroyed enemy with characters $21/$22 for a few frames. Those are never drawn; instead, from the enemy's own
-// position, EEX_N squares fly out and fade. Display only: the game's timing and scoring are untouched.
+// ==================== RED ENEMY EXPLOSION: a red enemy hit by a missile shatters, then bursts into a square spray of blocks ====================
+// (v120: settings renamed RED_ENEMY_EXPLOSION_... / RED_ENEMY_SHATTER_..., notes rewritten, and made SELF-CONTAINED. It used to borrow
+// its slow-down curve from the Spectar's blood burst (EEX_CURVE_RATIO, read from BLOOD_LIFE / BLOOD_TAU), so changing the blood burst
+// changed this explosion too. That link is gone: RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH holds the same value (52.8) as its own number,
+// so this explosion looks exactly as before. Nothing here reads any other explosion's settings, and nothing else reads these.)
 //
-// HOW IT MOVES: every square flies straight out from the centre; together they make a filled square with a denser rim. They start fast and
-// slow down (the Spectar's blood-burst curve: the speed falls to 1/51 of the opening speed by the time they reach the edge), reaching the
-// edge of the burst after BURST.reachS seconds, and then stay there while they fade.
-// HOW IT FADES (separate from the motion since v118): every square stays at BURST.alphaStart for BURST.fadeHoldS seconds, then fades to
-// invisible over its own fade time: a random time between BURST.fadeShortest x BURST.fadeS and BURST.fadeS, so they do not all vanish at
-// once. BURST.fadeCurve shapes each fade. The burst is over when the last square (and the white block) is invisible - there is no
-// separate "life" setting any more.
+// WHAT YOU SEE: the instant a missile hits a red enemy, the enemy breaks apart - the frames of enemy_shatter.png, turned to face the way
+// the enemy was going (RED_ENEMY_SHATTER_...) - and then RED_ENEMY_EXPLOSION_BLOCK_NUMBER small square blocks fly straight out from its
+// centre, together making a filled square with a denser rim: mostly red, a few white near the middle, plus one or more bigger white blocks
+// (the enemy's light). Then they fade. The game marks a destroyed enemy with characters $21/$22 for a few frames; those are never drawn.
+// Display only: the game's timing and scoring are untouched.
 //
-// TUNING BY EYE: open the game with ?tune=burst at the end of the address. Sliders for every number below; "Preview" sets off a burst in
-// the middle of the board; "Copy settings" copies this block with your numbers in it, to paste over it. Changes show on the next burst.
+// HOW THE BLOCKS MOVE: each block flies to its own spot inside the burst's square, reaching it RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS after
+// the burst starts, and then stays there while it fades. On the way it is fastest at the start and keeps slowing:
+//   distance share = ln(1 + STRENGTH x t / FLY_OUT_SECONDS) / ln(1 + STRENGTH), STRENGTH = RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH,
+// so a block arrives at 1 / (1 + STRENGTH) of the speed it started with (1/54 with 52.8).
+// HOW THEY FADE (separate from the motion): every block stays at RED_ENEMY_EXPLOSION_START_OPACITY for RED_ENEMY_EXPLOSION_HOLD_BEFORE_
+// FADE_SECONDS, then fades to invisible over its own time - somewhere between RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE x RED_ENEMY_
+// EXPLOSION_FADE_SECONDS and RED_ENEMY_EXPLOSION_FADE_SECONDS - so they do not all vanish at once. The explosion is over when the last
+// block (and the last big white block) is invisible.
 //
-// Defaults below reproduce the user's own tuned v117 burst exactly (reachS 1.0 = EEX_LIFE 2.0 / EEX_SPEED 2.0; fadeS 2.0 = EEX_LIFE;
-// fadeShortest 0.625 = EEX_LIFESPAN_MIN; fadeCurve 2.0 = EEX_ALPHA_POW; white block: reach 2.0 / 3.0 = 0.667 s, hold 0.3 x 2.0 = 0.6 s, fade 1.4 s).
-const EEX=true;             // false: the game's own blocky enemy explosion
-const EEX_N=200;            // squares in each burst. Changing this needs a reload (it sizes the storage), so it is not on the ?tune panel
-const BURST={
-  size:            0.325,  // width of the burst at its largest, as a share of the board's width (0.275 = 27.5%)
-  dot:             1.8,    // side of each red square, game pixels
-  rimShare:        0.025,   // share of the squares on the rim (the rest fill the inside)
-  rimMin:          0.88,   // rim squares end 0.88-1.0 of the way out; the inside ones anywhere up to 0.88
-  reachS:          0.5,    // seconds for the squares to fly out to the edge. SMALLER = FASTER. The size does not change
-  fadeHoldS:       0.0,    // seconds every square stays at full brightness before it starts to fade. 0 = fading starts at the hit
-  fadeS:           0.625,    // seconds the slowest squares take to fade from full to invisible (after fadeHoldS). SMALLER = FASTER fade
-  fadeShortest:    0.10,  // the quickest squares fade in this share of fadeS (each square gets its own time in between).
-                           //   1 = all fade together; 0.2 = some are gone very soon while others linger
-  fadeCurve:       2.0,    // shape of each square's fade. 1 = steady. HIGHER = drops fast at first, then lingers faint (2, 3, 4...).
-                           //   LOWER than 1 = stays bright, then drops near the end (0.5, 0.3...)
-  alphaStart:      1.0,    // brightness at the hit: 1 = solid, 0.5 = half see-through from the start
-  whiteMiddle:     0.10,    // squares that start nearer the middle than this share of the way out are white (the rest red)
-  whiteCut:        0.5,  // this share of those white squares is made red instead, picked at random (0 = keep all white, 1 = none white)
-  whiteBlocks:     0.75,      // bigger white blocks flying out from the middle (the enemy's light): 0 = none, up to 8
-  whiteBlockDot:   1.0,    // side of a white block, game pixels
-  whiteBlockReach: 0.325,    // how far the white blocks fly, as a share of the burst's reach
-  whiteBlockSpread:0.2,    // how far apart they end up, as a share of how far they fly (0 = all on one spot)
-  whiteBlockReachS:0.115,  // seconds for the white blocks to fly out. SMALLER = FASTER
-  whiteBlockHoldS: 0.115,    // seconds the white blocks stay solid
-  whiteBlockFadeS: 0.25,    // then seconds to fade to invisible. SMALLER = FASTER
+// TUNING BY EYE: open the game with ?tune=burst (or ?tune=enemy) at the end of the address: sliders for every setting in
+// RED_ENEMY_EXPLOSION; "Preview" sets off three bursts (the middle of the board and two other places); "Copy settings" copies the
+// RED_ENEMY_EXPLOSION block below with your numbers in it, to paste over it here. Changes show from the next burst.
+//
+// ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
+const RED_ENEMY_EXPLOSION_ON=true;        // false = the game's own blocky enemy explosion instead of this one
+const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=6;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
+                                          //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=1000; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION={
+  // ---- the blocks ----
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 200,  // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.8,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.325,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.025,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
+                                                          //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
+  RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
+                                                          //   ↑ (towards 1) a thinner, sharper outline. ↓ a thicker, softer one.
+  // ---- how they move ----
+  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.5,  // seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
+                                                          //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           52.8,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+                                                          //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
+                                                          //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
+  // ---- how they fade ----
+  RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
+  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.0,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
+  RED_ENEMY_EXPLOSION_FADE_SECONDS:               0.625,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.10,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+                                                          //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
+  RED_ENEMY_EXPLOSION_FADE_CURVE:                   2.0,  // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
+                                                          //   ↓ BELOW 1 = stays bright, then drops near the end.
+  // ---- white blocks near the middle ----
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.10,  // blocks that start closer to the middle than this share of the way out are white (the rest red).
+                                                          //   ↑ more white blocks. ↓ fewer. 0 = none.
+  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.5,  // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
+  // ---- the big white blocks (the enemy's light) ----
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1,  // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         1.0,  // side of a big white block, in game pixels. ↑ bigger.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.325,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       0.2,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.115, // seconds they take to fly out. ↓ SMALLER = FASTER.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.115, // seconds they stay solid. ↑ longer.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 0.25, // then seconds to fade to invisible. ↓ SMALLER = FASTER.
 };
-const EEX_RED=[255,30,30],EEX_WHITE=[255,255,255]; // the enemy's crimson / the white of its light
-const EEX_CURVE_RATIO=(BLOOD_LIFE/1000)/BLOOD_TAU; // 50: the Spectar's blood-burst curve (its life / its drag). Read from BLOOD_*, never written
-const eexSize=()=>(BORDER.R-BORDER.L)*BURST.size; // game pixels: width of the burst at its largest
-const eexLifeS=()=>Math.max(BURST.fadeHoldS+BURST.fadeS,BURST.whiteBlocks>0?BURST.whiteBlockHoldS+BURST.whiteBlockFadeS:0); // seconds until everything is invisible
-// share of its final distance a square has flown after t seconds, when it takes reachS seconds to get there: fast at first, then slower
-const eexReach=(t,reachS=BURST.reachS)=>Math.min(1,Math.log(1+EEX_CURVE_RATIO*Math.max(0,t)/Math.max(0.001,reachS))/Math.log(1+EEX_CURVE_RATIO));
-// ---- ENEMY SHATTER (v107) ----
-// The instant a missile hits a red enemy, the enemy breaks apart: frame 1 of enemy_shatter.png (the user's ship_burst_frame_01: the ship
-// cut into pieces), then frame 2 (ship_burst_frame5: the pieces flown apart) - turned to face the way the enemy was going, at the enemy's
-// own size - and only then does the burst of squares begin. The hit sound still starts at the hit itself.
-// v112: enemy_shatter.png has THREE frames. The new frame 1 is the user's ship_diced_4x4_gap512_original_size.png: the ship diced into a
-// 4 x 4 of pieces in place, scaled so its outer edge is the enemy's own 8x8 square (the least exploded of the three). The old frames 1 and 2
-// are now frames 2 and 3. Any number of frames works: SHATTER_MS needs one time per frame, in order, and the burst starts after the last.
-const SHATTER_MS=[50,35,10];   // how long each frame is shown, in milliseconds: [frame 1, frame 2, frame 3]. The burst starts when all are done.
-const SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
-const SHATTER_ON=true;      // false: no shatter frames, the burst starts at the hit as before
-const SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
-const SHATTER_REACH2=1.0;  // (not a setting) how far the last frame's (frame 3's, v112) outermost pieces reach from the centre, as a multiple of the enemy's half-size
-const SHATTER_SPAN=1.25;    // (not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
+const RED_ENEMY_EXPLOSION_RED_RGB=[255,30,30],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
+// ---- the workings (no settings below, apart from the RED_ENEMY_SHATTER_ ones) ----
+const REX=RED_ENEMY_EXPLOSION; // short name inside this section only
+const eexSize=()=>(BORDER.R-BORDER.L)*REX.RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD; // game pixels: width of the burst at its largest
+const eexLifeS=()=>Math.max(REX.RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS+REX.RED_ENEMY_EXPLOSION_FADE_SECONDS,
+  REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER>0?REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS+REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS:0); // seconds until everything is invisible
+// share of its final distance a block has flown after t seconds, when it takes flyS seconds to get there: fast at first, then slower
+const eexReach=(t,flyS=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS)=>{const R=Math.max(0.001,REX.RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH);
+  return Math.min(1,Math.log(1+R*Math.max(0,t)/Math.max(0.001,flyS))/Math.log(1+R));};
+// ---- RED ENEMY SHATTER: the first moments of the red enemy explosion (part of this section) ----
+// The instant a missile hits a red enemy, it breaks apart in the frames of enemy_shatter.png, shown one after another, turned to face
+// the way the enemy was going, at the enemy's own size; only then does the burst of blocks begin. The hit sound starts at the hit itself.
+// enemy_shatter.png has three frames (the user's art): 1 = the ship diced into a 4 x 4 of pieces in place, 2 = cut into pieces,
+// 3 = the pieces flown apart. Any number of frames works: RED_ENEMY_SHATTER_FRAME_MS needs one time per frame, in order.
+const RED_ENEMY_SHATTER_FRAME_MS=[50,35,10]; // milliseconds each frame is shown: [frame 1, frame 2, frame 3]. ↑ a longer, slower shatter. The burst starts when all are done.
+const RED_ENEMY_SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
+const RED_ENEMY_SHATTER_ON=true;      // false: no shatter frames, the burst of blocks starts at the hit
+const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
+const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.0;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the centre, as a multiple of the enemy's half-size
+const RED_ENEMY_SHATTER_SPAN=1.25;    // (fixed by the art, not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
-let shatterSkip=-1; // seconds of the burst skipped so its edge starts at frame 2's reach (worked out once)
-function shatterSkipS(){const ext=(eexSize()-BURST.dot)/2,want=4*SHATTER_REACH2-BURST.dot/2;let lo=0,hi=BURST.reachS; // v118: worked out for each burst (the ?tune panel can change the burst)
+function shatterSkipS(){const ext=(eexSize()-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,want=4*RED_ENEMY_SHATTER_LAST_FRAME_REACH-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE/2;let lo=0,hi=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS; // v118: worked out for each burst (the ?tune panel can change the burst)
   if(eexReach(hi)*ext<=want)return hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return lo;}
-const shatterDelay=()=>SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-SHATTER_OVERLAP_MS):0;
-function shatterTotal(){let n=0;for(const ms of SHATTER_MS)n+=ms;return n;} // v112: all the frames' times added up
-function shatterFrame(t){let e=0;for(let f=0;f<SHATTER_MS.length;f++){e+=SHATTER_MS[f];if(t<e)return f;}return SHATTER_MS.length-1;} // v112: which frame shows t ms after the hit
+const shatterDelay=()=>RED_ENEMY_SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-RED_ENEMY_SHATTER_OVERLAP_MS):0;
+function shatterTotal(){let n=0;for(const ms of RED_ENEMY_SHATTER_FRAME_MS)n+=ms;return n;} // v112: all the frames' times added up
+function shatterFrame(t){let e=0;for(let f=0;f<RED_ENEMY_SHATTER_FRAME_MS.length;f++){e+=RED_ENEMY_SHATTER_FRAME_MS[f];if(t<e)return f;}return RED_ENEMY_SHATTER_FRAME_MS.length-1;} // v112: which frame shows t ms after the hit
 function buildShatter(){ // [direction: up, down, right, left][frame], like the enemies (the art points down, as enemy.png does)
-  const S=Math.round(8*FXS*SHATTER_SPAN),H=shatterImg.naturalHeight,N=Math.max(1,Math.round(shatterImg.naturalWidth/H));
+  const S=Math.round(8*FXS*RED_ENEMY_SHATTER_SPAN),H=shatterImg.naturalHeight,N=Math.max(1,Math.round(shatterImg.naturalWidth/H));
   const frames=[];for(let f=0;f<N;f++){let c=document.createElement('canvas');c.width=c.height=H;c.getContext('2d').drawImage(shatterImg,f*H,0,H,H,0,0,H,H);let w=H;
     while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(c,0,0,w>>1,w>>1);c=h;w>>=1;}frames.push(c);}
   shatterSpr=[Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>frames.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
     g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));}
 function drawShatters(){ // with the overlay at 1:1 canvas pixels
   if(!shatters.length)return;if(!shatterImg.complete||!shatterImg.naturalWidth){shatters.length=0;return;}
-  if(!shatterSpr||shatterSpr[0][0].width!==Math.round(8*FXS*SHATTER_SPAN))buildShatter();
+  if(!shatterSpr||shatterSpr[0][0].width!==Math.round(8*FXS*RED_ENEMY_SHATTER_SPAN))buildShatter();
   fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;
   for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=shatterTotal()){shatters.splice(i,1);continue;}
     const spr=shatterSpr[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
-const EEX_POOL=6;            // how many enemy bursts can be on screen at once. EEX = Enemy EXplosion. A "pool": 12 slots made once at load and reused, so nothing is created or thrown away during play. A kill takes a free slot, or the oldest burst's slot if all 12 are busy (that burst then vanishes early). Visual only.
-const eexX=new Float32Array(EEX_POOL),eexY=new Float32Array(EEX_POOL),eexF=new Float32Array(EEX_POOL).fill(-1);
-const eexT0=new Float64Array(EEX_POOL).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
-const eexPX=new Float32Array(EEX_POOL*EEX_N),eexPY=new Float32Array(EEX_POOL*EEX_N),eexFS=new Float32Array(EEX_POOL*EEX_N),eexHotF=new Uint8Array(EEX_POOL*EEX_N); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
+const eexX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexF=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1);
+const eexN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // blocks in each live burst (EEX = Enemy EXplosion: the working names in here)
+const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
+const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
-const eexCol=[EEX_RED,EEX_WHITE].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
+const eexCol=[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
 function enemyPos(i,t){ // centre (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
   const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
   if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
@@ -2355,63 +2537,69 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     eexCell[i]=1;
     let src=-1;for(const j of [i,i-1,i+1,i-32,i+32])if(j>=0&&j<1024&&eexPrev[j]<0x20&&!ENEMY_EMPTY[eexPrev[j]]){src=j;break;}
     if(src<0)continue;const [x,y]=enemyPos(src,eexPrev[src]);
-    let same=false;for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0&&eexF[k]<4&&Math.abs(eexX[k]-x)<10&&Math.abs(eexY[k]-y)<10){same=true;break;} // the other cell of the same enemy
+    let same=false;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0&&eexF[k]<4&&Math.abs(eexX[k]-x)<10&&Math.abs(eexY[k]-y)<10){same=true;break;} // the other cell of the same enemy
     if(same)continue;
-    let slot=0;for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;} // a free one, or the oldest
+    let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;} // a free one, or the oldest
     const dl=shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT}); // v107: the enemy breaks apart first
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT+dl-(dl&&SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
-  eexPrev.set(v);eexReady=true;m.noEnemyBlob=EEX;return n;
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
+  eexPrev.set(v);eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
 }
 function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const life=eexLifeS(),L=Math.round(life*60);
-  for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000;eexF[k]=Math.max(0,t*60);if(t>life){eexF[k]=-1;eexT0[k]=-1;}}
+  for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000;eexF[k]=Math.max(0,t*60);if(t>life){eexF[k]=-1;eexT0[k]=-1;}}
     else if(++eexF[k]>L){eexF[k]=-1;eexT0[k]=-1;}}}
-// (eexReach, the flight curve, is with the BURST settings above)
-function eexPattern(PX,PY,FS,HOT,o,rnd){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
-  const nr=Math.round(EEX_N*BURST.rimShare),nf=EEX_N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
+// (eexReach, the flight curve, is with the RED_ENEMY_EXPLOSION settings above)
+function eexPattern(PX,PY,FS,HOT,o,rnd,N){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
+  const nr=Math.round(N*REX.RED_ENEMY_EXPLOSION_RIM_SHARE),nf=N-nr,SEP=0.14; // SEP: no two points closer than this at the start (a share of the half width: ~1.5 px at the v99 10% size, ~2 px at the old 15%), tried 48 times each (v99: 80 points in a smaller square; 12 tries left some on top of each other)
   let n=0;const minD=(x,y)=>{let d=99;for(let j=0;j<n;j++)d=Math.min(d,Math.hypot(PX[o+j]-x,PY[o+j]-y));return d;};
   const put=(make)=>{let x,y,bx,by,bd=-1;for(let t=0;t<48;t++){[x,y]=make();const d=minD(x,y);if(d>bd){bd=d;bx=x;by=y;if(d>=SEP)break;}}PX[o+n]=bx;PY[o+n]=by;n++;}; // keep the farthest-from-existing try if SEP cannot be met
   for(let i=0;i<nr;i++)put(()=>{ // the rim: evenly round the square's outline (jittered), 88-100% of the way out
-    const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=BURST.rimMin+(1-BURST.rimMin)*rnd();
+    const q=(i+rnd())/nr*4,side=Math.floor(q),f=(q-side)*2-1,c=REX.RED_ENEMY_EXPLOSION_RIM_START+(1-REX.RED_ENEMY_EXPLOSION_RIM_START)*rnd();
     return [side===0?c:side===2?-c:f*c,side===1?c:side===3?-c:f*c];});
   const gx=Math.ceil(Math.sqrt(nf*1.25)),gy=Math.ceil(nf/gx); // the inside: a jittered grid over the square, a few cells left unused at random (no clumps, no holes)
   const cells=[];for(let a=0;a<gx*gy;a++)cells.push(a);for(let a=cells.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=cells[a];cells[a]=cells[b];cells[b]=t;}
-  for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*BURST.rimMin,((cy+rnd())/gy*2-1)*BURST.rimMin]);}
-  for(let i=0;i<EEX_N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<BURST.whiteMiddle?1:0;FS[o+i]=rnd();} // FS: this square's own random 0..1, turned into its fade time when drawn
-  {const hot=[];for(let i=0;i<EEX_N;i++)if(HOT[o+i])hot.push(i);for(let a=hot.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=hot[a];hot[a]=hot[b];hot[b]=t;}
-   for(let a=0;a<Math.round(hot.length*BURST.whiteCut);a++)HOT[o+hot[a]]=0;} // BURST.whiteCut of the white squares turn red
+  for(let k=0;k<nf;k++){const a=cells[k],cx=a%gx,cy=Math.floor(a/gx);put(()=>[((cx+rnd())/gx*2-1)*REX.RED_ENEMY_EXPLOSION_RIM_START,((cy+rnd())/gy*2-1)*REX.RED_ENEMY_EXPLOSION_RIM_START]);}
+  for(let i=0;i<N;i++){HOT[o+i]=Math.max(Math.abs(PX[o+i]),Math.abs(PY[o+i]))<REX.RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE?1:0;FS[o+i]=rnd();} // FS: this square's own random 0..1, turned into its fade time when drawn
+  {const hot=[];for(let i=0;i<N;i++)if(HOT[o+i])hot.push(i);for(let a=hot.length-1;a>0;a--){const b=Math.floor(rnd()*(a+1)),t=hot[a];hot[a]=hot[b];hot[b]=t;}
+   for(let a=0;a<Math.round(hot.length*REX.RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE);a++)HOT[o+hot[a]]=0;} // REX.RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE of the white squares turn red
 }
-function eexSpawn(slot,rnd){eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*EEX_N,rnd);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
+function eexSpawn(slot,rnd){const N=eexN[slot]=Math.max(1,Math.min(RED_ENEMY_EXPLOSION_MAX_BLOCKS,Math.round(REX.RED_ENEMY_EXPLOSION_BLOCK_NUMBER)));
+  eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*RED_ENEMY_EXPLOSION_MAX_BLOCKS,rnd,N);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
-  if(!EEX)return;fx.setTransform(1,0,0,1,0,0);
-  const B=BURST,sz=Math.max(2,Math.round(B.dot*FXS)),h=sz/2,ext=(eexSize()-B.dot)/2,life=eexLifeS(),fs=Math.min(1,Math.max(0.01,B.fadeShortest));let any=false,col=-1;
-  for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0)continue;const t=eexAge(k);if(t<0){any=true;continue;} /* still waiting for the shatter frames */ if(t>=life)continue;any=true;
-    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*EEX_N,tf=t-B.fadeHoldS; // tf: seconds into the fade (negative = still holding)
-    for(let i=0;i<EEX_N;i++){
-      const myFade=B.fadeS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
-      const a=tf<=0?B.alphaStart:B.alphaStart*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.fadeCurve);if(a<=0.004)continue;
+  if(!RED_ENEMY_EXPLOSION_ON)return;fx.setTransform(1,0,0,1,0,0);
+  const B=REX,sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_BLOCK_SIZE*FXS)),h=sz/2,ext=(eexSize()-B.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,life=eexLifeS(),fs=Math.min(1,Math.max(0.01,B.RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE));let any=false,col=-1;
+  for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0)continue;const t=eexAge(k);if(t<0){any=true;continue;} /* still waiting for the shatter frames */ if(t>=life)continue;any=true;
+    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*RED_ENEMY_EXPLOSION_MAX_BLOCKS,tf=t-B.RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS; // tf: seconds into the fade (negative = still holding)
+    for(let i=0;i<eexN[k];i++){
+      const myFade=B.RED_ENEMY_EXPLOSION_FADE_SECONDS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
+      const a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE);if(a<=0.004)continue;
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
     drawWhiteBlocks(X,Y,t,ext);}
   if(any)fx.globalAlpha=1;
 }
-TUNERS.burst={title:'Enemy burst',obj:BURST,block:'BURST',
-  ranges:{size:[0.05,0.8,0.005],dot:[0.5,5,0.05],rimShare:[0,0.5,0.01],rimMin:[0.5,1,0.01],reachS:[0.05,4,0.01],fadeHoldS:[0,3,0.01],fadeS:[0.05,6,0.01],
-    fadeShortest:[0.01,1,0.005],fadeCurve:[0.1,8,0.05],alphaStart:[0.05,1,0.01],whiteMiddle:[0,1,0.01],whiteCut:[0,1,0.005],whiteBlocks:[0,8,1],
-    whiteBlockDot:[0.5,4,0.05],whiteBlockReach:[0,1,0.01],whiteBlockSpread:[0,1.5,0.01],whiteBlockReachS:[0.05,4,0.01],whiteBlockHoldS:[0,3,0.01],whiteBlockFadeS:[0.05,6,0.01]},
-  preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<EEX_POOL;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
+TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,block:'RED_ENEMY_EXPLOSION',prefix:'RED_ENEMY_EXPLOSION_',
+  ranges:{RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,10],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
+    RED_ENEMY_EXPLOSION_RIM_SHARE:[0,0.5,0.005],RED_ENEMY_EXPLOSION_RIM_START:[0.5,1,0.01],RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:[0.05,4,0.01],
+    RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:[0.5,300,0.1],RED_ENEMY_EXPLOSION_START_OPACITY:[0.05,1,0.01],RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:[0,3,0.01],
+    RED_ENEMY_EXPLOSION_FADE_SECONDS:[0.05,6,0.005],RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:[0.01,1,0.005],RED_ENEMY_EXPLOSION_FADE_CURVE:[0.1,8,0.05],
+    RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:[0,1,0.01],RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:[0,1,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:[0,8,1],
+    RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:[0,1,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:[0,1.5,0.01],
+    RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:[0.05,4,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:[0,3,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS:[0.05,6,0.01]},
+  preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
     eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
-  busy:()=>{for(let k=0;k<EEX_POOL;k++)if(eexF[k]>=0)return true;return false;}};
-// the white blocks (BURST.whiteBlock*): they start together at the centre and spread to the corners of a square as they fly out
-const EEX_WHITE_CORNERS=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, BURST.whiteBlocks of them (4 = the four corners)
+  busy:()=>{for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0)return true;return false;}};
+// the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the centre and spread to the corners of a square as they fly out
+const EEX_BIG_WHITE_PLACES=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER of them (4 = the four corners)
 function drawWhiteBlocks(X,Y,t,ext){
-  const B=BURST;if(B.whiteBlocks<=0)return;
-  const a=t<B.whiteBlockHoldS?1:Math.max(0,1-(t-B.whiteBlockHoldS)/Math.max(0.001,B.whiteBlockFadeS));if(a<=0.004)return;
-  const sz=Math.max(2,Math.round(B.whiteBlockDot*FXS)),h=sz/2,d=eexReach(t,B.whiteBlockReachS)*ext*B.whiteBlockReach;
+  const B=REX;if(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER<=0)return;
+  const a=t<B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS?1:Math.max(0,1-(t-B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS)/Math.max(0.001,B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS));if(a<=0.004)return;
+  const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE*FXS)),h=sz/2,d=eexReach(t,B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS)*ext*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH;
   fx.fillStyle=eexCol[1];fx.globalAlpha=a;
-  for(let i=0;i<Math.min(Math.ceil(B.whiteBlocks),EEX_WHITE_CORNERS.length);i++){const [cx,cy]=EEX_WHITE_CORNERS[i];
-    fx.fillRect(Math.round((X+cx*d*B.whiteBlockSpread)*FXS-h),Math.round((Y+cy*d*B.whiteBlockSpread)*FXS-h),sz,sz);}
+  for(let i=0;i<Math.min(Math.ceil(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER),EEX_BIG_WHITE_PLACES.length);i++){const [cx,cy]=EEX_BIG_WHITE_PLACES[i];
+    fx.fillRect(Math.round((X+cx*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),Math.round((Y+cy*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),sz,sz);}
 }
+// ==================== END RED ENEMY EXPLOSION ====================
 
 // ---------- main loop ----------
 let paused=false,last=performance.now(),acc=0;
@@ -2433,7 +2621,7 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=8;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=7;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
-const deathHold=()=>Math.round(BUGGY_BOOM.lifeS*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
+const deathHold=()=>Math.round(PLAYER_EXPLOSION.PLAYER_EXPLOSION_TOTAL_MS/1000*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
 const DEATH_WAIT_MAX=500;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=6;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
@@ -2456,7 +2644,7 @@ function deathHit(pc){ // the frame the car is hit
 }
 function deathGo(pc){ // the explosion, at the end of the white blinks
   dbg('deathGo');
-  boomStart(228-m.s1x,244-m.s1y); // from the car's centre: the Defender-style explosion (also in the attract demo)
+  playerExplosionStart(228-m.s1x,244-m.s1y); // from the starbuggy's centre: the Defender-style explosion (also in the attract demo)
   if(!started)return;
   fireOff();frozen={type:'death',f:0,dur:deathHold(),pc0:pc};au.hold=true;
 }
@@ -2490,7 +2678,7 @@ let romB1Prev=0,romB1Drop=-1e9;
 au.romHitOK=()=>frameNo-romB1Drop<=ROM_HIT_WINDOW;
 function step(){
   if(DBG_LOG)dbgFrame=frameNo;
-  boomTick();enemyBoomTick();m.noBlocky=EXP_HIDE_BLOCKY;
+  playerExplosionTick();enemyBoomTick();m.noBlocky=PLAYER_EXPLOSION_HIDE_GAME_BLOCKS;
   if(cd>0)cd--;
   freeDuck();ohmCheck();
   if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
@@ -2629,6 +2817,8 @@ function dbgWatch(){
 //   blankFromAlive     this death started on the blank picture 14 and the explosion followed on the next frame
 //   deathStart         au.deathStart(last): the death mute and the last-car sound choice
 //   deathGo            deathGo(): the white blinks ended, the Defender explosion starts
+//   romHit             v121: the 1980 ROM's own cell test killed the starbuggy (char = what was in its cell; not an enemy, not a destroyed one)
+//   fairHit            the fair test killed the starbuggy: its picture touched a live enemy's picture
 //   deathScreen        the frozen death picture is being held (or that hold ended)
 //   deathEnd           au.deathEnd(): the next screen is up, sounds may start again
 //   freeze / freezeEnd frozen became a new type (blink, death, hold, hold spec, hyper, fan) or became null
@@ -2671,7 +2861,7 @@ function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
   if(deathScreen){updHyperUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
   m.render(buf);frameHideRom(buf);{const wf=warpFrameNow();if(wf>=0){rippleWarp(buf,wbuf,wf);ctx.putImageData(wid,-8,0);}else ctx.putImageData(id,-8,0);}
-  try{drawFx();drawShatters();drawEnemyBooms();drawBlink();drawBoom();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
+  try{drawFx();drawShatters();drawEnemyBooms();drawBlink();playerExplosionDraw();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
   updHyperUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 const I=m.inp;
