@@ -287,17 +287,17 @@ const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash a
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
 const ENEMY_HIT_GAIN=1.0;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=1.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
-const STOMP_LOWER_GAIN=0.65;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
+const STOMP_LOWER_GAIN=0.75;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
-const PLAYER_HIT_GAIN=0.20; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
+const PLAYER_HIT_GAIN=0.15; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
 const LAST_CAR_SOUND='gameover';
-const CAR_DIES_GAIN=2.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
+const CAR_DIES_GAIN=3.0;       // v91: the last car's death: car_dies.m4a (the old nuclear rumble, -20.9 LUFS at gain 1; v82-v87 played it at 0.1, almost silent) at 3.0 = about -11 LUFS, 5 dB louder than player_hit at 0.5
 // player_hit.wav (v88, the user's player_hit.m4a): the car's death, heard when its explosion starts. About -10.4 LUFS,
                                // the level of enemy_hit.wav (car_dies.m4a, -20.9 LUFS, played at 0.1 = about -41 LUFS); v99: 0.25 = 12 dB quieter than the file, half the v91-v98 gain of 0.5
-const OHM_GAIN=2.5;             // earth_ohm.wav (v108): 2.3 plays it as loud on average as the old earth_ohm.m4a was at 2.75 (the new file is about 1.6 dB hotter). Higher = louder; 2.0 is about -1.2 dB, 2.75 about +1.6 dB
+const OHM_GAIN=2.75;             // earth_ohm.wav (v108): 2.3 plays it as loud on average as the old earth_ohm.m4a was at 2.75 (the new file is about 1.6 dB hotter). Higher = louder; 2.0 is about -1.2 dB, 2.75 about +1.6 dB
 const OHM_XFADE_S=0.35;         // v108: earth_ohm.wav is a loop with movement in it, not one steady tone, so its end is blended into its start over this many seconds; no click or gap where it repeats. 0 = a hard cut
 const TONEPROM=[229, 229, 237, 237, 229, 229, 237, 237, 231, 231, 239, 239, 231, 231, 239, 239, 193, 225, 201, 233, 197, 229, 205, 237, 195, 227, 203, 235, 199, 231, 207, 239];
 // v88 sound timing: every game sound is made one game frame at a time into a queue that the audio hardware empties 2048 samples
@@ -805,8 +805,8 @@ let started=false;
 // While FIRE is held the game would re-fire its own missile whenever its last one is used up, wherever the stream
 // happened to be; instead the game only sees FIRE when a slot in the stream is due and its own missile is free, so its
 // missile takes that slot (and, being the game's own, can still hit a Spectar). A fresh press always reaches the game at once.
-const MISSILE_SPACING=7; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
-const EXTRA_MISSILES=4;   // extras for a quick tap (a tap = 4 missiles in total)
+const MISSILE_SPACING=9; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
+const EXTRA_MISSILES=8;   // extras for a quick tap (a tap = 4 missiles in total)
 const GAME_LEAD_FRAMES=0; // frames early the game is given FIRE, so its missile leaves on time
 const MPIC={'1,0':7,'-1,0':6,'0,1':4,'0,-1':5};
 // Every missile the car fires (the game's own and the extras alike) takes the next picture in this cycle, and keeps it
@@ -979,22 +979,22 @@ function fwDraw(z,fade){let shown=0;const T=z.f/60;
 //  * If a change gets out of hand: put that one number back to its "was" value, or lower WARP.overall.
 // Distances are in game pixels. The board is 240 x 256 of them; the city's blocks repeat every 24.
 const WARP={
-  overall:      1.25,  // master strength: multiplies every part below. 0 = no warp at all
+  overall:      1.5,  // master strength: multiplies every part below. 0 = no warp at all
   // -- the rings: a stone dropped in a pond at the centre of the board, and a second one when the car is moved --
-  ringHeight:  10.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
-  ringTwist:    1.0,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
-  ringSpacing:   30,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
-  ringSpeed:    3.0,  // how far the rings travel each frame; 60 frames a second (was 3)
-  ringReach:    150,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
-  ringFadeS:    2.0,  // seconds for a drop's rings to die down (was 2)
-  secondDrop:   1.8,  // strength of the second drop, when the car is moved, compared with the first (was 0.8). 0 = one drop only
+  ringHeight:  15.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
+  ringTwist:    0.5,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
+  ringSpacing:   50,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
+  ringSpeed:    2.0,  // how far the rings travel each frame; 60 frames a second (was 3)
+  ringReach:    120,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
+  ringFadeS:    3.0,  // seconds for a drop's rings to die down (was 2)
+  secondDrop:   2.0,  // strength of the second drop, when the car is moved, compared with the first (was 0.8). 0 = one drop only
   // -- the whole board --
-  bend:         9.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
-  bendSize:     500,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
-  bendSpeed:    2.5,  // bends per second rolling across the board
-  swirl:         30,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
-  swirlReach:   120,  // distance from the centre where the swirl is down to half
-  shimmer:      1.125,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
+  bend:         6.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
+  bendSize:     600,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
+  bendSpeed:    2.75,  // bends per second rolling across the board
+  swirl:         20,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
+  swirlReach:   100,  // distance from the centre where the swirl is down to half
+  shimmer:      5.0,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
   edgeBlack:   true,  // where the board is pulled in from its edge: true = black shows there; false = the edge pixels are stretched (as before)
 };
 // The warp peaks when the car is moved (frame HY_MID of the jump's HY_DUR frames) and settles back to a flat board by the end.
@@ -1236,13 +1236,13 @@ const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x2
 // v100 (the user: the Spectar spins too fast to see his eye at 18-25 ms a picture, and at 700 ms he moves "one frame a minute"; asked for
 // "the equivalent of 30 fps"): named in pictures a SECOND now. v97-v99 showed each picture 30 ms (33.3 a second). CREATURE_FPS 30 = 33.33 ms a picture, so the
 // 21-picture stride takes 0.70 s (v99: 0.63 s). Timed from animT (real milliseconds, the same clock as the ants and the nest), so it is the same speed on a 60 Hz and a 120 Hz screen.
-const CREATURE_FPS=26;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
+const CREATURE_FPS=30;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
 const CREATURE_FRAME_MS=800/CREATURE_FPS;   // how long each frame is shown, milliseconds (derived: 33.33 at 30 fps)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
 // past it is harmless - only running into the body and the legs near it is a crash.
-const CREATURE_SIZE=22;
+const CREATURE_SIZE=20;
 // When the Spectar is shot he stays hidden until the GAME sends out a new one. The game's own flag says so: AIFLAG ($3E) bit 5
 // "Spectar out" is cleared on the very tick he is shot and set again only when a new Spectar leaves its nest. (Earlier this
 // was guessed from timing - "his tiles gone for 1 s" - but the game shows his points for ~64 frames in his cells and then puts
@@ -1309,7 +1309,7 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // v116: green, as the user specified: body, fins and legs #5CFF4B, eye white #FFFFFF, a #007D00 ring round the eye, pupil #000000.
 const CYCLOPS_ON=true;      // master switch. false = the cyclops never appears and its picture is not loaded
 const CYCLOPS_CHANCE=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
-const CYCLOPS_SIZE=9;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
+const CYCLOPS_SIZE=8;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
 // The cyclops's blood (v120; v122 brighter): the Spectar blood burst exactly as it is, in green instead of red. Main green #64FF1E =
 // (100, 255, 30), as the owner chose in v122 (v120's #64D200 did not show up well). The darker shades are kept fairly light, so the
 // drops stay visible on the dark board as they darken. [red, green, blue] 0-255.
@@ -1323,7 +1323,7 @@ const CYCLOPS_BLOOD_COLOURS={
   splatRim:    [45,120,15],    // its darker outline
   splatGlint:  [225,255,205],  // the glint of light on it
 };
-const CYCLOPS_BLOOD_SPLAT_OPACITY=0.85; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
+const CYCLOPS_BLOOD_SPLAT_OPACITY=1.0; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
                                        //   Its own number, because green on the yellow buildings needs more than the red creature's
                                        //   SPECTAR_BLOOD_SPLAT_OPACITY (0.325, which stays as it is for the red one).
 const CYCLOPS_FPS=6;       // pictures of its run shown per second: 8 pictures = one full stride every 0.67 s. Higher = faster legs
@@ -1388,7 +1388,7 @@ const NEST_SPEED=1.5;
 const ANTS=true;
 const ANTS_DASH=9.75,ANTS_GAP=9.75; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
-const ANTS_SPEED=18;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
+const ANTS_SPEED=24;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
@@ -1401,7 +1401,7 @@ const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // and a march repeat takes 0.4 s. Both stay locked to animT - nestT0, and both start on yellow/red.
 // The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
 // and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
-const ANTS_FLASH_PERIOD=1/2;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
+const ANTS_FLASH_PERIOD=1/2.5;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
 const ANTS_WHITE='#FFFFFF',ANTS_BLACK='#000000';
 const antsState=ms=>Math.floor(ms/1000/(ANTS_FLASH_PERIOD/2)+1e-9)&1; // 0 = yellow on red, 1 = white on black, from ms since the nest began
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
@@ -1454,21 +1454,21 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 const SPECTAR_BLOOD_DROP_NUMBER=2000;       // drops in the burst. ↑ denser spray (more work for the iPad). ↓ sparser.
 const SPECTAR_BLOOD_TOTAL_MS=3000;          // milliseconds the burst lasts. ↑ longer, and the drops get farther (they keep moving). ↓ shorter.
-const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.05; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
+const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.025; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
                                             //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
 const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.625;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
                                             //   1.13 = the same amount of colour as the squares had. ↑ bigger drops. ↓ smaller.
 const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=89,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=99; // how many splats land on the glass: a random number between these two
 const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=50;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
-const SPECTAR_BLOOD_SPLAT_OPACITY=0.5;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
-const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.75;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
+const SPECTAR_BLOOD_SPLAT_OPACITY=0.75;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
+const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=2.0;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.75; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.6;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
 const SPECTAR_BLOOD_SPLAT_LANDING_MS=4000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
 // The colours, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLOURS, in the CYCLOPS block).
 const SPECTAR_BLOOD_COLOURS={
-  splash:      [255,40,40],    // the brief splash at the creature
+  splash:      [255,0,0],    // the brief splash at the creature
   dropBright:  [255,70,56],    // a drop as it leaves (bright blood red) ...
   dropDark:    [185,5,4],      // ... darkening to this (crimson) over its first ~1.6 s
   streakTop:   [150,0,12],     // the trail a splat leaves on the glass: its top (where it fades out) ...
@@ -1542,21 +1542,21 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
 // the car's front. Only whole-pixel scaling and exact 90-degree turns are done here.
 // The old smoothed car.png is still loaded as a last resort if no car_NN.png can be found.
 const CAR_SIZES=[24,32,40,48];     // native strips available (car_<size>.png, a horizontal strip of square frames)
-const TIRE_STEP_PX=6;              /* game pixels driven per tread step (= one frame of the strip). The game moves the car
+const TIRE_STEP_PX=8;              /* game pixels driven per tread step (= one frame of the strip). The game moves the car
                                       1 px a tick at normal speed (~1.1 average) and 2 px at top speed, 60 ticks/s:
                                       normal ~0.28 steps a tick (~16 frame changes/s), top 0.5 a tick (30/s). */
-const TIRE_MAX_STEP=0.5;           /* v3: the most the tread may advance in ONE game tick, in frames. Caps the wheels at
+const TIRE_MAX_STEP=0.625;           /* v3: the most the tread may advance in ONE game tick, in frames. Caps the wheels at
                                       30 frame changes/s (never more than one change per screen refresh), so a fast car
                                       shows steady fast rolling instead of a strobing blur (wagon-wheel effect).
                                       Each frame moves the bar 1/4 (1/3 at 24 px) of its repeat: big enough to see,
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
 const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
-const CAR_TRAIL_MS=200, CAR_TRAIL_ALPHA=0.5;
+const CAR_TRAIL_MS=100, CAR_TRAIL_ALPHA=0.75;
 const TREAD_W=2.0;     // width of each tire track, in game pixels. Safe: 1-3
-const TREAD_DASH=3.0;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
+const TREAD_DASH=2.0;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
 const CAR_BOB=true;               // the whole car steps 1 screen px up/down every CAR_BOB_EVERY_PX game px driven
-const CAR_BOB_EVERY_PX=7.0;
+const CAR_BOB_EVERY_PX=8.0;
 let carDist=0,carTread=0,carLX=-1,carLY=-1; // carTread: tread position in strip frames (v3)
 function carRoll(){ // called once per game frame: adds up how far the car has driven
   const x=m.ram[0x1c],y=m.ram[0x1d];
@@ -1908,7 +1908,7 @@ function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the RO
 // ---- the numbers you can tune ----
 const FAIR_CAR_HITS=true;   // true: the fair test decides when an enemy kills the car. false: the 1980 ROM's cell test, exactly as before (to compare)
 const HIT_TOUCH=1;          // game pixels between two solid pixels that still counts as a hit: 1 = touching, side or corner (the rule). 0 = they must overlap
-const HIT_SOLID_ALPHA=128;  // 0-255: how opaque a pixel of the artwork must be to count as solid. Lower = faint edges count too (more hits); higher = fewer
+const HIT_SOLID_ALPHA=164;  // 0-255: how opaque a pixel of the artwork must be to count as solid. Lower = faint edges count too (more hits); higher = fewer
 
 // ---- the shapes ----
 const hitMasks={enemy:null,car:null}; // enemy[d] for d 0 up, 1 down, 2 right, 3 left; car[pc] for the car's picture 0 up, 1 down, 2 right, 3 left. Each: 64 x 0/1
@@ -2046,7 +2046,7 @@ function spectarCheck(){
 // v89 checked only "creature on the board", with the game merely needing a car count ($C1) > 0: so the stomps rang on while the car was
 // being destroyed and, with 2.2-s sounds every second, through a Spectar's trip into a building (STOMP_GRACE 2 s, sounds not cut).
 // (v88 and before: stomp_1.m4a / stomp_2.m4a taking turns every second, each with a stomp_*_front.wav layer - all retired.)
-const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=0.5,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
+const STOMP_LOWER_FRAMES=60,STOMP_MASTER_EVERY=0.375,STOMP_GATE=30,STOMP_HIDE=6; // stomp_lower every 60 frames (1 s); stomp_master on every 2nd of them
 let stompOn=false,stompSeen=0,stompGone=0,stompF=0,stompN=0,stompV=[],stompHatch=false,stompOutWas=false;
 function stompHere(){return specOut()&&stompHatch&&!!specPos&&!specDead;} // the creature on the board, out of his nest this board, not shot
 function stompEnd(){for(const v of stompV)au.stop(v);stompV=[];stompOn=false;stompSeen=0;stompGone=0;stompF=0;stompN=0;}
@@ -2263,33 +2263,33 @@ function drawFrame(){ // on the overlay, under everything else; gaps the player 
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 const PLAYER_EXPLOSION={
   // ---- the whole explosion ----
-  PLAYER_EXPLOSION_TOTAL_MS:                3500,  // milliseconds from the burst to the instant the last dot vanishes (the board waits for this +0.1 s).
+  PLAYER_EXPLOSION_TOTAL_MS:                2000,  // milliseconds from the burst to the instant the last dot vanishes (the board waits for this +0.1 s).
                                                    //   ↑ longer: every stage stretches and the drift is slower. ↓ shorter: quicker, faster drift.
   // ---- v123: which flight ----
   PLAYER_EXPLOSION_SMOOTH_SLOWDOWN:        true,  // true = ONE SMOOTH SLOW-DOWN, the explosion as it was up to v117 (the owner's "close to perfect" recording of
                                                    //   13 Dec): a hard burst that slows continuously, the slowest rim dots passing the board's far corner at
                                                    //   SMOOTH_REACH_MS and drifting on until they fade. The three stages below are then NOT used.
                                                    //   false = the three stages below (fast zone, brake, drift).
-  PLAYER_EXPLOSION_SMOOTH_REACH_MS:        1500,  // (smooth only) milliseconds until the slowest rim dots pass the board's farthest corner. ↓ SMALLER = FASTER explosion.
-  PLAYER_EXPLOSION_SMOOTH_DRAG_MS:           10,  // (smooth only) the drag: the speed at time t is the opening speed x DRAG/(DRAG + t). ↓ SMALLER = a harder
+  PLAYER_EXPLOSION_SMOOTH_REACH_MS:        1000,  // (smooth only) milliseconds until the slowest rim dots pass the board's farthest corner. ↓ SMALLER = FASTER explosion.
+  PLAYER_EXPLOSION_SMOOTH_DRAG_MS:           20,  // (smooth only) the drag: the speed at time t is the opening speed x DRAG/(DRAG + t). ↓ SMALLER = a harder
                                                    //   opening burst and a longer, slower crawl afterwards. ↑ BIGGER = a more even speed. Sensible: 2-200.
   // ---- stage 1: the fast zone (the "nucleus") ----
-  PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT:  175,  // how far the dots fly at top speed, as a percentage of the full radius: 10 = 10%, 15 = 15%, 20 = 20%.
+  PLAYER_EXPLOSION_FAST_ZONE_RADIUS_PERCENT:  10,  // how far the dots fly at top speed, as a percentage of the full radius: 10 = 10%, 15 = 15%, 20 = 20%.
                                                    //   ↑ the ultra-fast zone reaches farther out (and, for the same time, its top speed is higher).
                                                    //   ↓ a smaller nucleus. Sensible: 5-30.
-  PLAYER_EXPLOSION_FAST_ZONE_MS:              10,  // milliseconds the dots take to cross the fast zone. THIS IS THE TOP-SPEED DIAL, and it runs backwards:
+  PLAYER_EXPLOSION_FAST_ZONE_MS:              90,  // milliseconds the dots take to cross the fast zone. THIS IS THE TOP-SPEED DIAL, and it runs backwards:
                                                    //   ↓ SMALLER = FASTER (30 is twice as fast as 60). ↑ BIGGER = SLOWER (and the brake gets shallower,
                                                    //   see the table above). 60 ms is under 4 frames. Sensible: 20-150.
   // ---- stage 2: the brake ----
-  PLAYER_EXPLOSION_BRAKE_MS:                  35,  // milliseconds the braking takes, from top speed down to the drift speed.
+  PLAYER_EXPLOSION_BRAKE_MS:                  400,  // milliseconds the braking takes, from top speed down to the drift speed.
                                                    //   ↓ SMALLER = more sudden (0 = an instant drop). ↑ BIGGER = a softer, more visible slow-down.
                                                    //   Sensible: 0-150. (One frame is about 17 ms.)
   // ---- stage 3: the drift ----
-  PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT:    2.75,  // the dots' speed at the instant they vanish, as a percentage of the speed the drift STARTED at.
+  PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT:    0.75,  // the dots' speed at the instant they vanish, as a percentage of the speed the drift STARTED at.
                                                    //   ↓ SMALLER = closer to a standstill when they vanish (but never 0: the code keeps at least 0.5,
                                                    //   so no dot ever hangs still). ↑ BIGGER = still visibly travelling when they go
                                                    //   (100 = no slow-down at all during the drift). Sensible: 1-20.
-  PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE:     0.75,  // HOW the drift loses its speed (it always loses it continuously, from start to end):
+  PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE:     0.5,  // HOW the drift loses its speed (it always loses it continuously, from start to end):
                                                    //   1.0 = steady: the speed falls by the same amount every frame (a straight line down).
                                                    //   BELOW 1 (0.7, 0.5, 0.3) = the dots hold their drift speed longer and the slowdown gets STRONGER and
                                                    //     stronger toward the end ("losing momentum at an increasing rate"); they are still clearly moving as
@@ -2302,14 +2302,14 @@ const PLAYER_EXPLOSION={
   PLAYER_EXPLOSION_FADE_OUT_MS:                0,  // 0 = the dots fade with the colour table (PLAYER_EXPLOSION_COLOURS: solid until 79% of the time,
                                                    //   then fading to invisible as they turn dark red). Above 0 = they stay solid until this many ms before
                                                    //   the end, then fade over those ms. ↑ a longer, more gradual fade. ↓ a shorter, later one.
-  PLAYER_EXPLOSION_FADE_OUT_CURVE:           0.75,  // (only with FADE_OUT_MS above 0) 1 = a steady fade. ↑ ABOVE 1 = drops fast, then lingers faint.
+  PLAYER_EXPLOSION_FADE_OUT_CURVE:           1.5,  // (only with FADE_OUT_MS above 0) 1 = a steady fade. ↑ ABOVE 1 = drops fast, then lingers faint.
                                                    //   ↓ BELOW 1 = stays bright, then drops near the end.
   // ---- the dots ----
-  PLAYER_EXPLOSION_DOT_NUMBER:              1800,  // how many dots. ↑ denser (and more work for the iPad). ↓ sparser. Up to PLAYER_EXPLOSION_MAX_DOTS.
-  PLAYER_EXPLOSION_DOT_SIZE:                1.75,  // each dot's diameter in game pixels (the board is 240 wide). ↑ bigger dots. ↓ smaller. Sensible: 1.5-3.
+  PLAYER_EXPLOSION_DOT_NUMBER:              1200,  // how many dots. ↑ denser (and more work for the iPad). ↓ sparser. Up to PLAYER_EXPLOSION_MAX_DOTS.
+  PLAYER_EXPLOSION_DOT_SIZE:                1.725,  // each dot's diameter in game pixels (the board is 240 wide). ↑ bigger dots. ↓ smaller. Sensible: 1.5-3.
   PLAYER_EXPLOSION_RIM_DOT_PERCENT:           1,  // percentage of the dots that make up the dense rim (the outer ring); the rest fill the disc behind it.
                                                    //   ↑ a stronger ring, emptier inside. ↓ a weaker ring, fuller disc. 0-100.
-  PLAYER_EXPLOSION_RIM_START_PERCENT:         75,  // the rim dots travel 88-100% as far as the farthest dot; the filling dots 0-88%.
+  PLAYER_EXPLOSION_RIM_START_PERCENT:         88,  // the rim dots travel 88-100% as far as the farthest dot; the filling dots 0-88%.
                                                    //   ↑ (towards 100) a thinner, sharper ring. ↓ a thicker, softer ring. Sensible: 70-98.
   PLAYER_EXPLOSION_AIM_ACROSS_BOARD_PERCENT:  50,  // percentage of the dots aimed where the board is (more of them where the board reaches farther);
                                                    //   the rest go any way at random. From the middle of the board it makes no difference; from a corner it
@@ -2318,11 +2318,11 @@ const PLAYER_EXPLOSION={
                                                    //   the board more (and everything is a bit faster). ↓ it only just reaches the far corner.
   // ---- the opening flash, and the gaps in the frame ----
   PLAYER_EXPLOSION_FLASH_FRAMES:               4,  // frames (60 a second) of the white flash over the whole board at the start. 0 = no flash.
-  PLAYER_EXPLOSION_FLASH_OPACITY:            0.75,  // how solid the flash is: 0 = invisible, 1 = solid white. ↑ brighter.
-  PLAYER_EXPLOSION_BORDER_GAP_SIZE:        0.625,  // length of the gap each dot punches in the fuchsia frame, in game pixels. ↑ bigger gaps (2 = the dot's
+  PLAYER_EXPLOSION_FLASH_OPACITY:            1.00,  // how solid the flash is: 0 = invisible, 1 = solid white. ↑ brighter.
+  PLAYER_EXPLOSION_BORDER_GAP_SIZE:        0.775,  // length of the gap each dot punches in the fuchsia frame, in game pixels. ↑ bigger gaps (2 = the dot's
                                                    //   own size, but then half the frame is gone after a crash in the middle). ↓ smaller. 0 = no gaps.
 };
-const PLAYER_EXPLOSION_MAX_DOTS=1600;          // the most dots PLAYER_EXPLOSION_DOT_NUMBER can ask for (the storage is made once, at this size)
+const PLAYER_EXPLOSION_MAX_DOTS=1200;          // the most dots PLAYER_EXPLOSION_DOT_NUMBER can ask for (the storage is made once, at this size)
 const PLAYER_EXPLOSION_HIDE_GAME_BLOCKS=true;  // true = the game's own blocky green explosion pictures are hidden (this explosion replaces them)
 // Colour over the explosion's life: [time (0 = the burst, 1 = PLAYER_EXPLOSION_TOTAL_MS), red, green, blue, opacity] - from the Defender
 // clips. The opacity column is the fade (unless PLAYER_EXPLOSION_FADE_OUT_MS is above 0, which then decides the fade instead).
@@ -2469,42 +2469,42 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 const RED_ENEMY_EXPLOSION_ON=true;        // false = the game's own blocky enemy explosion instead of this one
 const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
                                           //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
-const RED_ENEMY_EXPLOSION_MAX_BLOCKS=500; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=1000; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
   // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 150,  // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
-  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.75,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
-  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.25,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
-  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.05,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 200,  // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   3.25,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.5,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.025,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
-  RED_ENEMY_EXPLOSION_RIM_START:                   0.68,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
+  RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
                                                           //   ↑ (towards 1) a thinner, sharper outline. ↓ a thicker, softer one.
   // ---- how they move ----
-  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.5,  // seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
+  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.375,  // seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           85.75,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           100.0,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
-  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.0,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
-  RED_ENEMY_EXPLOSION_FADE_SECONDS:               0.5,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
+  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.1,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
+  RED_ENEMY_EXPLOSION_FADE_SECONDS:               0.625,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
   RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.5,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
   RED_ENEMY_EXPLOSION_FADE_CURVE:                   3.0,  // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
                                                           //   ↓ BELOW 1 = stays bright, then drops near the end.
   // ---- white blocks near the middle ----
-  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.1,  // blocks that start closer to the middle than this share of the way out are white (the rest red).
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.125,  // blocks that start closer to the middle than this share of the way out are white (the rest red).
                                                           //   ↑ more white blocks. ↓ fewer. 0 = none.
-  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.05,  // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
+  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.10,  // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
   // ---- the big white blocks (the enemy's light) ----
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         0,  // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.75,  // side of a big white block, in game pixels. ↑ bigger.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      1.0,  // how far they fly, as a share of the burst's reach. ↑ farther.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       1.50,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.5,  // side of a big white block, in game pixels. ↑ bigger.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.25,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       1.75,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.375, // seconds they take to fly out. ↓ SMALLER = FASTER.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.275, // seconds they stay solid. ↑ longer.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 0.625, // then seconds to fade to invisible. ↓ SMALLER = FASTER.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.125, // seconds they stay solid. ↑ longer.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 0.25, // then seconds to fade to invisible. ↓ SMALLER = FASTER.
 };
 const RED_ENEMY_EXPLOSION_RED_RGB=[255,30,30],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
 // ---- the workings (no settings below, apart from the RED_ENEMY_SHATTER_ ones) ----
@@ -2524,8 +2524,8 @@ const RED_ENEMY_SHATTER_FRAME_MS=[40,20,10]; // milliseconds each frame is shown
 const RED_ENEMY_SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const RED_ENEMY_SHATTER_ON=true;      // false: no shatter frames, the burst of blocks starts at the hit
 const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
-const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.25;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the centre, as a multiple of the enemy's half-size
-const RED_ENEMY_SHATTER_SPAN=1.25;    // (fixed by the art, not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
+const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.5;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the centre, as a multiple of the enemy's half-size
+const RED_ENEMY_SHATTER_SPAN=1.5;    // (fixed by the art, not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
 const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
 function shatterSkipS(){const ext=(eexSize()-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,want=4*RED_ENEMY_SHATTER_LAST_FRAME_REACH-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE/2;let lo=0,hi=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS; // v118: worked out for each burst (the ?tune panel can change the burst)
   if(eexReach(hi)*ext<=want)return hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return lo;}
@@ -2644,10 +2644,10 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
 const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
-const DEATH_BLINK_ON=5;    // frames (60 a second) the car is white in each blink
-const DEATH_BLINK_OFF=15;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
+const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
+const DEATH_BLINK_OFF=17;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
 const deathHold=()=>Math.round(PLAYER_EXPLOSION.PLAYER_EXPLOSION_TOTAL_MS/1000*60)+6; // frames the board is held after the explosion starts: until its last dot has faded, and 0.1 s more
-const DEATH_WAIT_MAX=400;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
+const DEATH_WAIT_MAX=300;  // frames: the most the frozen picture is kept while the game, unseen, gets to its next screen (a safety net)
 const DEATH_FAST=5;        // game frames run per step while it does (unseen and unheard), so the next screen comes up sooner
 let carPcLast=2;           // the car's picture (0 up, 1 down, 2 right, 3 left) on the last frame it was alive
 let deathScreen=1;         // > 0 while the frozen death picture is kept up (counts frames)
