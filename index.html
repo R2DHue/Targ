@@ -1247,13 +1247,13 @@ const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x2
 // v100 (the user: the Spectar spins too fast to see his eye at 18-25 ms a picture, and at 700 ms he moves "one frame a minute"; asked for
 // "the equivalent of 30 fps"): named in pictures a SECOND now. v97-v99 showed each picture 30 ms (33.3 a second). CREATURE_FPS 30 = 33.33 ms a picture, so the
 // 21-picture stride takes 0.70 s (v99: 0.63 s). Timed from animT (real milliseconds, the same clock as the ants and the nest), so it is the same speed on a 60 Hz and a 120 Hz screen.
-const CREATURE_FPS=24;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
+const CREATURE_FPS=25;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
 const CREATURE_FRAME_MS=800/CREATURE_FPS;   // how long each frame is shown, milliseconds (derived: 33.33 at 30 fps)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
 // past it is harmless - only running into the body and the legs near it is a crash.
-const CREATURE_SIZE=26;
+const CREATURE_SIZE=30;
 // When the Spectar is shot he stays hidden until the GAME sends out a new one. The game's own flag says so: AIFLAG ($3E) bit 5
 // "Spectar out" is cleared on the very tick he is shot and set again only when a new Spectar leaves its nest. (Earlier this
 // was guessed from timing - "his tiles gone for 1 s" - but the game shows his points for ~64 frames in his cells and then puts
@@ -1399,7 +1399,7 @@ const NEST_SPEED=1.65;
 const ANTS=true;
 const ANTS_DASH=9.775,ANTS_GAP=9.775; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
-const ANTS_SPEED=28;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
+const ANTS_SPEED=34;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
@@ -1412,7 +1412,7 @@ const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // and a march repeat takes 0.4 s. Both stay locked to animT - nestT0, and both start on yellow/red.
 // The flash runs on the nest's own clock (animT - nestT0, set when the stirring starts), so every nest starts on state 0 (yellow/red),
 // and, like the nest video and the march, it stops while the game is paused. Change the rate here: ANTS_FLASH_PERIOD in seconds.
-const ANTS_FLASH_PERIOD=1/2.5;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
+const ANTS_FLASH_PERIOD=1/2.225;  // seconds for one whole yellow/red -> white/black -> yellow/red cycle (v97: 4 flashes a second; v95-v96: 1/3, 3 a second)
 const ANTS_WHITE='#FFFFFF',ANTS_BLACK='#000000';
 const antsState=ms=>Math.floor(ms/1000/(ANTS_FLASH_PERIOD/2)+1e-9)&1; // 0 = yellow on red, 1 = white on black, from ms since the nest began
 const ANTS_CW=false;          // false: anticlockwise (against the clip's clockwise spin); true: clockwise
@@ -1448,45 +1448,50 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
     fx.setLineDash([ANTS_DASH*FXS,ANTS_GAP*FXS]);fx.lineDashOffset=ANTS_CW?-d:d;fx.strokeStyle=flip?ANTS_WHITE:ANTS_YELLOW;fx.strokeRect(X-o,Y-o,w,w);
     fx.setLineDash([]);fx.lineDashOffset=0;}
 }
-// ==================== SPECTAR BLOOD BURST: the Spectar (the alien creature) bursts into blood when shot ====================
+// 
+// ==== SPECTAR BLOOD BURST: the Spectar (alien creature) bursts into blood when shot ================
+// 
 // (v120: settings renamed SPECTAR_BLOOD_..., colours gathered into SPECTAR_BLOOD_COLOURS, notes rewritten. The motion, timing and
 // colours are unchanged.)
+// 
 // SELF-CONTAINED: nothing in here reads any other explosion's settings, and no other explosion reads these (the red enemy explosion used
 // to borrow this burst's slow-down; since v120 it has its own number). The one outside contact: when the Spectar shot is the cyclops,
+// 
 // the CYCLOPS block hands this burst its own colours (cyclopsBloodColours(), CYCLOPS hook 3) - green blood. Same burst, other colours.
 //
 // WHAT YOU SEE: a short bright splash at the creature, and SPECTAR_BLOOD_DROP_NUMBER round drops (v125; square before) flying out in every direction, far enough to
 // cross the board, darkening as they go (bright -> dark) and fading out over the last half second of SPECTAR_BLOOD_TOTAL_MS. A few
 // drops (the "splats") hit the screen like a windshield: they splat, sit a moment, run down the glass as teardrops, and dry up. Only the
 // splats are see-through, so they never hide the game under them.
+//
 // HOW THE DROPS MOVE: distance = the drop's reach x ln(1 + t / SPECTAR_BLOOD_SLOWDOWN_SECONDS). Fastest at the instant of the hit, then
 // slowing all the time without ever quite stopping, so the far-flung drops still sail off the edges of the board.
 //
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 const SPECTAR_BLOOD_DROP_NUMBER=2000;       // drops in the burst. ↑ denser spray (more work for the iPad). ↓ sparser.
 const SPECTAR_BLOOD_TOTAL_MS=3000;          // milliseconds the burst lasts. ↑ longer, and the drops get farther (they keep moving). ↓ shorter.
-const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.025; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
+const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.05; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
                                             //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
-const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.625;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
+const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.65;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
                                             //   1.13 = the same amount of colour as the squares had. ↑ bigger drops. ↓ smaller.
-const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=89,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=99; // how many splats land on the glass: a random number between these two
-const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=50;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
-const SPECTAR_BLOOD_SPLAT_OPACITY=0.75;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
-const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=2.0;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
-const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.75; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
+const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=90,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=150; // how many splats land on the glass: a random number between these two
+const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=40;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
+const SPECTAR_BLOOD_SPLAT_OPACITY=0.775;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
+const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.75;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
+const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.725; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.6;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
-const SPECTAR_BLOOD_SPLAT_LANDING_MS=4000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
+const SPECTAR_BLOOD_SPLAT_LANDING_MS=5000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
 // The colours, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLOURS, in the CYCLOPS block).
 const SPECTAR_BLOOD_COLOURS={
   splash:      [255,0,0],    // the brief splash at the creature
   dropBright:  [255,70,56],    // a drop as it leaves (bright blood red) ...
   dropDark:    [185,5,4],      // ... darkening to this (crimson) over its first ~1.6 s
   streakTop:   [150,0,12],     // the trail a splat leaves on the glass: its top (where it fades out) ...
-  streakBottom:[210,0,25],     // ... and its bottom, next to the drop
+  streakBottom:[255,0,0],     // ... and its bottom, next to the drop
   splatHead:   [235,10,30],    // the teardrop itself
   splatRim:    [110,0,10],     // its darker outline (so it reads on yellow and on blue)
-  splatGlint:  [255,210,210],  // the glint of light on it
+  splatGlint:  [255,255,255],  // the glint of light on it
 };
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
@@ -1534,9 +1539,10 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
     fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
     fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
-    fx.fillStyle=rgba(C.splatGlint,a*0.6);fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}} // glint
-// ==================== END SPECTAR BLOOD BURST ====================
-
+    fx.fillStyle=rgba(C.splatGlint,a*0.6);fx.beginPath();fx.ellipse(hx-rw*0.35,hy-r*0.3,rw*0.22,r*0.34,0,0,Math.PI*2);fx.fill();}}
+// glint
+// =================== END SPECTAR BLOOD BURST ===================
+// 
 // ---------- animated player car ----------
 // Display only: the game still decides where the car is, which way it faces and what it hits. Its video hardware
 // is told three things about the car - X, Y and a picture number (0 up, 1 down, 2 right, 3 left; 8 and up are the
