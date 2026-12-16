@@ -767,16 +767,16 @@ const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['h
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
 au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_hit.wav, 16-bit 44.1 kHz stereo, loud from the first milliseconds (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.m4a is missing */au.load('announce','sounds/alien_announce.wav',1.0);/* the Spectar emerges */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
-// ---- the starbuggy's skid (v117: sounds/StarBuggy_skid.wav, was starbuggy_skid.m4a; how it is played: see "skid:" further down) ----
-// The user's StarBuggy_skid.wav (2.18 s) has a shape of its own: the squeal swells from quiet to its loudest at 0.8 s, falling in pitch
-// like a slowing tyre, ends at about 1.1 s; a low rumble follows, then a low roar from 1.75 s like the buggy pulling away. So by default
-// it plays to its end. Braking itself only lasts about 0.2-0.55 s: the loudest squeal comes just after the starbuggy has turned round.
-const SKID_GAIN=1.1;      // volume. 1.0 plays its squeal about as loud on average as the previous skid (starbuggy_skid.m4a at 1.1)
-const SKID_MAX_S=2.2;     // seconds it may last, counted from the moment you push the stick backwards. 2.2 = the whole file.
-                          //   1.15 = the squeal only (no rumble or pull-away roar). Below 0.9 cuts into the squeal's loudest part
-const SKID_FADE_S=0.0625;   // seconds it takes to fade out at the end of SKID_MAX_S. With the whole file this only smooths its very end;
-                          //   with a shorter SKID_MAX_S try 0.15-0.25 for a softer cut-off
-au.loadAny('skid',['sounds/StarBuggy_skid.wav'],SKID_GAIN); /* the exact capitals matter on GitHub Pages */au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.load('fanfare','sounds/Day_trip_fanfare.wav',1.6);/* v104: the user's one GarageBand mixdown of the SCREEN CLEAR! music, in place of Targ_FanFare_trumpets.m4a (1.9) + DayTrip10.m4a (1.5) layered; 1.6 = as loud as that pair (loudest 400 ms and overall). The fireworks sounds stay separate */au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/bonus_fanfare.wav',0.95);/* v105: the user's new BONUS-screen fanfare, in place of Targ_Bonus_Screen_Fanfare.mp3 (0.85); 0.95 = as loud as that was */au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.wav',OHM_GAIN);au.seamX.ohm=OHM_XFADE_S;for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
+// ---- the starbuggy's skid (v126: sounds/StarBuggy_skid_sfx.wav; before it StarBuggy_skid.wav, starbuggy_skid.m4a; how it is played: see "skid:" further down) ----
+// StarBuggy_skid_sfx.wav is 2.18 s, 24-bit stereo. It is strong from the first moment (about -17 dB in its first quarter-second), dips around
+// 0.75-1.0 s, is loudest around 1.5-1.75 s and is still loud when the file ends - so its last SKID_FADE_S seconds are faded out, or the
+// cut would click. A new skid cuts off the one before it; letting go of the stick before the starbuggy turns round cuts it off too.
+const SKID_GAIN=1.1;      // volume. ↑ louder. (This file is about as loud on average as StarBuggy_skid.wav was.)
+const SKID_MAX_S=2.16;    // seconds it may last, counted from the moment you push the stick backwards. 2.16 = the whole file (2.18 s)
+                          //   less a frame or two, so the fade-out always finishes before the file's loud last moment.
+                          //   ↓ SMALLER = cut short (with the fade below at the new end)
+const SKID_FADE_S=0.0625; // seconds of fade-out at the end of SKID_MAX_S. ↑ BIGGER = a softer ending (0.15-0.25 if you shorten SKID_MAX_S)
+au.loadAny('skid',['sounds/StarBuggy_skid_sfx.wav'],SKID_GAIN); /* the exact capitals matter on GitHub Pages */au.lastSound=LAST_CAR_SOUND;au.loadAny('carDies',['sounds/car_dies.m4a'],CAR_DIES_GAIN);au.loadAny('crash',['sounds/player_hit.wav',...names('player_destroyed','Crash','crash')],PLAYER_HIT_GAIN);/* v88: the car's death sound (car_dies.m4a is no longer used) */au.load('fanfare','sounds/Day_trip_fanfare.wav',1.6);/* v104: the user's one GarageBand mixdown of the SCREEN CLEAR! music, in place of Targ_FanFare_trumpets.m4a (1.9) + DayTrip10.m4a (1.5) layered; 1.6 = as loud as that pair (loudest 400 ms and overall). The fireworks sounds stay separate */au.load('coin','sounds/coin-drop_soundFX.mp3',0.8);au.load('bonus','sounds/bonus_fanfare.wav',0.95);/* v105: the user's new BONUS-screen fanfare, in place of Targ_Bonus_Screen_Fanfare.mp3 (0.85); 0.95 = as loud as that was */au.load('goodjob','sounds/Good_Job_Bonus.mp3',0.5);au.load('screech','sounds/alien_screech.wav',2.0);au.screamSolo=SCREAM_SOLO;au.abMatch=SCREAM_MATCH;au.loadAny('throes',DEATH_SCREAMS,2.0);/* 2.0: a touch louder (+0.6 dB) than the free-man sound, measured through the output's soft limiter */au.load('fire','sounds/pewpewnewer.wav',0.28);/* 0.28: the level pewpewnew.wav and gun.wav used; any silence at the start of the file is skipped */au.load('asmr','sounds/Targ_ASMR.m4a',0.8);au.load('jump','sounds/Jumpstart_Targ.mp3',0.6);au.load('intruder','sounds/intruder_alert.mp3',0.6);au.load('alarm','sounds/sound-fx-alarm.mp3',0.55);au.load('fireworks','sounds/Fireworks.mp3',0.45);au.load('fwboom','sounds/fireworks_audio_only.m4a',0.5);au.load('ohm','sounds/earth_ohm.wav',OHM_GAIN);au.seamX.ohm=OHM_XFADE_S;for(const [f,g] of TAUNTS)au.load(f,'sounds/'+f,g);au.loadAny('gameover',['sounds/Game_Over.mp3',...names('Game_Over','game_over')],0.8);const sev=[];let f0=0;const FCYC=Math.round(11289000/16/60);
 m.sndWrite=(a,v)=>sev.push([m.cpu.cycles-f0,a,v]);
 const unlock=e=>{au.unlock(e&&e.type);fwPrime();};['pointerdown','touchstart','pointerup','touchend','mouseup','click','keydown'].forEach(t=>addEventListener(t,unlock,{capture:true,passive:true})); // v100: + mouseup / click, and the event's type is passed on (only touchend / pointerup / click / mouseup / keydown can wake iOS audio)
 document.getElementById('snd').addEventListener('pointerdown',e=>{e.preventDefault();au.unlock('pointerdown');e.target.textContent=au.toggle()?'🔊':'🔇';});
@@ -2517,6 +2517,30 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.325, // seconds they take to fly out. ↓ SMALLER = FASTER.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.10, // seconds they stay solid. ↑ longer.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS: 0.225, // then seconds to fade to invisible. ↓ SMALLER = FASTER.
+  // ---- v126: the EDGE FADE - the blocks melt away just before the edge, so the burst LOOKS smaller than the area it really covers ----
+  // A second fade, by DISTANCE, on top of the random time fade above (which is unchanged: a block may still start dimming anywhere,
+  // early, at its own random time). Below EDGE_FADE_START of the way out to the edge, this one does nothing. From there on it takes the
+  // block's opacity down, faster and faster, to exactly 0 at the edge. Blocks that stop short of the edge only lose part of it.
+  // "The edge" is EDGE_AT: where the filled square of blocks ends - normally the same as RIM_START, because all blocks but the rim
+  // blocks end inside it. Rim blocks flying past it are then invisible out there (set EDGE_AT to 1 to keep them: the edge is then the
+  // farthest any block goes, and only the rim blocks feel the fade).
+  RED_ENEMY_EXPLOSION_EDGE_AT: 0.75,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
+                                              //   (0.75) for the filled square's edge. ↓ SMALLER = a smaller-looking burst
+  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.75,  // where the edge fade begins, as a share of the way from the centre to the edge (0.75 = 75%).
+                                              //   ↓ SMALLER = it begins sooner, the burst looks smaller still. 1 = no edge fade.
+  RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 2.0,   // how it speeds up: 2 = the fade speeds up steadily (constant acceleration) - gentle at first,
+                                              //   fastest right at the edge. 1 = an even fade. ↑ 3, 4 = holds full strength longer, then drops harder.
+  // ---- v126: WHITE SPARKS - a few extra white blocks that burst out with the hit and are gone by about a quarter of the way out ----
+  // They never travel with the red blocks: each one flies only a little past WHITE_SPARK_GONE_AT and has faded to nothing by then,
+  // leaving the rest of the burst to the red blocks. They have their own, gentler flight: on the red blocks' hard flight they would cross
+  // the first quarter in about 1-2 frames and never be seen.
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 10,          // how many. 0 = none. ↑ more
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 2.0,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT: 0.25,       // where they have faded to nothing, as a share of the way from the centre to the edge (EDGE_AT) (0.25 = a quarter)
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START: 0.10,    // where they start to fade (fully white until then); the fade speeds up, like the edge fade's
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS: 0.45, // seconds a spark would take to reach the end of its flight (just past GONE_AT).
+                                                       //   ↓ SMALLER = faster sparks, gone sooner. ↑ BIGGER = they linger
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 6,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
 };
 const RED_ENEMY_EXPLOSION_RED_RGB=[255,0,0],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
 // ---- the workings (no settings below, apart from the RED_ENEMY_SHATTER_ ones) ----
@@ -2557,6 +2581,7 @@ function drawShatters(){ // with the overlay at 1:1 canvas pixels
   for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=shatterTotal()){shatters.splice(i,1);continue;}
     const spr=shatterSpr[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
 const eexX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexF=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1);
+const EEX_SPARK_MAX=32,eexSX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v126: the white sparks of each burst
 const eexN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // blocks in each live burst (EEX = Enemy EXplosion: the working names in here)
 const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
 const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
@@ -2601,22 +2626,37 @@ function eexPattern(PX,PY,FS,HOT,o,rnd,N){ // fills one burst's N points: x,y in
    for(let a=0;a<Math.round(hot.length*REX.RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE);a++)HOT[o+hot[a]]=0;} // REX.RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE of the white squares turn red
 }
 function eexSpawn(slot,rnd){const N=eexN[slot]=Math.max(1,Math.min(RED_ENEMY_EXPLOSION_MAX_BLOCKS,Math.round(REX.RED_ENEMY_EXPLOSION_BLOCK_NUMBER)));
-  eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*RED_ENEMY_EXPLOSION_MAX_BLOCKS,rnd,N);dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
+  eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*RED_ENEMY_EXPLOSION_MAX_BLOCKS,rnd,N);
+  { /* v126: the white sparks - each heads for a point on a square a little past GONE_AT (so every one fades out on the way) */
+    const n=eexSN[slot]=Math.max(0,Math.min(EEX_SPARK_MAX,Math.round(REX.RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER))),o=slot*EEX_SPARK_MAX,g=REX.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT*eexEdgeAt(); // GONE_AT is a share of the way to the edge
+    for(let i=0;i<n;i++){const q=(i+rnd())/n*4,side=Math.floor(q)%4,f=(q-Math.floor(q))*2-1,end=g*(1.05+0.25*rnd()); // spread round the square, a little uneven
+      const [x,y]=[[f,-1],[1,f],[-f,1],[-1,-f]][side];eexSX[o+i]=x*end;eexSY[o+i]=y*end;}}dbg('eexSpawn','slot '+slot+' ACTIVE '+m.ram[0xb1]);}
 function drawEnemyBooms(){
   if(!RED_ENEMY_EXPLOSION_ON)return;fx.setTransform(1,0,0,1,0,0);
   const B=REX,sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_BLOCK_SIZE*FXS)),h=sz/2,ext=(eexSize()-B.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,life=eexLifeS(),fs=Math.min(1,Math.max(0.01,B.RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE));let any=false,col=-1;
   for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0)continue;const t=eexAge(k);if(t<0){any=true;continue;} /* still waiting for the shatter frames */ if(t>=life)continue;any=true;
-    const R=eexReach(t)*ext,X=eexX[k],Y=eexY[k],o=k*RED_ENEMY_EXPLOSION_MAX_BLOCKS,tf=t-B.RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS; // tf: seconds into the fade (negative = still holding)
+    const reachNow=eexReach(t),edgeAt=eexEdgeAt(),R=reachNow*ext,X=eexX[k],Y=eexY[k],o=k*RED_ENEMY_EXPLOSION_MAX_BLOCKS,tf=t-B.RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS; // tf: seconds into the fade (negative = still holding)
     for(let i=0;i<eexN[k];i++){
       const myFade=B.RED_ENEMY_EXPLOSION_FADE_SECONDS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
-      const a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE);if(a<=0.004)continue;
+      let a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE); // the random time fade
+      a*=eexEdgeFade(Math.max(Math.abs(eexPX[o+i]),Math.abs(eexPY[o+i]))*reachNow/edgeAt,B.RED_ENEMY_EXPLOSION_EDGE_FADE_START,1,B.RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE);if(a<=0.004)continue; // v126: x the edge fade
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
-    drawWhiteBlocks(X,Y,t,ext);}
+    drawWhiteBlocks(X,Y,t,ext);drawWhiteSparks(k,X,Y,t,ext);}
   if(any)fx.globalAlpha=1;
 }
+// v126: 1 below `start` (a share of the way to the edge), then down to 0 at `end`, faster and faster (curve 2 = constant acceleration)
+const eexEdgeAt=()=>Math.max(0.05,REX.RED_ENEMY_EXPLOSION_EDGE_AT); // v126: where the visible square ends, as a share of the full width
+function eexEdgeFade(d,start,end,curve){if(d<=start)return 1;if(d>=end)return 0;return 1-Math.pow((d-start)/Math.max(1e-6,end-start),Math.max(0.05,curve));}
+function drawWhiteSparks(k,X,Y,t,ext){ // v126: the white sparks of burst k
+  const B=REX,n=eexSN[k];if(!n)return;
+  const fly=Math.max(0.02,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS),sl=Math.max(0.05,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN);
+  const go=Math.min(1,Math.log(1+sl*t/fly)/Math.log(1+sl)),g=B.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT,fs=Math.min(g,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START),ea=eexEdgeAt();
+  const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*FXS)),h=sz/2,o=k*EEX_SPARK_MAX;fx.fillStyle=eexCol[1];
+  for(let i=0;i<n;i++){const x=eexSX[o+i]*go,y=eexSY[o+i]*go,a=eexEdgeFade(Math.max(Math.abs(x),Math.abs(y))/ea,fs,g,2);if(a<=0.004)continue; // shares of the way to the edge
+    fx.globalAlpha=a;fx.fillRect(Math.round((X+x*ext)*FXS-h),Math.round((Y+y*ext)*FXS-h),sz,sz);}}
 TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,block:'RED_ENEMY_EXPLOSION',prefix:'RED_ENEMY_EXPLOSION_',
-  ranges:{RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,10],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
+  ranges:{RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,10],RED_ENEMY_EXPLOSION_EDGE_AT:[0.2,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_START:[0.3,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE:[0.3,6,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER:[0,32,1],RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT:[0.05,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START:[0,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS:[0.05,2,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN:[0.1,100,0.1],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
     RED_ENEMY_EXPLOSION_RIM_SHARE:[0,0.5,0.005],RED_ENEMY_EXPLOSION_RIM_START:[0.5,1,0.01],RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:[0.05,4,0.01],
     RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:[0.5,300,0.1],RED_ENEMY_EXPLOSION_START_OPACITY:[0.05,1,0.01],RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:[0,3,0.01],
     RED_ENEMY_EXPLOSION_FADE_SECONDS:[0.05,6,0.005],RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:[0.01,1,0.005],RED_ENEMY_EXPLOSION_FADE_CURVE:[0.1,8,0.05],
