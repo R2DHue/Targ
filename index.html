@@ -2544,7 +2544,7 @@ const RED_ENEMY_EXPLOSION={
   // farthest any block goes, and only the rim blocks feel the fade).
   RED_ENEMY_EXPLOSION_EDGE_AT: 0.75,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
                                               //   (0.75) for the filled square's edge. ↓ SMALLER = a smaller-looking burst
-  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.75,  // where the edge fade begins, as a share of the way from the centre to the edge (0.75 = 75%).
+  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.60,  // where the edge fade begins, as a share of the way from the centre to the edge (0.75 = 75%).
                                               //   ↓ SMALLER = it begins sooner, the burst looks smaller still. 1 = no edge fade.
   RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 2.0,   // how it speeds up: 2 = the fade speeds up steadily (constant acceleration) - gentle at first,
                                               //   fastest right at the edge. 1 = an even fade. ↑ 3, 4 = holds full strength longer, then drops harder.
