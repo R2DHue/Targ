@@ -1247,13 +1247,13 @@ const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x2
 // v100 (the user: the Spectar spins too fast to see his eye at 18-25 ms a picture, and at 700 ms he moves "one frame a minute"; asked for
 // "the equivalent of 30 fps"): named in pictures a SECOND now. v97-v99 showed each picture 30 ms (33.3 a second). CREATURE_FPS 30 = 33.33 ms a picture, so the
 // 21-picture stride takes 0.70 s (v99: 0.63 s). Timed from animT (real milliseconds, the same clock as the ants and the nest), so it is the same speed on a 60 Hz and a 120 Hz screen.
-const CREATURE_FPS=30;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
+const CREATURE_FPS=24;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
 const CREATURE_FRAME_MS=800/CREATURE_FPS;   // how long each frame is shown, milliseconds (derived: 33.33 at 30 fps)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
 // only: what the car collides with is still the game's own 8x8 Spectar in the middle, so a leg tip reaching
 // past it is harmless - only running into the body and the legs near it is a crash.
-const CREATURE_SIZE=20;
+const CREATURE_SIZE=26;
 // When the Spectar is shot he stays hidden until the GAME sends out a new one. The game's own flag says so: AIFLAG ($3E) bit 5
 // "Spectar out" is cleared on the very tick he is shot and set again only when a new Spectar leaves its nest. (Earlier this
 // was guessed from timing - "his tiles gone for 1 s" - but the game shows his points for ~64 frames in his cells and then puts
