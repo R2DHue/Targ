@@ -767,7 +767,7 @@ const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['h
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
 // ---- the Spectar's announcement (v128: the user's new sounds/alien_announce.wav, same name as before) ----
 // 4.36 s, 24-bit stereo, starting after 0.117 s of silence. It plays when a nest starts stirring (see "Spectar ... emerging" below).
-const ANNOUNCE_GAIN=1.2;    // volume. 1.2 = as loud as the previous alien_announce.wav was at 1.0 (the new one is 1.3-1.9 dB quieter). ↑ louder
+const ANNOUNCE_GAIN=2.0;    // volume. 1.2 = as loud as the previous alien_announce.wav was at 1.0 (the new one is 1.3-1.9 dB quieter). ↑ louder
 const ANNOUNCE_SKIP_S=0.10; // seconds of silence skipped at its start, so it sounds the moment the nest stirs. 0 = from the very start
 au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_hit.wav, 16-bit 44.1 kHz stereo, loud from the first milliseconds (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.wav is missing */au.load('announce','sounds/alien_announce.wav',ANNOUNCE_GAIN);/* the Spectar emerges (v128: the user's new alien_announce.wav) */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
@@ -775,7 +775,7 @@ const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].m
 // StarBuggy_skid_sfx.wav is 2.18 s, 24-bit stereo. It is strong from the first moment (about -17 dB in its first quarter-second), dips around
 // 0.75-1.0 s, is loudest around 1.5-1.75 s and is still loud when the file ends - so its last SKID_FADE_S seconds are faded out, or the
 // cut would click. A new skid cuts off the one before it; letting go of the stick before the starbuggy turns round cuts it off too.
-const SKID_GAIN=1.1;      // volume. ↑ louder. (This file is about as loud on average as StarBuggy_skid.wav was.)
+const SKID_GAIN=2.0;      // volume. ↑ louder. (This file is about as loud on average as StarBuggy_skid.wav was.)
 const SKID_MAX_S=2.16;    // seconds it may last, counted from the moment you push the stick backwards. 2.16 = the whole file (2.18 s)
                           //   less a frame or two, so the fade-out always finishes before the file's loud last moment.
                           //   ↓ SMALLER = cut short (with the fade below at the new end)
@@ -783,7 +783,7 @@ const SKID_FADE_S=0.0625; // seconds of fade-out at the end of SKID_MAX_S. ↑ B
 // ---- the coin sound (v127: sounds/insert_coin.wav, was coin-drop_soundFX.mp3) ----
 // insert_coin.wav is 1.49 s, 24-bit stereo: a run of separate clinks with quiet between them, starting after 0.11 s of silence.
 // Nothing in the game waits for it to finish (it plays once per press), so its length needs no other change.
-const COIN_GAIN=2.0;    // volume. 2.0 = its clinks as loud as the old coin-drop's were at 0.8 (measured over 50 ms, about one clink: the new file
+const COIN_GAIN=3.0;    // volume. 2.0 = its clinks as loud as the old coin-drop's were at 0.8 (measured over 50 ms, about one clink: the new file
                         //   is 8 dB quieter). Its one sharp spike (0.5 ms) goes over full scale at this volume and is rounded off by the limiter,
                         //   too briefly to hear. ↑ louder. ↓ quieter.
 const COIN_SKIP_S=0.10; // seconds of silence at the start of the file that are skipped, so the clink answers the tap at once. ↓ 0 = play from the very start
@@ -990,22 +990,22 @@ function fwDraw(z,fade){let shown=0;const T=z.f/60;
 //  * If a change gets out of hand: put that one number back to its "was" value, or lower WARP.overall.
 // Distances are in game pixels. The board is 240 x 256 of them; the city's blocks repeat every 24.
 const WARP={
-  overall:      1.5,  // master strength: multiplies every part below. 0 = no warp at all
+  overall:      1.0,  // master strength: multiplies every part below. 0 = no warp at all
   // -- the rings: a stone dropped in a pond at the centre of the board, and a second one when the car is moved --
-  ringHeight:  15.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
-  ringTwist:    0.5,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
-  ringSpacing:   50,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
+  ringHeight:  7.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
+  ringTwist:    1.0,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
+  ringSpacing:   30,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
   ringSpeed:    2.0,  // how far the rings travel each frame; 60 frames a second (was 3)
-  ringReach:    120,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
-  ringFadeS:    3.0,  // seconds for a drop's rings to die down (was 2)
+  ringReach:    90,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
+  ringFadeS:    2.0,  // seconds for a drop's rings to die down (was 2)
   secondDrop:   2.0,  // strength of the second drop, when the car is moved, compared with the first (was 0.8). 0 = one drop only
   // -- the whole board --
-  bend:         6.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
-  bendSize:     600,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
-  bendSpeed:    2.75,  // bends per second rolling across the board
-  swirl:         20,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
-  swirlReach:   100,  // distance from the centre where the swirl is down to half
-  shimmer:      5.0,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
+  bend:         4.0,  // NEW: the whole board bends like jelly, by this many pixels at the peak of the jump. 0 = off. Strong: 6-10
+  bendSize:     400,  // distance from one bend to the next across the board. Bigger = the board bends as one sheet; smaller = wavier
+  bendSpeed:    2.0,  // bends per second rolling across the board
+  swirl:         25,  // NEW: whirlpool: degrees the middle of the board is turned at the peak of the jump (less toward the edges). 0 = off. Strong: 25-45
+  swirlReach:   50,  // distance from the centre where the swirl is down to half
+  shimmer:      1.5,  // heat haze: each row of the board slides side to side by this many pixels (was 1.1)
   edgeBlack:   true,  // where the board is pulled in from its edge: true = black shows there; false = the edge pixels are stretched (as before)
 };
 // The warp peaks when the car is moved (frame HY_MID of the jump's HY_DUR frames) and settles back to a flat board by the end.
@@ -1320,19 +1320,19 @@ function drawSpectar(){ // centred on the Spectar's 8x8 square, drawn CREATURE_S
 // v116: green, as the user specified: body, fins and legs #5CFF4B, eye white #FFFFFF, a #007D00 ring round the eye, pupil #000000.
 const CYCLOPS_ON=true;      // master switch. false = the cyclops never appears and its picture is not loaded
 const CYCLOPS_CHANCE=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
-const CYCLOPS_SIZE=8;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
+const CYCLOPS_SIZE=20;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
 // The cyclops's blood (v120; v122 brighter): the Spectar blood burst exactly as it is, in green instead of red. Main green #64FF1E =
 // (100, 255, 30), as the owner chose in v122 (v120's #64D200 did not show up well). The darker shades are kept fairly light, so the
 // drops stay visible on the dark board as they darken. [red, green, blue] 0-255.
 const CYCLOPS_BLOOD_COLOURS={
-  splash:      [100,255,30],   // the brief splash at the creature: #64FF1E
+  splash:      [0,255,0],   // the brief splash at the creature: #64FF1E
   dropBright:  [100,255,30],   // a drop as it leaves: #64FF1E ...
   dropDark:    [70,180,20],    // ... darkening to this green
   streakTop:   [70,180,20],    // the trail a splat leaves on the glass: its top ...
   streakBottom:[90,230,27],    // ... and its bottom
   splatHead:   [100,255,30],   // the teardrop on the glass: #64FF1E
   splatRim:    [45,120,15],    // its darker outline
-  splatGlint:  [225,255,205],  // the glint of light on it
+  splatGlint:  [225,255,255],  // the glint of light on it
 };
 const CYCLOPS_BLOOD_SPLAT_OPACITY=1.0; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
                                        //   Its own number, because green on the yellow buildings needs more than the red creature's
@@ -1393,13 +1393,13 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=1.5;
+const NEST_SPEED=1.65;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
-const ANTS_DASH=9.75,ANTS_GAP=9.75; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
+const ANTS_DASH=9.775,ANTS_GAP=9.775; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
   // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
-const ANTS_SPEED=24;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
+const ANTS_SPEED=28;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#F5CD46',ANTS_RED='#FF0000';
 // v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
 //   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
