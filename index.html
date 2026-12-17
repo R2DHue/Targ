@@ -182,7 +182,7 @@ function CPU6502(read, write){
     const op=rd(c.pc);c.pc=(c.pc+1)&0xffff;const f=T[op]; if(f)f(); else {c.bad++;c.cycles+=2;} };
 }
 if(typeof module!=='undefined')module.exports=CPU6502;
-</script><script>// Exidy "Targ" board emulation (original JS, hardware behaviour per MiSTer Exidy2 docs / schematics)
+</script><script>// Exidy "Targ" board emulation (original JS, hardware behavior per MiSTer Exidy2 docs / schematics)
 function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff, sprites: Uint8Array(0x400)}
   const m=this;
   const ram=new Uint8Array(0x400), vram=new Uint8Array(0x400), cram=new Uint8Array(0x800);
@@ -233,7 +233,7 @@ function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff
     }
   };
   // palette: index 0 sprite1, 1 sprite2, 3..6 char sets, 7 bg
-  // Targ colour adapter jumpers (Outerworld Arcade table): ship green, missile white,
+  // Targ color adapter jumpers (Outerworld Arcade table): ship green, missile white,
   // chars $00-3F red, $40-7F cyan, $80-BF yellow, $C0-FF cyan, background blue
   m.palette=[[0,255,0],[255,255,255],[0,0,0],[0,255,255],[255,255,0],[0,255,255],[255,0,0],[0,0,255]];
   m.sprBit=(code,r,b)=>!!(spr[(code&31)*32+(b>>3)*16+r]&(0x80>>(b&7))); // one pixel of a sprite picture (16 x 16), as drawS reads it
@@ -249,7 +249,7 @@ function TargMachine(roms){ // roms: {prog: Uint8Array(0x2800) for 0x1800-0x3fff
         const y=sy+r; if(y<0||y>255)continue;
         for(let b=0;b<8;b++){const x=sx+half*8+b; if(x<0||x>255)continue; if(bits&(0x80>>b))img[y*256+x]=c;}}};
     const art=(c,i)=>m.missArt&&c>=4&&c<=7&&m.missArt(i); // its picture from MISSILE_ART is painted on the overlay instead
-    {const c=(m.mol>>4)|((m.cpl&0x40)?16:0);if(!art(c,m.gameMArt))drawS(c,m.s2x,m.s2y,m.gameMCol||pal[1]);} // each missile in its own colour (see MISSILE_ART)
+    {const c=(m.mol>>4)|((m.cpl&0x40)?16:0);if(!art(c,m.gameMArt))drawS(c,m.s2x,m.s2y,m.gameMCol||pal[1]);} // each missile in its own color (see MISSILE_ART)
     if(m.extra)for(const [c,x,y,k,i] of m.extra)if(!art(c,i))drawS(c,x,y,k||pal[1]);
     {const pc=(m.mol&15)|((m.cpl&0x20)?16:0);if(!m.hideP&&!m.hideBoom&&!(m.hiCar&&pc<4)&&!(m.noBlocky&&(pc&15)>=8&&(pc&15)<=13))drawS(pc,m.s1x,m.s1y,pal[0]);} // noBlocky: the starbuggy's own blocky explosion pictures are not drawn (see PLAYER_EXPLOSION_HIDE_GAME_BLOCKS)
   };
@@ -275,7 +275,7 @@ const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash a
 // but silent on phone speakers); stomp_master.wav / stomp_lower.wav (v89) and earth_ohm.wav (v108; was earth_ohm.m4a) are the deep, ambient bass. v88: earth_ohm is two pure tones at 24.0 and 28.7 Hz (0.6x the original
 // 40 / 47.8 Hz, no overtones): felt more than heard on headphones, and not reproduced at all by phone speakers.
 // v99: sounds/enemy_hit.wav is the user's attached enemy_hit.wav (1.4856 s of 24-bit 44.1 kHz stereo), written as 16-bit 44.1 kHz stereo
-// WAV (the same format as the other hit files, the safest kind for Safari), with no high-pass, no peak-normalising and no start trim: the
+// WAV (the same format as the other hit files, the safest kind for Safari), with no high-pass, no peak-normalizing and no start trim: the
 // point of this take is that it is already loud at the moment of impact (the file's own peak, 0.988, is at 3.6 ms; sample 0 is 0, so it
 // does not click). Playback starts at sample 0 of the same frame as the hit (A.sample, A.enemyHit, A.hitSeen): there is no fade-in, no
 // attack ramp, no audStart skip, and vo.g starts at 1 (the 0.0015 ease only follows a later change of vo.amp). A modest DC of about -0.04
@@ -384,7 +384,7 @@ function TargAudio(){
     dbg('glitch',kind+(extra&&extra.step?(' '+extra.step.toFixed(3)):'')+(extra&&extra.n?(' '+extra.n+' samples'):'')+' @ '+Number(at).toFixed(2)+'s');
   };
   A.gTime=()=>tick/sr; // the page sets this to frameNo/60 so the latch uses game time
-  A.rt=()=>true; // the page sets this to "not paused": the floor below is for the real clock; a test that steps by hand keeps the old behaviour
+  A.rt=()=>true; // the page sets this to "not paused": the floor below is for the real clock; a test that steps by hand keeps the old behavior
   A.flushQ=()=>{rd=wr;joinFix=true;latchGlitch('flush');dbg('flushQ');}; // empty the queue; the next sound is joined smoothly to where the output was
   const TAU=Math.PI*2,nz=()=>Math.random()*2-1,mtof=n=>440*Math.pow(2,(n-69)/12);
   // --- voice factories: each returns a per-sample function f(t) -> sample, or null when finished
@@ -408,7 +408,7 @@ function TargAudio(){
       p+=f/sr;q+=f*1.502/sr;const env=t<0.45?Math.min(1,t/0.05):Math.exp(-(t-0.45)*3.2);
       const cut=Math.min(0.9,f/6000);bp1+=(nz()-bp1)*cut;bp2+=(bp1-bp2)*cut;
       return (Math.sin(TAU*p)*0.5+Math.sin(TAU*q)*0.22*Math.sin(TAU*t*18)+(bp1-bp2)*0.6)*env*0.32;};},
-    skid(){let p=0,lp=0,lp2=0;return t=>{if(t>0.75)return null; // tyre squeal: wobbling high tone over gritty road noise
+    skid(){let p=0,lp=0,lp2=0;return t=>{if(t>0.75)return null; // tire squeal: wobbling high tone over gritty road noise
       const f=1750+140*Math.sin(TAU*t*23)-500*t;p+=f/sr;lp+=(nz()-lp)*0.35;lp2+=(lp-lp2)*0.08;
       const env=Math.min(1,t/0.03)*(t<0.5?1:Math.exp(-(t-0.5)*12));
       return (Math.sin(TAU*p)*0.22+((p%1)<0.5?0.06:-0.06)+(lp-lp2)*0.5)*env*0.5;};},
@@ -647,7 +647,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
         else{if(!dryN)dryLoud=Math.abs(outL)>1e-3||Math.abs(outR)>1e-3;dryN++;outL*=0.985;outR*=0.985;o[i]=outL;oR[i]=outR;} // (dryN carries over from block to block)
         // v96: peak sample-to-sample step since load. A "step" glitch is a jump of at least 0.05 after at least 5 ms
         // of quiet output - the music-start SNAP, a hard cut - not a zero-crossing in a sound that is already playing
-        // (a single sample near 0 with a 0.05 neighbour is normal for a shot or the thunder).
+        // (a single sample near 0 with a 0.05 neighbor is normal for a shot or the thunder).
         const d=Math.max(Math.abs(outL-prevL),Math.abs(outR-prevR));if(d>stat.peakStep)stat.peakStep=d;
         if(Math.max(Math.abs(prevL),Math.abs(prevR))<0.025){quietN++;if(quietN>=Math.round(sr*0.005))stepArmed=true;quietHold=0;}
         else{if(stepArmed&&d>=0.05){latchGlitch('step',{step:d});stepArmed=false;quietN=0;quietHold=0;}
@@ -801,7 +801,7 @@ msg.textContent='Tap to start';msg.onclick=()=>msg.remove();setTimeout(()=>msg.r
 const boardUp=()=>m.vram[2*32+5]===0x60;
 const alive=()=>boardUp()&&(m.mol&15)<8;
 const isEnemy=t=>t<0x20; // $00-$07 moving up, $08-$0F down, $10-$17 right, $18-$1F left
-const scr=(x,y)=>[228-x,244-y]; // game coords -> centre of sprite on the 240x256 canvas
+const scr=(x,y)=>[228-x,244-y]; // game coords -> center of sprite on the 240x256 canvas
 let started=false;
 
 // ---------- extra missiles: an unbroken, evenly spaced stream while FIRE is held ----------
@@ -816,15 +816,15 @@ let started=false;
 // While FIRE is held the game would re-fire its own missile whenever its last one is used up, wherever the stream
 // happened to be; instead the game only sees FIRE when a slot in the stream is due and its own missile is free, so its
 // missile takes that slot (and, being the game's own, can still hit a Spectar). A fresh press always reaches the game at once.
-const MISSILE_SPACING=9; // px between neighbouring missiles on a straight run (nose to nose; the missile is 6 long); tune here
+const MISSILE_SPACING=9; // px between neighboring missiles on a straight run (nose to nose; the missile is 6 long); tune here
 const EXTRA_MISSILES=8;   // extras for a quick tap (a tap = 4 missiles in total)
 const GAME_LEAD_FRAMES=0; // frames early the game is given FIRE, so its missile leaves on time
 const MPIC={'1,0':7,'-1,0':6,'0,1':4,'0,-1':5};
 // Every missile the car fires (the game's own and the extras alike) takes the next picture in this cycle, and keeps it
 // for as long as it flies. Looks only: the missiles' speed and hits are untouched. Each picture is drawn POINTING DOWN
 // on a transparent background, at any size; it is turned to face the way the missile flies and fitted over the game's
-// own missile (MISSILE_ART_LEN game pixels from tail to nose). The colour beside each picture is only used if that
-// picture is missing: the game's blocky missile is then shown in that colour instead.
+// own missile (MISSILE_ART_LEN game pixels from tail to nose). The color beside each picture is only used if that
+// picture is missing: the game's blocky missile is then shown in that color instead.
 const MISSILE_ART=[
   ['missile-white.png','#FFFFFF'],['missile-yellow.png','#FFFF32'],['missile-lime.png','#8AFF40'],['missile-orange.png','#FF7400'],
   ['missile-pink.png','#FFA3CC'],['missile-neon.png','#C426FF'],['missile-red.png','#FF0000'],['missile-mint.png','#A0FFDC'],
@@ -931,8 +931,8 @@ function fanEnd(){frozen=null;au.hold=false;fwStop();}
 
 // ---------- fireworks: seven video clips played over the board during the fanfare ----------
 // The first three (upper left, lower right, lower left) start together; the others start later (at = seconds into the
-// celebration): the red-and-gold shell in the upper right, the colour-changing shell in the middle, the gold willow up top,
-// and a big colour-changing shell centred on the SCREEN CLEAR! message (the screen moves on before it has fizzled out).
+// celebration): the red-and-gold shell in the upper right, the color-changing shell in the middle, the gold willow up top,
+// and a big color-changing shell centered on the SCREEN CLEAR! message (the screen moves on before it has fizzled out).
 // The clips have a black background. Each frame is copied to a small canvas and every pixel's brightness becomes its
 // opacity (black -> fully transparent), so only the sparks are drawn over the game. x/y/w/h are in board pixels (240x256).
 const FAN_DUR=420,FAN_FADE=24; // 7 s celebration, fading out over the last 0.6 s (the last shell need not have fizzled out)
@@ -940,7 +940,7 @@ const FW=[{url:'video/fireworks1.mp4',x:-14,y:2,w:208,h:156},{url:'video/firewor
   {url:'video/fireworks3.mp4',x:-26,y:122,w:150,h:150},
   {url:'video/fireworks4.mp4',x:112,y:-24,w:156,h:156,at:0.5},{url:'video/fireworks5.mp4',x:32,y:78,w:176,h:176,at:1.4},
   {url:'video/fireworks6.mp4',x:16,y:-22,w:164,h:164,at:3.4},
-  {url:'video/fireworks_shell.mp4',x:20,y:16,w:200,h:200,at:1.0}]; // the big colour-changing shell, centred on SCREEN CLEAR!
+  {url:'video/fireworks_shell.mp4',x:20,y:16,w:200,h:200,at:1.0}]; // the big color-changing shell, centered on SCREEN CLEAR!
 for(const o of FW){const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;
   v.setAttribute('muted','');v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.preload='auto';
   v.style.cssText='position:absolute;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none';document.body.appendChild(v);o.v=v;
@@ -991,12 +991,12 @@ function fwDraw(z,fade){let shown=0;const T=z.f/60;
 // Distances are in game pixels. The board is 240 x 256 of them; the city's blocks repeat every 24.
 const WARP={
   overall:      0.75,  // master strength: multiplies every part below. 0 = no warp at all
-  // -- the rings: a stone dropped in a pond at the centre of the board, and a second one when the car is moved --
+  // -- the rings: a stone dropped in a pond at the center of the board, and a second one when the car is moved --
   ringHeight:  6.0,  // how far each ring pushes the board outward and back (was 5). Strong: 12-16. Wild: 20 and up
   ringTwist:    1.5,  // how far each ring also pushes the board SIDEWAYS, around the circle, as a share of ringHeight: the grid's squares lean into diamonds. 0 = off (as before), 1 = as much as ringHeight
   ringSpacing:   20,  // distance from one ring to the next (was 30). Smaller = tighter, busier rings
   ringSpeed:    1.75,  // how far the rings travel each frame; 60 frames a second (was 3)
-  ringReach:    70,  // distance from the centre where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
+  ringReach:    70,  // distance from the center where the rings are down to half strength (was 90). Bigger = the edges warp as hard as the middle
   ringFadeS:    1.75,  // seconds for a drop's rings to die down (was 2)
   secondDrop:   2.0,  // strength of the second drop, when the car is moved, compared with the first (was 0.8). 0 = one drop only
   // -- the whole board --
@@ -1011,12 +1011,12 @@ const WARP={
 // The warp peaks when the car is moved (frame HY_MID of the jump's HY_DUR frames) and settles back to a flat board by the end.
 
 // ---- how it is drawn (no settings below this line) ----
-// The picture is 256 x 256 buffer pixels with the board's centre at (WARP_C, WARP_C). For every pixel of the warped picture, the
+// The picture is 256 x 256 buffer pixels with the board's center at (WARP_C, WARP_C). For every pixel of the warped picture, the
 // pixel of the flat picture that lands there is looked up: "content moved by D" is drawn by reading from (here - D).
 const WARP_N=256,WARP_C=128,WARP_RMAX=200;
-const warpDist=new Float32Array(WARP_N*WARP_N),warpUx=new Float32Array(WARP_N*WARP_N),warpUy=new Float32Array(WARP_N*WARP_N); // distance from the centre and the outward direction, per pixel
+const warpDist=new Float32Array(WARP_N*WARP_N),warpUx=new Float32Array(WARP_N*WARP_N),warpUy=new Float32Array(WARP_N*WARP_N); // distance from the center and the outward direction, per pixel
 for(let y=0;y<WARP_N;y++)for(let x=0;x<WARP_N;x++){const dx=x-WARP_C,dy=y-WARP_C,d=Math.hypot(dx,dy),i=y*WARP_N+x;warpDist[i]=d;warpUx[i]=d?dx/d:0;warpUy[i]=d?dy/d:0;}
-// per frame, by distance from the centre: the rings' push, and the swirl's turn
+// per frame, by distance from the center: the rings' push, and the swirl's turn
 const ringPush=new Float32Array(WARP_RMAX+2),swirlCos=new Float32Array(WARP_RMAX+2),swirlSin=new Float32Array(WARP_RMAX+2);
 // per frame, by row / by column: the board's bend plus the heat haze
 const rowShiftX=new Float32Array(WARP_N),colShiftY=new Float32Array(WARP_N);
@@ -1133,7 +1133,7 @@ TUNERS.warp={title:'Hyperspace warp',obj:WARP,block:'WARP',storeKey:'targWarp',
 // ---------- effects layer ----------
 const P=[];
 // ---------- deluxe enemies ----------
-// The game draws each enemy as a pair of neighbouring 8x8 characters: one arrow shape per direction, in four
+// The game draws each enemy as a pair of neighboring 8x8 characters: one arrow shape per direction, in four
 // versions shifted 2 pixels at a time and split across the two cells (32 characters, $00-$1F). From a cell's
 // character code its direction and exact pixel position follow, so the artwork in enemy.png (drawn pointing down,
 // turned to face the direction of travel) is painted over exactly the same 8x8 pixels at full screen resolution,
@@ -1156,10 +1156,10 @@ let animT=0,animLast=0;     // animation clock shared by the enemies and the car
 // match, the white enemies are used all the time.
 // v102 (R2DHue: "I also changed the variable for when the enemies' flashing lights turn red down to three enemies, but it didn't seem to take."):
 // the variable is this one. It was ENEMY_RED_AT (4 until the user's own edit of Dec 6 made it 3; the public repo r2dhue/Targ main has 3 too, and so does v101).
-// The new name says what it counts. The ROM has NO say in the beacon colour: the ROM draws the enemies as plain red arrow shapes and knows nothing of beacons; the
+// The new name says what it counts. The ROM has NO say in the beacon color: the ROM draws the enemies as plain red arrow shapes and knows nothing of beacons; the
 // beacon is painted by this page from enemy.png (white light) or enemy_red.png (red light). So there was no ROM logic to retire. What could stop the change "taking":
-//  1. the old rule also required the number of enemies DRAWN on the screen to be <= the threshold, and kept the previous colour when the two counts disagreed
-//     (see updateRedMode) - a lag between the ROM's counter and the picture could hold the old colour;
+//  1. the old rule also required the number of enemies DRAWN on the screen to be <= the threshold, and kept the previous color when the two counts disagreed
+//     (see updateRedMode) - a lag between the ROM's counter and the picture could hold the old color;
 //  2. the beacon is only clearly white or red on the strobe frames (about 1 frame in 5 of the 15-frame flash cycle, 1.05 s); on the dim frames both strips look alike;
 //  3. a cached copy of the page (the service worker is network-first, so only when offline).
 // Measured in v101 with the bot: the lights DID turn red at 3 left and were white at 4. v102 makes the rule depend on ONE number, the ROM's enemies-left counter.
@@ -1177,7 +1177,7 @@ enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!
     if(!b0)return; // first frame completely transparent: keep the blocky enemies
     const [x0,x1,y0,y1]=b0,bw=x1-x0+1,bh=y1-y0+1;box=[x0/k,y0/k,bw/k,bh/k];
     pad=Math.max(0,(x0-ax0)/bw,(ax1-x1)/bw,(y0-ay0)/bh,(ay1-y1)/bh); // how far the other frames reach past the first one
-    pad=Math.min(pad,ENEMY_MAX_REACH,x0/bw,(w-1-x1)/bw,y0/bh,(h-1-y1)/bh); // never past the edge of a frame (into its neighbour)
+    pad=Math.min(pad,ENEMY_MAX_REACH,x0/bw,(w-1-x1)/bw,y0/bh,(h-1-y1)/bh); // never past the edge of a frame (into its neighbor)
   }catch(e){}
   enemySrc=cutEnemyFrames(enemyImg,N,fw,box,pad);enemyN=N;enemyPad=pad;enemyBox=box;enemyOK=true;enemySpr=null;readyRed();};
 function cutEnemyFrames(img,N,fw,box,pad){ // every frame of a strip, cut with the same box and stretched to the enemy's square
@@ -1215,7 +1215,7 @@ function enemiesReady(){
 // Red lights: the game keeps the number of enemies left on the screen in $B1 (10 at the start of a screen, one less for each
 // enemy destroyed, back to 10 on the next screen). With BEACON_RED_AT_ENEMIES_LEFT or fewer left (and some still on the screen) every
 // enemy's light flashes red; with more left than that - which is what the next screen starts with - it is white again.
-// v102: decided from the ROM's enemies-left counter alone (no second test on how many enemies are drawn, which could hold the old colour).
+// v102: decided from the ROM's enemies-left counter alone (no second test on how many enemies are drawn, which could hold the old color).
 function updateRedMode(){ // v102: the drawn-enemy count is no longer consulted
   const left=m.ram[0xb1];
   redMode=left>0&&left<=BEACON_RED_AT_ENEMIES_LEFT;
@@ -1298,18 +1298,18 @@ function drawSpectar(){ // centered on the Spectar's 8x8 square, drawn CREATURE_
 // The one-eyed runner (creature_cyclops.png). Each time a Spectar leaves the nest, a coin is tossed: CYCLOPS_CHANCE of the time it is
 // this creature instead of the original one. It keeps that look until it is shot or the round ends; the next one out tosses again.
 // Display only, like the original creature: the game still moves the Spectar, decides what hits it and what it scores, and its death
-// scream is the same. Its blood burst is the same burst with one difference: the blood is GREEN, #64FF1E (CYCLOPS_BLOOD_COLOURS).
+// scream is the same. Its blood burst is the same burst with one difference: the blood is GREEN, #64FF1E (CYCLOPS_BLOOD_COLORS).
 //
 // QUARANTINE - everything for this creature is in this block, and it touches the rest of the game in exactly three places:
 //   hook 1, in drawSpectar():  if(cyclopsDrawn())return;   - "if this Spectar is the cyclops, it has been drawn; skip the original"
 //   hook 2, in specFind():     cyclopsHatchToss();         - "a Spectar just left the nest: toss the coin"
-//   hook 3, in bloodBurst():   cyclopsBloodColours()||...  - "if the Spectar just shot is the cyclops, bleed green"
+//   hook 3, in bloodBurst():   cyclopsBloodColors()||...  - "if the Spectar just shot is the cyclops, bleed green"
 // All three are marked "CYCLOPS hook". Nothing else in the game reads or changes anything in here.
 //  * To switch it off: CYCLOPS_ON=false. The picture is then not even loaded, and the game is exactly as before v115.
 //  * If its code ever fails (an error while drawing), it switches itself off for the rest of the session and the original creature
 //    is drawn instead - a bug in here cannot stop the game.
 //  * To remove it for good: delete this block (from the ==== CYCLOPS line to the ==== END CYCLOPS line), the hook lines 1 and 2, change
-//    hook 3 to just SPECTAR_BLOOD_COLOURS,
+//    hook 3 to just SPECTAR_BLOOD_COLORS,
 //    './creature_cyclops.png' in sw.js, and the file creature_cyclops.png.
 //
 // creature_cyclops.png: 8 square frames side by side, the creature seen FROM THE FRONT (head up, legs down), made from the user's
@@ -1324,7 +1324,7 @@ const CYCLOPS_SIZE=18;      // how big it is drawn: one frame's width, in game p
 // The cyclops's blood (v120; v122 brighter): the Spectar blood burst exactly as it is, in green instead of red. Main green #64FF1E =
 // (100, 255, 30), as the owner chose in v122 (v120's #64D200 did not show up well). The darker shades are kept fairly light, so the
 // drops stay visible on the dark board as they darken. [red, green, blue] 0-255.
-const CYCLOPS_BLOOD_COLOURS={
+const CYCLOPS_BLOOD_COLORS={
   splash:      [0,155,0],   // the brief splash at the creature: #64FF1E
   dropBright:  [0,200,0],   // a drop as it leaves: #64FF1E ...
   dropDark:    [0,85,20],    // ... darkening to this green
@@ -1346,8 +1346,8 @@ function cyclopsHatchToss(){ // hook 2: called every frame; the moment a Spectar
   try{const out=specOut();
     if(out&&!cyc.wasOut){cyc.isThisOne=Math.random()<CYCLOPS_CHANCE;cyc.flip=false;dbg('spectarKind',{kind:cyc.isThisOne?'cyclops':'original'});}
     cyc.wasOut=out;}catch(e){cyclopsFail('toss',e);}}
-function cyclopsBloodColours(){ // hook 3: the blood colours if the Spectar being shot is the cyclops, otherwise null (the original's red)
-  try{return cyc.on&&cyc.ok&&cyc.isThisOne?{...CYCLOPS_BLOOD_COLOURS,splatOpacity:CYCLOPS_BLOOD_SPLAT_OPACITY}:null;}catch(e){cyclopsFail('blood',e);return null;}} // v124: plus its own splat opacity
+function cyclopsBloodColors(){ // hook 3: the blood colors if the Spectar being shot is the cyclops, otherwise null (the original's red)
+  try{return cyc.on&&cyc.ok&&cyc.isThisOne?{...CYCLOPS_BLOOD_COLORS,splatOpacity:CYCLOPS_BLOOD_SPLAT_OPACITY}:null;}catch(e){cyclopsFail('blood',e);return null;}} // v124: plus its own splat opacity
 function cyclopsBuild(){ // every frame at the drawn size, as drawn and mirrored: cyc.spr[0 as drawn | 1 mirrored][frame]
   const S=Math.round(CYCLOPS_SIZE*FXS),img=cyc.img,fw=img.naturalWidth/cyc.n,fh=img.naturalHeight;
   cyc.spr=[false,true].map(mirror=>{const out=[];for(let f=0;f<cyc.n;f++){
@@ -1368,7 +1368,7 @@ function cyclopsDrawn(){ // hook 1: draws this Spectar as the cyclops and return
   }catch(e){cyclopsFail('draw',e);return false;}}
 // ==================== END CYCLOPS ====================
 
-// ---------- the Spectar's nest: a looping colour video (spectar_nest.jpg) instead of the 1980s flashing building ----------
+// ---------- the Spectar's nest: a looping color video (spectar_nest.jpg) instead of the 1980s flashing building ----------
 // When the game starts a Spectar on its way it sets AIFLAG ($3E) bit 1 and flashes the chosen building (its address is FSCRN,
 // $B4/$B5) through the image sets $80/$84/$88 until the Spectar leaves it (bit 5, "out"). For exactly that long the building's
 // yellow square plays the loop below instead; it stops the moment he is out, or if the nest is called off (car lost, screen
@@ -1385,7 +1385,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 //   1.25 = 25% faster, 0.8x the duration: 37.5 pictures a second, 4.00 s a turn.
 // This is a time-base scale only, the same animT clock, every source picture kept and shown in order - no frames
 // are dropped, and the file is not re-encoded. There is no HTML <video> (the overlay draws one still of the
-// sheet per display refresh), so nothing depends on Safari honouring video.playbackRate; a 60 Hz screen can
+// sheet per display refresh), so nothing depends on Safari honoring video.playbackRate; a 60 Hz screen can
 // show all 37.5 pictures a second (240 display frames a turn), a 120 Hz screen more than twice (480 display
 // frames a turn, every source picture held about 3.2 refreshes).
 // The hatch (ROM AIFLAG $3E bit 5), the announcement / roar, the /WARN sound and the marching ants are not
@@ -1398,14 +1398,14 @@ const NEST_SPEED=1.5;
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
 const ANTS_DASH=9.775,ANTS_GAP=9.775; // game pixels (v97: still equal, one more dash and one more gap: 7.5 + 7.5 = 15, 60/15 = 4, so 4 yellow/white dashes and 4 red/black gaps, all eight segments the same length and the same thickness; v96: 10 and 10, three of each; v93-v95: 10 and 5; v90: 1.5 and 1.5; v87-v89: 3 and 3).
-  // The path is the centre line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
+  // The path is the center line of the 1-pixel margin round the 14 x 14 building: 4 sides x 15 px = 60 px. A 7.5-px dash is half a side, so it still wraps a corner and covers both sides at once whenever it sits on one.
 const ANTS_SPEED=33;        // game pixels a second along the path (v97: 37.5, 50% faster than v96's 25 - the 15-px pattern repeats every 15/37.5 = 400 ms, a full lap of the 60-px square takes 60/37.5 = 1.6 s; v96: 25, 800 ms / 2.4 s; v94-v95: 15, 1.00 s; v87-v93: 12, 1.25 s). Independent of ANTS_FLASH_PERIOD.
 const ANTS_YELLOW='#C8FF1E',ANTS_RED='#FF0000';
-// v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two colour states, looping:
-//   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colours since v87),
+// v95 (the user: the nest still doesn't draw the eye, so "flashing lights"): the ants also FLASH between two color states, looping:
+//   state 0: yellow #FFFF00 dashes on red #FF2800 gaps (the colors since v87),
 //   state 1: white  #FFFFFF dashes on black #000000 gaps.
 // "Flashing four times in one second": 4 full cycles a second (state 0 then state 1, 4 times), so the period is 1/4 s and each
-// colour state lasts half of that, 125 ms (7.5 game frames at 60 a second; a 60 Hz screen therefore holds state 0 for 8 frames and
+// color state lasts half of that, 125 ms (7.5 game frames at 60 a second; a 60 Hz screen therefore holds state 0 for 8 frames and
 // state 1 for 7, then repeats, because 125 ms is not a whole number of 16.67 ms frames - the clock itself is still exact). Slow enough
 // to be seen as a flash, not a blur (the fastest flicker the eye fuses into a blur is above ~15-20 changes a second; this is 8 changes
 // a second). The march (v97: 37.5 px/s, a 15-px pattern, 400 ms a repeat) is independent of this flash rate: 4 flash cycles take 1 s,
@@ -1439,8 +1439,8 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
   if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
     const flip=antsState(animT-nestT0); // 0: yellow dashes / red gaps, 1: white dashes / black gaps (v95)
-    // both colours are the same stroke: lineWidth FXS (1 game pixel), butt caps, miter corners. The gap colour is a full strokeRect
-    // underneath; the dash colour is the same strokeRect with a dash pattern of ANTS_DASH / ANTS_GAP (equal since v96; v97: 7.5 / 7.5), so a gap is the
+    // both colors are the same stroke: lineWidth FXS (1 game pixel), butt caps, miter corners. The gap color is a full strokeRect
+    // underneath; the dash color is the same strokeRect with a dash pattern of ANTS_DASH / ANTS_GAP (equal since v96; v97: 7.5 / 7.5), so a gap is the
     // under-stroke showing through - the same thickness as the dash, including at the four corners, in both flash states.
     fx.lineWidth=FXS;fx.lineCap='butt';fx.lineJoin='miter';fx.setLineDash([]);fx.strokeStyle=flip?ANTS_BLACK:ANTS_RED;fx.strokeRect(X-o,Y-o,w,w);
     // strokeRect runs clockwise from the top-left corner; a growing dash offset moves the dashes back along it (anticlockwise)
@@ -1451,13 +1451,13 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
 // 
 // ==== SPECTAR BLOOD BURST: the Spectar (alien creature) bursts into blood when shot ================
 // 
-// (v120: settings renamed SPECTAR_BLOOD_..., colours gathered into SPECTAR_BLOOD_COLOURS, notes rewritten. The motion, timing and
-// colours are unchanged.)
+// (v120: settings renamed SPECTAR_BLOOD_..., colors gathered into SPECTAR_BLOOD_COLORS, notes rewritten. The motion, timing and
+// colors are unchanged.)
 // 
 // SELF-CONTAINED: nothing in here reads any other explosion's settings, and no other explosion reads these (the red enemy explosion used
 // to borrow this burst's slow-down; since v120 it has its own number). The one outside contact: when the Spectar shot is the cyclops,
 // 
-// the CYCLOPS block hands this burst its own colours (cyclopsBloodColours(), CYCLOPS hook 3) - green blood. Same burst, other colours.
+// the CYCLOPS block hands this burst its own colors (cyclopsBloodColors(), CYCLOPS hook 3) - green blood. Same burst, other colors.
 //
 // WHAT YOU SEE: a short bright splash at the creature, and SPECTAR_BLOOD_DROP_NUMBER round drops (v125; square before) flying out in every direction, far enough to
 // cross the board, darkening as they go (bright -> dark) and fading out over the last half second of SPECTAR_BLOOD_TOTAL_MS. A few
@@ -1474,7 +1474,7 @@ const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.0425; // ↓ SMALLER = a harder, faster o
                                             //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
 const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.5;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
-                                            //   1.13 = the same amount of colour as the squares had. ↑ bigger drops. ↓ smaller.
+                                            //   1.13 = the same amount of color as the squares had. ↑ bigger drops. ↓ smaller.
 const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=100,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=180; // how many splats land on the glass: a random number between these two
 const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=35;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
 const SPECTAR_BLOOD_SPLAT_OPACITY=0.75;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
@@ -1482,8 +1482,8 @@ const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.65;  // the teardrop's tail above its he
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.625; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.65;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
 const SPECTAR_BLOOD_SPLAT_LANDING_MS=5000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
-// The colours, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLOURS, in the CYCLOPS block).
-const SPECTAR_BLOOD_COLOURS={
+// The colors, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLORS, in the CYCLOPS block).
+const SPECTAR_BLOOD_COLORS={
   splash:      [255,0,0],    // the brief splash at the creature
   dropBright:  [255,70,56],    // a drop as it leaves (bright blood red) ...
   dropDark:    [185,5,4],      // ... darkening to this (crimson) over its first ~1.6 s
@@ -1495,7 +1495,7 @@ const SPECTAR_BLOOD_COLOURS={
 };
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
-  const C=cyclopsBloodColours()||SPECTAR_BLOOD_COLOURS; /* CYCLOPS hook (3 of 3): if the cyclops block is removed, make this just SPECTAR_BLOOD_COLOURS */
+  const C=cyclopsBloodColors()||SPECTAR_BLOOD_COLORS; /* CYCLOPS hook (3 of 3): if the cyclops block is removed, make this just SPECTAR_BLOOD_COLORS */
   for(let i=0;i<SPECTAR_BLOOD_DROP_NUMBER;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
     d.push({a:Math.cos(a)*A,b:Math.sin(a)*A,s:Math.random()<0.2?3:2,h:Math.random()});}
   blood={x,y,t0:animT,d,C};
@@ -1535,7 +1535,7 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
     if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,rgba(C.streakTop,0));gr.addColorStop(1,rgba(C.streakBottom,a*0.75));
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
     // a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
-    const hx=q.x,hy=q.y+dy,rw=r*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,L=r*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k); // head radius, tail length above the head's centre
+    const hx=q.x,hy=q.y+dy,rw=r*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,L=r*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k); // head radius, tail length above the head's center
     fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
     fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
@@ -1555,7 +1555,7 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
 // ---- wheel art: native pixel-art strips car_24.png / car_32.png / car_40.png / car_48.png (see the wheel notes below) ----
 // The overlay draws the car at S = 8*FXS screen pixels, FXS = 3..6, so S is always 24, 32, 40 or 48. Each strip has
 // one pre-drawn frame per tread step, drawn at exactly S px, so NOTHING is smoothed: the tread bars stay crisp
-// (2 px light bars, constant light-pixel count in every frame, one colour) and shift exactly 1 px per frame toward
+// (2 px light bars, constant light-pixel count in every frame, one color) and shift exactly 1 px per frame toward
 // the car's front. Only whole-pixel scaling and exact 90-degree turns are done here.
 // The old smoothed car.png is still loaded as a last resort if no car_NN.png can be found.
 const CAR_SIZES=[24,32,40,48];     // native strips available (car_<size>.png, a horizontal strip of square frames)
@@ -1568,7 +1568,7 @@ const TIRE_MAX_STEP=0.625;           /* v3: the most the tread may advance in ON
                                       Each frame moves the bar 1/4 (1/3 at 24 px) of its repeat: big enough to see,
                                       well under the half-repeat where the eye can no longer tell which way it turns. */
 // ---- optional extras (set false to turn off) ----
-const CAR_TRAIL=true;              // faint 1 px tyre tracks behind the car that fade out
+const CAR_TRAIL=true;              // faint 1 px tire tracks behind the car that fade out
 const CAR_TRAIL_MS=100, CAR_TRAIL_ALPHA=0.75;
 const TREAD_W=2.0;     // width of each tire track, in game pixels. Safe: 1-3
 const TREAD_DASH=2.0;  // length of each mark and of each gap after it, in game pixels (1 = ☰ style). Safe: 1-4
@@ -1581,7 +1581,7 @@ function carRoll(){ // called once per game frame: adds up how far the car has d
   carLX=x;carLY=y;}
 const CAR_ART_FACES=0;        // which way the artwork's front points: 0 right, 1 down, 2 left, 3 up
 let carOK=false,carN=0,carSpr=null,carLegacy=null;const carStrips={};
-const carTrailList=[]; // {X,Y,pc,S,t}: where the car was, to draw the fading tyre tracks (CAR_TRAIL)
+const carTrailList=[]; // {X,Y,pc,S,t}: where the car was, to draw the fading tire tracks (CAR_TRAIL)
 function carLoad(src,cb){const im=new Image();im.onload=()=>{if(im.naturalWidth&&im.naturalHeight){cb(im);carOK=true;carSpr=null;}};im.src=src;}
 CAR_SIZES.forEach(s=>carLoad('car_'+s+'.png',im=>{carStrips[s]=im;}));
 carLoad('car.png',im=>{carLegacy=im;});   // fall-back (and the original art, if you keep it there)
@@ -1598,7 +1598,7 @@ function buildCarSprites(){ // [direction][frame] at exactly 8 game pixels = 8*F
   const S=8*FXS,p=carPick(S);if(!p)return;const img=p.img,fh=img.naturalHeight,N=Math.max(1,Math.round(img.naturalWidth/fh)),fw=img.naturalWidth/N,frames=[];
   for(let i=0;i<N;i++){let c=document.createElement('canvas');c.width=c.height=fh;let g=c.getContext('2d',{willReadFrequently:true});
     g.imageSmoothingEnabled=!p.native;g.imageSmoothingQuality='high';g.drawImage(img,i*fw,0,fw,fh,0,0,fh,fh);let w=fh;
-    if(p.native){ // hard pixels only: whole-pixel (nearest-neighbour) scaling if the strip is not exactly S px
+    if(p.native){ // hard pixels only: whole-pixel (nearest-neighbor) scaling if the strip is not exactly S px
       if(w!==S){const c2=document.createElement('canvas');c2.width=c2.height=S;const g2=c2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=false;g2.drawImage(c,0,0,w,w,0,0,S,S);c=c2;}}
     else{ // the old smoothed route, for car.png art that is not pixel art
       while(w>=S*2){const h2=document.createElement('canvas');h2.width=h2.height=w>>1;const g2=h2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=true;g2.drawImage(c,0,0,w>>1,w>>1);c=h2;w>>=1;}
@@ -1608,7 +1608,7 @@ function buildCarSprites(){ // [direction][frame] at exactly 8 game pixels = 8*F
   carSpr=[3,1,0,2].map(q=>frames.map(f=>carTurn(f,q-CAR_ART_FACES)));carN=N;carTrailList.length=0;
 }
 function carReady(){if(!carOK)return false;if(!carSpr)buildCarSprites();return !!carSpr;}
-// ---- optional: fading tyre tracks ----
+// ---- optional: fading tire tracks ----
 function carTurnPoint(x,y,n,q){q=((q%4)+4)%4;return q===1?[n-1-y,x]:q===2?[n-1-x,n-1-y]:q===3?[y,n-1-x]:[x,y];}
 function carTrail(X,Y,pc,S){
   const now=performance.now(),L=carTrailList,last=L[L.length-1];
@@ -1642,7 +1642,7 @@ function missSprites(f){ // [up, down, right, left]: the picture fitted to the m
 }
 function drawMissile(c,x,y,i){ // c: the game's picture number (4 up, 5 down, 6 right, 7 left), x/y: its hardware position
   if(c<4||c>7||!m.missArt(i))return;const f=MISSILE_ART[i][0];if(!missSpr[f])missSpr[f]=missSprites(f);
-  fx.drawImage(missSpr[f][c-4],(224-x+4-8)*FXS,(240-y+4-8)*FXS); // the game's missile is centred 4 px in from the corner of its picture
+  fx.drawImage(missSpr[f][c-4],(224-x+4-8)*FXS,(240-y+4-8)*FXS); // the game's missile is centered 4 px in from the corner of its picture
 }
 function drawMissiles(){
   drawMissile((m.mol>>4)|((m.cpl&0x40)?16:0),m.s2x,m.s2y,m.gameMArt);
@@ -1659,25 +1659,25 @@ function drawMissiles(){
 // row, col 1 = left column); picture is which frame of buildings.png it shows (0 = the first). To change a top, edit its picture
 // number or swap the frame in buildings.png; to add one, append the picture to the right end of the strip and add a line;
 // to remove one, delete its line. A 4th value of 1, e.g. [4,8,9,1], keeps a block / pixel-art picture's pixels crisp at every size
-// (nearest-neighbour; v89: when made smaller too). The default is smooth scaling, which is right for photographs.
+// (nearest-neighbor; v89: when made smaller too). The default is smooth scaling, which is right for photographs.
 const BUILDING_TOPS=[ // [row, col, picture(, crisp)]
   [1,8,0],  [2,2,1],  [2,4,2],  [4,5,3],  [5,2,4,1],[5,8,5],
   [7,3,6],  [8,8,7],  [9,1,8],
 ];
 // v89: picture 4 (row 5, col 2) is the new pixel JFK (jfk_art.jpg: its own 13 x 19 blocks, 4 x 4 pixels each, the oval nearly filling
-// the building) in place of the spiral, which is gone; both picture 4 and picture 5 are crisp (nearest-neighbour at display size).
+// the building) in place of the spiral, which is gone; both picture 4 and picture 5 are crisp (nearest-neighbor at display size).
 // v99: picture 5 (row 5, col 8) is the user's new mini-Targ rooftop (a yellow border, a blue field, a 4x4 of pale-yellow squares,
 // a green player triangle and two red enemy triangles). The source is rooftop_upright.png, 4096 x 4096, already upright: a red
 // triangle pointing up at the upper left, a red triangle pointing down at the right, and a green triangle pointing up at the lower
 // left. It is not rotated. It is Lanczos-downscaled to 252 x 252 - 3x the largest the building is ever drawn (14 game pixels x
 // FXS 6 = 84 device pixels on a Retina iPad/iPhone; fitFx already folds in devicePixelRatio and caps FXS at 6). The whole
-// buildings.png strip is 252 px tall (the 8 other frames were scaled up to match; JFK by nearest-neighbour, the photographs by
+// buildings.png strip is 252 px tall (the 8 other frames were scaled up to match; JFK by nearest-neighbor, the photographs by
 // Lanczos). The image is used as drawn: its yellow border is already about 13% of each side, and drawBuildings paints the picture
 // over the whole 14 x 14 yellow square with no extra outline of its own, so the visible border is the artwork's. The marching ants,
 // nest stir and hatch still run in the 1-pixel blue margin just outside that same 14 x 14 square.
 // v112: picture 5 is the user's game_rooftop.png: its blue field (539 x 520, the white surround and transparent margin cut off) scaled to
 // 252 x 252. It has no yellow border of its own, so the whole building shows blue. Smooth scaling now (was crisp): it is drawn art with
-// diagonal edges, which nearest-neighbour would make jagged at the building's size.
+// diagonal edges, which nearest-neighbor would make jagged at the building's size.
 // v114: picture 5 is the user's corrected mini-Targ rooftop (mini_Targ_rooftop.png, 4096 x 4096, Display P3 converted to sRGB; its art
 // square cut from the white surround), Lanczos-scaled to 208 x 208 and set inside a 22-pixel border of the building's own yellow
 // (#FFFF00) - the same border width as the photograph tops (pictures 0, 2 and 8 average 22 of 252) - so the building stays yellow with
@@ -1719,13 +1719,13 @@ function drawFx(){
   drawMissiles();
   if(m.hiCar)drawCar();
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawBlood();drawSplats();drawRollDots();
+  drawBlood();drawSplats();drawRollDots();drawSegmentScores();
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
     fx.globalCompositeOperation='lighter';
     const dim=Math.sin(Math.min(1,z.f/z.dur)*Math.PI);fx.fillStyle=`rgba(20,0,60,${0.35*dim})`;fx.fillRect(0,0,240,256);
-    // glowing crests of the pond ripples spreading from the centre of the screen (matches the warp below)
+    // glowing crests of the pond ripples spreading from the center of the screen (matches the warp below)
     drawCrests(z.f);
     const phase1=z.f<z.mid,p=phase1?z.f/z.mid:(z.f-z.mid)/(z.dur-z.mid);
     const [cx,cy]=scr(phase1?z.from.x:z.to.x,phase1?z.from.y:z.to.y);
@@ -1761,7 +1761,7 @@ function updHyperUI(){const ready=cd===0;hyBtn.classList.toggle('ready',ready&&s
   hyBtn.style.setProperty('--p',((CD_FRAMES-cd)/CD_FRAMES*360).toFixed(1)+'deg');hyT.dataset.t=ready?'HYPER':Math.ceil(cd/60)+'s'; /* v111: shown by CSS (#hyt::before), so it is not selectable text either */}
 
 // ================= v101: THE SCORE, THE ENEMY VALUE, THE CLEAR BONUS, FREE CARS AND THE SCORE DISPLAY ARE KEPT HERE, NOT BY THE ROM =================
-// (the owner's standing rule: for every behaviour we touch, our own JavaScript owns it and the ROM's version is RETIRED - not patched, not hidden behind a mask.)
+// (the owner's standing rule: for every behavior we touch, our own JavaScript owns it and the ROM's version is RETIRED - not patched, not hidden behind a mask.)
 //
 // HOW A ROM ROUTINE IS RETIRED: the 6502 core (CPU6502) has a table of hooks, c.hooks[address]. When the ROM is about to run the instruction at that address, the
 // hook runs INSTEAD of whatever the ROM would have done there. A hook returns 'rts' (the routine is replaced: the core does the routine's own return), a number
@@ -1823,13 +1823,13 @@ const HUD_HI_LABEL_COL=10,HUD_HI_DOT_COL=16,HUD_HI_COL=17; // the high-score row
 const ROLL_DOTS_MAX=3;                             // dots shown at most (the user: "I'll have to think about what to do after that")
 const ROLL_DOT_COLORS=['#19e04a','#ffe81a','#ff6fb5']; // green, yellow, pink: the 1st, 2nd and 3rd rollover
 const ROLL_DOT_SIZE=2;                             // game pixels across (the cell is 8 pixels high: 3 dots of 2 with 1 pixel between fit exactly)
-const ROLL_DOT_PITCH=3;                            // game pixels from one dot's centre to the next one's (must be at least ROLL_DOT_SIZE; 3 is the most that fits three in 8)
-const ROLL_DOT_X=5.5,ROLL_DOT_Y0=1;                // the first slot's centre inside the 8 x 8 cell: pixels from its left edge, and from its top edge. Safe: X 1-7, Y0 1-(7-2*PITCH)
+const ROLL_DOT_PITCH=3;                            // game pixels from one dot's center to the next one's (must be at least ROLL_DOT_SIZE; 3 is the most that fits three in 8)
+const ROLL_DOT_X=5.5,ROLL_DOT_Y0=1;                // the first slot's center inside the 8 x 8 cell: pixels from its left edge, and from its top edge. Safe: X 1-7, Y0 1-(7-2*PITCH)
 const ROLL_DOT_FILL_DOWN=true;                     // true: the 1st dot is in the top slot and the next ones go below it; false: the 1st is in the bottom slot and the next ones go above
 // The big bonus number on the clear screen is drawn from the ROM's own big-digit glyphs (BIGFONT, 5 cells wide with a gap) so it looks as before.
 const BONUS_BIG_ROW=2;                             // the screen row the big bonus number starts on (the ROM's)
-const BONUS_BIG_CENTER_COL=17.5;                   // where numbers of up to 4 digits are centred, in cells: the ROM's own 4-digit number (19 cells of ink, from column 8) is centred here. Safe: 15-18
-const BONUS_BIG_CENTER_COL_5=16.5;                 // where a 5-digit number (10000) is centred: the true middle of the visible columns 1-30, so it starts at column 4 and ends at column 27, 3 cells clear of each edge. Safe: 15.5-17
+const BONUS_BIG_CENTER_COL=17.5;                   // where numbers of up to 4 digits are centered, in cells: the ROM's own 4-digit number (19 cells of ink, from column 8) is centered here. Safe: 15-18
+const BONUS_BIG_CENTER_COL_5=16.5;                 // where a 5-digit number (10000) is centered: the true middle of the visible columns 1-30, so it starts at column 4 and ends at column 27, 3 cells clear of each edge. Safe: 15.5-17
 const POINTS_LINE_ROW=19;                          // the row of "<arrow> 10 POINTS" on the clear screen
 
 // ---- the state: one record per player; the ROM is told nothing about any of it except through the shadow bytes ----
@@ -1860,25 +1860,134 @@ function newGame(){PL[0]=newPlayerState();PL[1]=newPlayerState();hudOn=false;hiO
 
 // ---- drawing the numbers: characters in the ROM's video memory (digits are the characters $30-$39, as the ROM draws them) ----
 function putDigits(col,pts){const s=String(Math.floor(pts)%SCORE_WRAP).padStart(SCORE_DIGITS,'0');for(let i=0;i<SCORE_DIGITS;i++)m.vram[HUD_ROW*32+col+i]=0x30+s.charCodeAt(i)-48;}
-function hudDrawScores(){putDigits(HUD_P1_COL,PL[0].total);putDigits(HUD_P2_COL,PL[1].total);
+function hudDrawScores(){if(SEGMENT_SCORE_ON){for(const c of [HUD_P1_COL,HUD_P2_COL])for(let i=0;i<SCORE_DIGITS;i++)m.vram[HUD_ROW*32+c+i]=0x20;} // the segment display (below) draws the players' scores instead
+  else{putDigits(HUD_P1_COL,PL[0].total);putDigits(HUD_P2_COL,PL[1].total);}
   m.vram[HUD_ROW*32+HUD_P1_DOT_COL]=0x20;m.vram[HUD_ROW*32+HUD_P2_DOT_COL]=0x20;}   // the dot cells are blank characters; the dots themselves are drawn on the overlay
 function hudDrawHi(){const lab='HI SCR';for(let i=0;i<lab.length;i++)m.vram[HUD_ROW*32+HUD_HI_LABEL_COL+i]=lab.charCodeAt(i);
   m.vram[HUD_ROW*32+HUD_HI_DOT_COL]=0x20;putDigits(HUD_HI_COL,hiTotal);}
 function drawRollDots(){ // on the overlay (board pixels): the rollover dots beside each score that has wrapped
   if(!hudOn&&!hiOn)return;const cells=[];
-  if(hudOn)cells.push([HUD_P1_DOT_COL,rollsOf(PL[0].total)],[HUD_P2_DOT_COL,rollsOf(PL[1].total)]);
+  if(hudOn&&!SEGMENT_SCORE_ON)cells.push([HUD_P1_DOT_COL,rollsOf(PL[0].total)],[HUD_P2_DOT_COL,rollsOf(PL[1].total)]); // with the segment display on, the players' dots are lamps inside it
   if(hiOn)cells.push([HUD_HI_DOT_COL,rollsOf(hiTotal)]);
   for(const [col,r] of cells){const n=Math.min(ROLL_DOTS_MAX,r);
     for(let i=0;i<n;i++){const slot=ROLL_DOT_FILL_DOWN?i:(ROLL_DOTS_MAX-1-i);
       fx.fillStyle=ROLL_DOT_COLORS[i];fx.beginPath();fx.arc(col*8-8+ROLL_DOT_X,HUD_ROW*8+ROLL_DOT_Y0+slot*ROLL_DOT_PITCH,ROLL_DOT_SIZE/2,0,Math.PI*2);fx.fill();}}}
-function drawBonusBig(ch){ // the clear bonus in big digits ($3D red, $BE yellow: the character the caller put in TEMP3), centred where the ROM's 4 digits were
+function drawBonusBig(ch){ // the clear bonus in big digits ($3D red, $BE yellow: the character the caller put in TEMP3), centered where the ROM's 4 digits were
   const s=String(PL[activeIdx()].bonus),n=s.length,start=Math.floor((n>4?BONUS_BIG_CENTER_COL_5:BONUS_BIG_CENTER_COL)-(5*n-1)/2);
   for(let k=0;k<n;k++){let o=prog[0x1fde-0x1800+(s.charCodeAt(k)-48)];                       // BIGFONT_IDX[digit] -> where its list of cells starts in BIGFONT
     for(;;o++){const y=prog[0x1f52-0x1800+o];if(y===0xff)break;m.vram[(BONUS_BIG_ROW*32+start+5*k+y)&0x3ff]=ch;}}}
-function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the ROM uses; replaces the ROM's single digit
+function drawPointsLine(p){ // "<arrow> 1010 POINTS", centered, on the row the ROM uses; replaces the ROM's single digit
   const s=String(enemyValue(p)),txt=' POINTS',w=2+s.length+txt.length,start=Math.round((32-w)/2),r=POINTS_LINE_ROW*32; // arrow, a space, the number, " POINTS" (the ROM's own spacing)
   for(let c=1;c<31;c++)m.vram[r+c]=0x20;m.vram[r+start]=0x01;
   for(let i=0;i<s.length;i++)m.vram[r+start+2+i]=s.charCodeAt(i);for(let i=0;i<txt.length;i++)m.vram[r+start+2+s.length+i]=txt.charCodeAt(i);}
+
+// ================= v131: THE SEGMENT SCORE DISPLAY (the players' scores, drawn as a lit pinball-style 7-segment display in its housing) =================
+// The look's archetype (the user's reference photo): a tabletop LED box clock reading 17:27 - a black box with a thin metal rim, smoked near-black glass, orange-red
+// lit segments and pale gray unlit ones that are always faintly visible.
+// What it is: each player's score is drawn on the overlay as a small display unit - a black box, a smoked glass window, and six 7-segment digits behind it, tilted
+// hard to the right like an object caught racing to the right. Every segment is always faintly visible (the UNLIT segments, as on a real display); the lit ones
+// glow orange-red with a hotter core. Unused leading digits stay dark, pinball style, so the unlit segments show. A comma lights between the thousands and hundreds once
+// the score reaches 1,000. The three rollover dots (green, yellow, pink; see ROLL_DOT_COLORS) become three small round lamps at the left end of the window, unlit
+// ones faintly visible too.
+// What it replaces: only the DRAWING of the two players' scores. The numbers themselves are still PL[0].total / PL[1].total from the score code above, and the high
+// score ("HI SCR") is still drawn in the game's own characters (its row is shared with CREDITS, so a taller housing there would cover that text).
+// QUARANTINE: everything is in this block. SEGMENT_SCORE_ON = false puts back the old character digits and the old rollover dots exactly as before.
+// Cost: each display is drawn once into its own small canvas and re-drawn only when its score, its rollover count or the overlay's scale changes; every frame just
+// copies the two pictures.
+// Units: "game pixels" are the 240 x 256 game screen's pixels (the overlay draws FXS device pixels for each). x = 0 is the left edge of the visible screen.
+// The space it fits in: the score row is 8 pixels high, but the screen is empty above and below it at both ends down to the pink border (about y = 21.75), so the
+// housing uses y 0.5 - 20.5. Left: player 1 ends before his car icons (x 72). Right: player 2 starts after his fifth car icon (x 184).
+const SEGMENT_SCORE_ON=true;            // true = the segment display; false = the game's own character digits
+const SEGMENT_TILT_DEGREES=24;          // degrees the digits lean right. ↑ = more speed/lean (typical pinball italics are about 8-12; the user asked for more than that, twice). Safe: 0-28 (above about 28 the digits start to touch each other)
+// ---- colors ----
+const SEGMENT_LIT_COLOR='#ff3d14';      // a lit segment's main color (glowing orange-red, like the user's reference: the LED box clock reading 17:27)
+const SEGMENT_HOT_CORE_COLOR='#ffc8a8'; // the hotter, paler line down the middle of a lit segment
+const SEGMENT_HOT_CORE_STRENGTH=0.4;    // 0-1: how strongly the hot core shows. ↑ = whiter, hotter center; 0 = flat color
+const SEGMENT_HOT_CORE_WIDTH=0.34;      // the core's width as a fraction of the segment's. ↑ = wider core
+const SEGMENT_GLOW_COLOR='rgba(255,55,20,0.9)'; // the glow (bloom) around lit segments
+const SEGMENT_GLOW_SIZE=1.1;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
+const SEGMENT_UNLIT_COLOR='#b8b0ac';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock
+const SEGMENT_UNLIT_BRIGHTNESS=0.17;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
+const SEGMENT_WINDOW_COLORS=['#0b0a0a','#030303']; // the window's color, top to bottom (near-black smoked glass)
+const SEGMENT_GLASS_SHINE=0.09;         // 0-1: the faint diagonal reflection across the window glass. ↑ = shinier; 0 = none
+const SEGMENT_BEZEL_COLORS=['#2a2a2e','#111113','#050506']; // the housing's color, top, middle, bottom (a black box, slightly lit from above)
+const SEGMENT_RIM_COLORS=['#9a9aa0','#3a3a40']; // the thin metal rim around the box's face, top and bottom (the reference clock's frame). ↑ lighter = shinier metal
+const SEGMENT_HOUSING_SHADOW=0.6;       // 0-1: the housing's soft shadow on the screen below it. ↑ = darker; 0 = none
+// ---- what is shown ----
+const SEGMENT_LEADING_ZEROS=false;      // false = unused leading digits stay dark (pinball style: "   1250"); true = always six digits ("001250")
+const SEGMENT_ZERO_AS='00';             // what a score of 0 shows when leading zeros are off (pinball machines show "00")
+const SEGMENT_COMMA=true;               // true = a comma between thousands and hundreds, lit from 1,000 up; every other digit has an unlit decimal point
+// ---- size and place (game pixels; the housing's own corner is 0,0 for the measurements inside it) ----
+const SEGMENT_HOUSING_WIDTH=54,SEGMENT_HOUSING_HEIGHT=20; // the whole unit. ↑ height would reach the pink border; ↑ width would reach the car icons
+const SEGMENT_HOUSING_TOP=0.5;          // from the top of the screen
+const SEGMENT_P1_LEFT=1,SEGMENT_P2_LEFT=185; // the left edge of each player's unit
+const SEGMENT_BEZEL=2;                  // the frame around the window. ↑ = chunkier housing, smaller window
+const SEGMENT_DIGIT_HEIGHT=12;          // ↑ = taller digits. Safe: 8-14 (the window is 16 high)
+const SEGMENT_DIGIT_WIDTH=4.8;          // ↑ = wider digits (watch the gap to the next digit: SEGMENT_DIGIT_PITCH)
+const SEGMENT_DIGIT_PITCH=7.2;          // from one digit to the next. 6 digits must fit: 5 x PITCH + WIDTH + the lean must stay inside the window
+const SEGMENT_FIRST_DIGIT_X=8.2;        // where the first digit starts (leaves room for the rollover lamps at the left)
+const SEGMENT_THICKNESS=1.25;           // a segment's thickness. ↑ = bolder digits. Safe: 0.8-1.5
+const SEGMENT_GAP=0.28;                 // the dark gap between neighboring segments. ↑ = more "segmented" look
+const SEGMENT_LAMP_X=4.2,SEGMENT_LAMP_SIZE=1.7; // the rollover lamps: their center line's x, and their diameter (they lean with the digits)
+
+// the seven segments of each digit, a-g (a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle)
+const SEG_DIGITS=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgedc','abc','abcdefg','abcdfg'];
+const segCache=[{},{}];
+function segPolygon(seg,w,h,t,g){ // the six corners of one segment, upright, in a digit box w x h (top left 0,0); pointed ends
+  const L=t/2,R=w-t/2,T=t/2,M=h/2,B=h-t/2,hz=(y,x1,x2)=>[[x1,y],[x1+t/2,y-t/2],[x2-t/2,y-t/2],[x2,y],[x2-t/2,y+t/2],[x1+t/2,y+t/2]],
+    vt=(x,y1,y2)=>[[x,y1],[x+t/2,y1+t/2],[x+t/2,y2-t/2],[x,y2],[x-t/2,y2-t/2],[x-t/2,y1+t/2]];
+  switch(seg){case'a':return hz(T,L+g,R-g);case'g':return hz(M,L+g,R-g);case'd':return hz(B,L+g,R-g);
+    case'f':return vt(L,T+g,M-g);case'b':return vt(R,T+g,M-g);case'e':return vt(L,M+g,B-g);case'c':return vt(R,M+g,B-g);}}
+function segShowText(total){ // the six characters to show; ' ' = a dark digit
+  const v=Math.floor(total)%SCORE_WRAP;let s=SEGMENT_LEADING_ZEROS?String(v):(v?String(v):SEGMENT_ZERO_AS);
+  return s.padStart(SCORE_DIGITS,SEGMENT_LEADING_ZEROS?'0':' ').slice(-SCORE_DIGITS);}
+function segBuild(text,rolls,S){ // draws one whole unit into a new canvas at S device pixels per game pixel
+  const pad=2,W=SEGMENT_HOUSING_WIDTH,H=SEGMENT_HOUSING_HEIGHT,c=document.createElement('canvas');c.width=Math.ceil((W+2*pad)*S);c.height=Math.ceil((H+2*pad)*S);
+  const g=c.getContext('2d');g.setTransform(S,0,0,S,pad*S,pad*S);
+  const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();};
+  // the housing, with its shadow on the screen
+  g.save();g.shadowColor='rgba(0,0,0,'+SEGMENT_HOUSING_SHADOW+')';g.shadowBlur=1.5*S;g.shadowOffsetY=0.6*S;
+  const bz=g.createLinearGradient(0,0,0,H);bz.addColorStop(0,SEGMENT_BEZEL_COLORS[0]);bz.addColorStop(0.35,SEGMENT_BEZEL_COLORS[1]);bz.addColorStop(1,SEGMENT_BEZEL_COLORS[2]);
+  g.fillStyle=bz;rr(0,0,W,H,1.6);g.fill();g.restore();
+  const rim=g.createLinearGradient(0,0,0,H);rim.addColorStop(0,SEGMENT_RIM_COLORS[0]);rim.addColorStop(1,SEGMENT_RIM_COLORS[1]);
+  g.strokeStyle=rim;g.lineWidth=0.45;rr(0.25,0.25,W-0.5,H-0.5,1.45);g.stroke();                                   // the metal rim
+  g.strokeStyle='rgba(255,255,255,0.35)';g.lineWidth=0.25;g.beginPath();g.moveTo(1.6,0.3);g.lineTo(W-1.6,0.3);g.stroke(); // light catching the rim's top edge
+  // the window
+  const wx=SEGMENT_BEZEL,wy=SEGMENT_BEZEL,ww=W-2*wx,wh=H-2*wy,wg=g.createLinearGradient(0,wy,0,wy+wh);wg.addColorStop(0,SEGMENT_WINDOW_COLORS[0]);wg.addColorStop(1,SEGMENT_WINDOW_COLORS[1]);
+  g.fillStyle=wg;rr(wx,wy,ww,wh,0.6);g.fill();g.save();rr(wx,wy,ww,wh,0.6);g.clip();
+  const k=Math.tan(SEGMENT_TILT_DEGREES*Math.PI/180),dy0=wy+(wh-SEGMENT_DIGIT_HEIGHT)/2,midY=dy0+SEGMENT_DIGIT_HEIGHT/2;
+  const lean=(x,y)=>[x+(midY-y)*k,y]; // the tilt: the top leans right, the bottom left, around the middle line
+  const poly=pts=>{g.beginPath();pts.forEach(([x,y],i)=>{const [X,Y]=lean(x,y);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.closePath();};
+  const glow=on=>{if(on&&SEGMENT_GLOW_SIZE>0){g.shadowColor=SEGMENT_GLOW_COLOR;g.shadowBlur=SEGMENT_GLOW_SIZE*2*S;}else g.shadowBlur=0;};
+  const dot=(x,y,r)=>{const [X,Y]=lean(x,y);g.beginPath();g.arc(X,Y,r,0,Math.PI*2);};
+  // the rollover lamps
+  for(let i=0;i<ROLL_DOTS_MAX;i++){const on=i<Math.min(ROLL_DOTS_MAX,rolls),y=midY+(i-(ROLL_DOTS_MAX-1)/2)*(SEGMENT_DIGIT_HEIGHT/3)*(ROLL_DOT_FILL_DOWN?1:-1);
+    g.fillStyle=ROLL_DOT_COLORS[i];g.globalAlpha=on?1:SEGMENT_UNLIT_BRIGHTNESS;if(on){g.shadowColor=ROLL_DOT_COLORS[i];g.shadowBlur=SEGMENT_GLOW_SIZE*2*S;}else g.shadowBlur=0;
+    dot(SEGMENT_LAMP_X,y,SEGMENT_LAMP_SIZE/2);g.fill();if(on){g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH;g.fillStyle='#fff';dot(SEGMENT_LAMP_X,y,SEGMENT_LAMP_SIZE/4);g.fill();}}
+  g.globalAlpha=1;
+  // the digits
+  const t=SEGMENT_THICKNESS,w=SEGMENT_DIGIT_WIDTH,h=SEGMENT_DIGIT_HEIGHT,commaLit=SEGMENT_COMMA&&Math.floor(text.trim()?parseInt(text.trim(),10):0)>=1000;
+  for(let i=0;i<SCORE_DIGITS;i++){const ch=text[i],lit=ch>='0'&&ch<='9'?SEG_DIGITS[ch.charCodeAt(0)-48]:'',ox=SEGMENT_FIRST_DIGIT_X+i*SEGMENT_DIGIT_PITCH;
+    const at=pts=>pts.map(([x,y])=>[ox+x,dy0+y]);
+    for(const sg of 'abcdefg'){const on=lit.includes(sg),pts=at(segPolygon(sg,w,h,t,SEGMENT_GAP));
+      g.fillStyle=on?SEGMENT_LIT_COLOR:SEGMENT_UNLIT_COLOR;g.globalAlpha=on?1:SEGMENT_UNLIT_BRIGHTNESS;glow(on);poly(pts);g.fill();
+      if(on&&SEGMENT_HOT_CORE_STRENGTH>0){g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH;g.fillStyle=SEGMENT_HOT_CORE_COLOR;poly(at(segPolygon(sg,w,h,t*SEGMENT_HOT_CORE_WIDTH,SEGMENT_GAP+t*(1-SEGMENT_HOT_CORE_WIDTH)/2)));g.fill();}}
+    // the decimal point (or the comma, after the thousands digit)
+    const isComma=SEGMENT_COMMA&&i===SCORE_DIGITS-4,on=isComma&&commaLit,px=w+(SEGMENT_DIGIT_PITCH-w)/2-0.1,py=h-t/2;
+    g.fillStyle=on?SEGMENT_LIT_COLOR:SEGMENT_UNLIT_COLOR;g.globalAlpha=on?1:SEGMENT_UNLIT_BRIGHTNESS;glow(on);dot(ox+px,dy0+py,t*0.55);g.fill();
+    if(isComma){poly([[ox+px+t*0.35,dy0+py],[ox+px-t*0.6,dy0+py+t*1.5],[ox+px-t*0.2,dy0+py+t*1.5],[ox+px+t*0.55,dy0+py+t*0.2]]);g.fill();}}
+  g.globalAlpha=1;g.shadowBlur=0;
+  // the glass: a faint diagonal reflection, then the window's inner edge (dark above, a hint of light below)
+  if(SEGMENT_GLASS_SHINE>0){const gl=g.createLinearGradient(wx,wy,wx+ww*0.6,wy+wh);gl.addColorStop(0,'rgba(255,255,255,0)');gl.addColorStop(0.42,'rgba(255,255,255,'+SEGMENT_GLASS_SHINE+')');
+    gl.addColorStop(0.5,'rgba(255,255,255,0)');g.fillStyle=gl;g.fillRect(wx,wy,ww,wh);}
+  g.restore();g.lineWidth=0.5;g.strokeStyle='rgba(0,0,0,0.85)';rr(wx,wy,ww,wh,0.6);g.stroke();
+  g.lineWidth=0.3;g.strokeStyle='rgba(255,255,255,0.10)';g.beginPath();g.moveTo(wx+0.8,wy+wh+0.35);g.lineTo(wx+ww-0.8,wy+wh+0.35);g.stroke();
+  return {c,pad};}
+function drawSegmentScores(){ // every frame (the overlay is in game pixels here): both players' units while the game shows the scores
+  if(!SEGMENT_SCORE_ON||!hudOn)return;
+  [[0,SEGMENT_P1_LEFT],[1,SEGMENT_P2_LEFT]].forEach(([p,x])=>{const text=segShowText(PL[p].total),r=rollsOf(PL[p].total),key=text+'|'+r+'|'+FXS,C=segCache[p];
+    if(C.key!==key){C.key=key;C.u=segBuild(text,r,FXS);}
+    const u=C.u;fx.drawImage(u.c,x-u.pad,SEGMENT_HOUSING_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);});}
 
 // ---- the hooks themselves (the list at the top says what each one retires) ----
 {const H=m.cpu.hooks,RTS='rts',cld=c=>{c.p&=~8;}; // cld: the ROM's AddScore / DrawScoreX ended with CLD (decimal mode off); keep that
@@ -1907,7 +2016,7 @@ function drawPointsLine(p){ // "<arrow> 1010 POINTS", centred, on the row the RO
 // v121 - A DESTROYED ENEMY IS NEVER LETHAL. When a missile hits an enemy, the ROM replaces its two cells with the "destroyed" characters $21 and $22
 // for a few frames (the page shows the shatter frames and the burst there instead). The ROM's test ($1AC4-$1ACE: "kill unless $20 or $21") let $21
 // pass but KILLED the car on $22 - so driving into the shattering enemy's second cell, up to 7 game pixels away from it (15-20 screen pixels on an
-// iPad), cost a starbuggy while the enemy was visibly exploding, and its burst then played on over GET READY. That is 1980 behaviour; the owner's
+// iPad), cost a starbuggy while the enemy was visibly exploding, and its burst then played on over GET READY. That is 1980 behavior; the owner's
 // rule overrides it: $22 is now skipped like $21. A car death the ROM still decides is logged as "romHit" (with the character found) in ?dbg.
 //
 // HOW IT WORKS
@@ -1930,7 +2039,7 @@ const HIT_SOLID_ALPHA=164;  // 0-255: how opaque a pixel of the artwork must be 
 // ---- the shapes ----
 const hitMasks={enemy:null,car:null}; // enemy[d] for d 0 up, 1 down, 2 right, 3 left; car[pc] for the car's picture 0 up, 1 down, 2 right, 3 left. Each: 64 x 0/1
 
-function maskFromArt(g,x0,y0,size){ // 8 x 8 grid over the square (x0, y0, size) of a canvas; a cell is 1 if any pixel whose centre is inside it is solid
+function maskFromArt(g,x0,y0,size){ // 8 x 8 grid over the square (x0, y0, size) of a canvas; a cell is 1 if any pixel whose center is inside it is solid
   const d=g.getImageData(0,0,g.canvas.width,g.canvas.height).data,W=g.canvas.width,cell=size/8,mask=new Uint8Array(64);
   for(let gy=0;gy<8;gy++)for(let gx=0;gx<8;gx++){
     const px0=Math.round(x0+gx*cell),px1=Math.round(x0+(gx+1)*cell),py0=Math.round(y0+gy*cell),py1=Math.round(y0+(gy+1)*cell);
@@ -2088,7 +2197,7 @@ function gameOverCheck(){const a=16*32+12,on=m.vram[a]===0x45&&m.vram[a+1]===0x4
   if(on)realGame=false;
   if(on&&!endShown){if(started&&frameNo-finalCrash>60*6){au.sample('gameover','gameover');if(au.has('gameover'))au.endLoopOn(au.audEnd('gameover'));}}endShown=on;}
 
-// ---------- skid: the game itself makes the starbuggy brake before it can reverse; a tyre squeal plays while it does ----------
+// ---------- skid: the game itself makes the starbuggy brake before it can reverse; a tire squeal plays while it does ----------
 // v117: the sound is sounds/StarBuggy_skid.wav (v112-v116: starbuggy_skid.m4a). How long it may play is SKID_MAX_S, faded over SKID_FADE_S
 // (both with the sound loading: search for SKID_GAIN).
 // (its settings, SKID_GAIN / SKID_MAX_S / SKID_FADE_S, are with the sound loading: search for SKID_GAIN)
@@ -2180,20 +2289,20 @@ let bonusLen=0;
 // v89: the user's fuchsia frame with rounded corners (boundary.png) instead of the game's 1-pixel cyan line.
 // The game still writes its cyan line (characters in the maze's edge cells); the page leaves those pixels blue (frameHideRom) and
 // draws this frame on the overlay instead, smooth at the overlay's resolution. From boundary.png (1178 x 1165 px box, cropped):
-// colour #D52EE1, stroke 7.5 px = 0.64% of its width, outer corner radius 25 px = 2.1% of its width; in the game that is a 1.5 px
+// color #D52EE1, stroke 7.5 px = 0.64% of its width, outer corner radius 25 px = 2.1% of its width; in the game that is a 1.5 px
 // stroke and a 4.9 px outer radius. Metrics: every lane in the maze is 10 game pixels between the buildings (they are 14 wide, every
 // 24). The game's own line leaves the outermost lanes 9 (its pixel sits in the lane), and the user's overlay screenshot had them
 // 10 / 12.3 / 10.1 / 11.1 (left / right / top / bottom). So the frame's INNER edge is put exactly 10 px out from the outer buildings
-// on all four sides (FRAME.L/T/R/B, overlay coordinates: x 7..233, y 23..249, a 226-px square round the maze's centre (120, 136)), and the
+// on all four sides (FRAME.L/T/R/B, overlay coordinates: x 7..233, y 23..249, a 226-px square round the maze's center (120, 136)), and the
 // stroke goes outward from there (to 5.5 / 21.5 / 234.5 / 250.5, up to 1.5 px past where the cyan line was). Starbuggies and enemies are 8 x 8
 // and drive 1 px off the frame, so in a corner turn their square's outer corner is 1 px in from both edges: an inner corner radius up
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
 // The fixed numbers belong together with frameHideRom (x 7 and 232, y 23 and 248) and BORDER: change them only as a set.
-const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[255,21,227]}; // inner edges, stroke width, inner corner radius (game px), colour
+const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[255,21,227]}; // inner edges, stroke width, inner corner radius (game px), color
 const FRAME_ON=true; // false: the game's own cyan line (and the player explosion's gaps are then not shown)
-const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's centre line (the path the gaps are on)
-// where a dot flying from (cx,cy) in direction (c,s) crosses the frame's centre line: [distance, x, y, angle of the frame there]
+const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's center line (the path the gaps are on)
+// where a dot flying from (cx,cy) in direction (c,s) crosses the frame's center line: [distance, x, y, angle of the frame there]
 function frameHit(cx,cy,c,s){const b=BORDER,r=b.RC;
   const tx=c>0?(b.R-cx)/c:c<0?(b.L-cx)/c:1e9,ty=s>0?(b.B-cy)/s:s<0?(b.T-cy)/s:1e9;let d=Math.min(tx,ty),x=cx+c*d,y=cy+s*d,ang=tx<ty?Math.PI/2:0;
   const kx=x<b.L+r?b.L+r:x>b.R-r?b.R-r:null,ky=y<b.T+r?b.T+r:y>b.B-r?b.B-r:null;
@@ -2230,7 +2339,7 @@ function drawFrame(){ // on the overlay, under everything else; gaps the player 
 //
 // WHAT YOU SEE: the starbuggy is hit and blinks white (DEATH_BLINKS, in the death sequence), then: a short white flash over the whole
 // board, and PLAYER_EXPLOSION_DOT_NUMBER round dots shoot out of the starbuggy in every direction (all 360 degrees) as a filled,
-// expanding disc with a denser rim. They change colour as they age - white, yellow, orange, red, dark red (PLAYER_EXPLOSION_COLOURS) -
+// expanding disc with a denser rim. They change color as they age - white, yellow, orange, red, dark red (PLAYER_EXPLOSION_COLORS) -
 // and fade out WHILE STILL MOVING: no dot ever comes to a stop and hangs in the air. Where a dot crosses the fuchsia frame it punches a
 // small gap in it; the gaps heal when the next starbuggy appears. The game's own blocky green explosion pictures are not drawn (the game
 // still runs them, so its timing is untouched).
@@ -2305,7 +2414,7 @@ const PLAYER_EXPLOSION={
   // ---- stage 3: the drift ----
   PLAYER_EXPLOSION_DRIFT_END_SPEED_PERCENT:    0.125,  // the dots' speed at the instant they vanish, as a percentage of the speed the drift STARTED at.
                                                    //   ↓ SMALLER = closer to a standstill when they vanish (but never 0: the code keeps at least 0.5,
-                                                   //   so no dot ever hangs still). ↑ BIGGER = still visibly travelling when they go
+                                                   //   so no dot ever hangs still). ↑ BIGGER = still visibly traveling when they go
                                                    //   (100 = no slow-down at all during the drift). Sensible: 1-20.
   PLAYER_EXPLOSION_DRIFT_SLOWDOWN_CURVE:     0.3,  // HOW the drift loses its speed (it always loses it continuously, from start to end):
                                                    //   1.0 = steady: the speed falls by the same amount every frame (a straight line down).
@@ -2317,7 +2426,7 @@ const PLAYER_EXPLOSION={
                                                    //     starts a little faster (shallower brake), because it must make up the distance early.
                                                    //   Sensible: 0.3-3.
   // ---- the fade ----
-  PLAYER_EXPLOSION_FADE_OUT_MS:                0,  // 0 = the dots fade with the colour table (PLAYER_EXPLOSION_COLOURS: solid until 79% of the time,
+  PLAYER_EXPLOSION_FADE_OUT_MS:                0,  // 0 = the dots fade with the color table (PLAYER_EXPLOSION_COLORS: solid until 79% of the time,
                                                    //   then fading to invisible as they turn dark red). Above 0 = they stay solid until this many ms before
                                                    //   the end, then fade over those ms. ↑ a longer, more gradual fade. ↓ a shorter, later one.
   PLAYER_EXPLOSION_FADE_OUT_CURVE:           1.5,  // (only with FADE_OUT_MS above 0) 1 = a steady fade. ↑ ABOVE 1 = drops fast, then lingers faint.
@@ -2328,7 +2437,7 @@ const PLAYER_EXPLOSION={
   PLAYER_EXPLOSION_RIM_DOT_PERCENT:           1,  // percentage of the dots that make up the dense rim (the outer ring); the rest fill the disc behind it.
                                                    //   ↑ a stronger ring, emptier inside. ↓ a weaker ring, fuller disc. 0-100.
   PLAYER_EXPLOSION_RIM_START_PERCENT:         88,  // the rim dots travel 88-100% as far as the farthest dot; the filling dots 0-88%.
-                                                   //   ↑ (towards 100) a thinner, sharper ring. ↓ a thicker, softer ring. Sensible: 70-98.
+                                                   //   ↑ (toward 100) a thinner, sharper ring. ↓ a thicker, softer ring. Sensible: 70-98.
   PLAYER_EXPLOSION_AIM_ACROSS_BOARD_PERCENT:  50,  // percentage of the dots aimed where the board is (more of them where the board reaches farther);
                                                    //   the rest go any way at random. From the middle of the board it makes no difference; from a corner it
                                                    //   sends most dots across the board instead of straight off the screen. ↑ more across the board. ↓ more even.
@@ -2342,9 +2451,9 @@ const PLAYER_EXPLOSION={
 };
 const PLAYER_EXPLOSION_MAX_DOTS=2400;          // the most dots PLAYER_EXPLOSION_DOT_NUMBER can ask for (the storage is made once, at this size)
 const PLAYER_EXPLOSION_HIDE_GAME_BLOCKS=true;  // true = the game's own blocky green explosion pictures are hidden (this explosion replaces them)
-// Colour over the explosion's life: [time (0 = the burst, 1 = PLAYER_EXPLOSION_TOTAL_MS), red, green, blue, opacity] - from the Defender
+// Color over the explosion's life: [time (0 = the burst, 1 = PLAYER_EXPLOSION_TOTAL_MS), red, green, blue, opacity] - from the Defender
 // clips. The opacity column is the fade (unless PLAYER_EXPLOSION_FADE_OUT_MS is above 0, which then decides the fade instead).
-const PLAYER_EXPLOSION_COLOURS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],
+const PLAYER_EXPLOSION_COLORS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],
   [0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
 
 // ---- the workings (no settings below this line) ----
@@ -2353,7 +2462,7 @@ const PEX_BINS=90,pexCDF=new Float32Array(PEX_BINS); // how far the board reache
 const pexDX=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexDY=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS); // each dot: direction x its distance share (0..1)
 const pexGapT=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapX=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapY=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),
   pexGapA=new Float32Array(PLAYER_EXPLOSION_MAX_DOTS),pexGapDone=new Uint8Array(PLAYER_EXPLOSION_MAX_DOTS); // each dot: when / where / at what angle it crosses the frame, and whether its gap is cut
-const PEX_LUT=(()=>{const C=PLAYER_EXPLOSION_COLOURS,n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<C.length-2&&C[k+1][0]<u)k++;
+const PEX_LUT=(()=>{const C=PLAYER_EXPLOSION_COLORS,n=128,o=[];for(let i=0;i<n;i++){const u=i/(n-1);let k=0;while(k<C.length-2&&C[k+1][0]<u)k++;
   const a=C[k],b=C[k+1],f=Math.min(1,Math.max(0,(u-a[0])/(b[0]-a[0]||1))),c=j=>a[j]+(b[j]-a[j])*f;
   o.push([`rgb(${c(1)|0},${c(2)|0},${c(3)|0})`,c(4)]);}return o;})();
 // The three stages, worked out from the settings. Distances are shares of the full radius (1 = 100%); times are seconds; speeds are
@@ -2389,7 +2498,7 @@ function playerExplosionDistance(t,P){
 function playerExplosionSpeed(t,P){ // full radii per second at t (for the ?tune panel's read-out)
   if(t<=P.tf)return P.v0;t-=P.tf;if(t<P.tb)return P.v0-(P.v0-P.v1)*t/P.tb;t-=P.tb;
   const s=Math.min(1,t/P.td);return P.v1*(P.e+(1-P.e)*Math.pow(1-s,P.c));}
-let boom=null; // the explosion in progress (null = none): {x,y} centre (game px), v the full radius (game px), f game frames since the burst, P its plan, n its dots, on, holes
+let boom=null; // the explosion in progress (null = none): {x,y} center (game px), v the full radius (game px), f game frames since the burst, P its plan, n its dots, on, holes
 const boomState={x:0,y:0,v:0,f:0,P:null,n:0,on:false,holes:false};
 function playerExplosionTimeAt(q){ // seconds until the dots have flown share q of the full radius (the distance only grows, so halve the interval)
   const P=boom.P;if(q>=playerExplosionDistance(P.T,P))return 1e9;let lo=0,hi=P.T;
@@ -2423,7 +2532,7 @@ function playerExplosionCutFrameGaps(g,S){ // cuts the gaps of the dots that hav
   for(let i=0;i<boom.n;i++){if(pexGapDone[i]||pexGapT[i]>t)continue;pexGapDone[i]=1;n++;
     g.setTransform(Math.cos(pexGapA[i]),Math.sin(pexGapA[i]),-Math.sin(pexGapA[i]),Math.cos(pexGapA[i]),pexGapX[i]*S,pexGapY[i]*S);g.fillRect(-hl/2,-hw/2,hl,hw);}
   g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';return n;}
-// the dot picture: expdot.png (the user's white disc), tinted to the colour of the moment; made once per size and colour
+// the dot picture: expdot.png (the user's white disc), tinted to the color of the moment; made once per size and color
 const pexDotImg=new Image();pexDotImg.src='expdot.png';const pexDotCache=new Map();
 function playerExplosionDot(D,col){const key=D+'|'+col;let c=pexDotCache.get(key);if(c)return c;
   c=document.createElement('canvas');c.width=c.height=D;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
@@ -2438,7 +2547,7 @@ function playerExplosionDraw(){ // the dots, on top of everything
   const K=boom.v*playerExplosionDistance(t,P); // game pixels flown by a dot of distance share 1
   fx.setTransform(1,0,0,1,0,0);const W=fxc.width,H=fxc.height;
   if(boom.f<PE.PLAYER_EXPLOSION_FLASH_FRAMES){fx.fillStyle=`rgba(255,255,255,${PE.PLAYER_EXPLOSION_FLASH_OPACITY})`;fx.fillRect(0,0,W,H);}
-  const lut=PEX_LUT[Math.min(127,Math.round(u*127))],col=lut[0],fo=PE.PLAYER_EXPLOSION_FADE_OUT_MS/1000,fadeAt=P.T-fo; // the colour always follows PLAYER_EXPLOSION_COLOURS
+  const lut=PEX_LUT[Math.min(127,Math.round(u*127))],col=lut[0],fo=PE.PLAYER_EXPLOSION_FADE_OUT_MS/1000,fadeAt=P.T-fo; // the color always follows PLAYER_EXPLOSION_COLORS
   const al=fo>0?(t<fadeAt?1:Math.pow(Math.max(0,1-(t-fadeAt)/fo),PE.PLAYER_EXPLOSION_FADE_OUT_CURVE)):lut[1];if(al<=0.004)return;
   fx.globalAlpha=al;const D=Math.max(3,Math.round(PE.PLAYER_EXPLOSION_DOT_SIZE*FXS)),h=D/2,X=boom.x*FXS,Y=boom.y*FXS,k=K*FXS,dot=playerExplosionDot(D,col);
   for(let i=0;i<boom.n;i++){const x=Math.round(X+pexDX[i]*k-h),y=Math.round(Y+pexDY[i]*k-h);if(x<-D||y<-D||x>W||y>H)continue;fx.drawImage(dot,x,y);} // whole pixels: crisp
@@ -2466,7 +2575,7 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 //
 // WHAT YOU SEE: the instant a missile hits a red enemy, the enemy breaks apart - the frames of enemy_shatter.png, turned to face the way
 // the enemy was going (RED_ENEMY_SHATTER_...) - and then RED_ENEMY_EXPLOSION_BLOCK_NUMBER small square blocks fly straight out from its
-// centre, together making a filled square with a denser rim: mostly red, a few white near the middle, plus one or more bigger white blocks
+// center, together making a filled square with a denser rim: mostly red, a few white near the middle, plus one or more bigger white blocks
 // (the enemy's light). Then they fade. The game marks a destroyed enemy with characters $21/$22 for a few frames; those are never drawn.
 // Display only: the game's timing and scoring are untouched.
 //
@@ -2502,7 +2611,7 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.025,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
   RED_ENEMY_EXPLOSION_RIM_START:                   0.75,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
-                                                          //   ↑ (towards 1) a thinner, sharper outline. ↓ a thicker, softer one.
+                                                          //   ↑ (toward 1) a thinner, sharper outline. ↓ a thicker, softer one.
   // ---- how they move ----
   RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.375,  // seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
@@ -2544,7 +2653,7 @@ const RED_ENEMY_EXPLOSION={
   // farthest any block goes, and only the rim blocks feel the fade).
   RED_ENEMY_EXPLOSION_EDGE_AT: 0.75,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
                                               //   (0.75) for the filled square's edge. ↓ SMALLER = a smaller-looking burst
-  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.40,  // where the edge fade begins, as a share of the way from the centre to the edge (0.75 = 75%).
+  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.40,  // where the edge fade begins, as a share of the way from the center to the edge (0.75 = 75%).
                                               //   ↓ SMALLER = it begins sooner, the burst looks smaller still. 1 = no edge fade.
   RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 2.0,   // how it speeds up: 2 = the fade speeds up steadily (constant acceleration) - gentle at first,
                                               //   fastest right at the edge. 1 = an even fade. ↑ 3, 4 = holds full strength longer, then drops harder.
@@ -2554,7 +2663,7 @@ const RED_ENEMY_EXPLOSION={
   // the first quarter in about 1-2 frames and never be seen.
   RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 10,          // how many. 0 = none. ↑ more
   RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 2.0,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT: 0.25,       // where they have faded to nothing, as a share of the way from the centre to the edge (EDGE_AT) (0.25 = a quarter)
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT: 0.25,       // where they have faded to nothing, as a share of the way from the center to the edge (EDGE_AT) (0.25 = a quarter)
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START: 0.10,    // where they start to fade (fully white until then); the fade speeds up, like the edge fade's
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS: 0.45, // seconds a spark would take to reach the end of its flight (just past GONE_AT).
                                                        //   ↓ SMALLER = faster sparks, gone sooner. ↑ BIGGER = they linger
@@ -2577,10 +2686,10 @@ const eexReach=(t,flyS=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS)=>{const R=Math.m
 const RED_ENEMY_SHATTER_FRAME_MS=[90,30,10]; // milliseconds each frame is shown: [frame 1, frame 2, frame 3]. ↑ a longer, slower shatter. The burst starts when all are done.
 const RED_ENEMY_SHATTER_OVERLAP_MS=0; // start the burst this many ms before the last frame ends (0 = right after it; up to the last frame's length = together with it)
 const RED_ENEMY_SHATTER_ON=true;      // false: no shatter frames, the burst of blocks starts at the hit
-const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the centre)
-const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.5;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the centre, as a multiple of the enemy's half-size
+const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the center)
+const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.5;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the center, as a multiple of the enemy's half-size
 const RED_ENEMY_SHATTER_SPAN=1.5;    // (fixed by the art, not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
-const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - centre (overlay game px), direction, start time
+const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - center (overlay game px), direction, start time
 function shatterSkipS(){const ext=(eexSize()-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,want=4*RED_ENEMY_SHATTER_LAST_FRAME_REACH-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE/2;let lo=0,hi=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS; // v118: worked out for each burst (the ?tune panel can change the burst)
   if(eexReach(hi)*ext<=want)return hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return lo;}
 const shatterDelay=()=>RED_ENEMY_SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-RED_ENEMY_SHATTER_OVERLAP_MS):0;
@@ -2605,7 +2714,7 @@ const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT
 const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
 const eexCol=[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
-function enemyPos(i,t){ // centre (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
+function enemyPos(i,t){ // center (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
   const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
   if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
   return [x-8+4,y+4];}
@@ -2684,7 +2793,7 @@ TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,b
   preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
     eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
   busy:()=>{for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0)return true;return false;}};
-// the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the centre and spread to the corners of a square as they fly out
+// the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the center and spread to the corners of a square as they fly out
 const EEX_BIG_WHITE_PLACES=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER of them (4 = the four corners)
 function drawWhiteBlocks(X,Y,t,ext){
   const B=REX;if(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER<=0)return;
@@ -2740,7 +2849,7 @@ function deathHit(pc){ // the frame the car is hit
 }
 function deathGo(pc){ // the explosion, at the end of the white blinks
   dbg('deathGo');
-  playerExplosionStart(228-m.s1x,244-m.s1y); // from the starbuggy's centre: the Defender-style explosion (also in the attract demo)
+  playerExplosionStart(228-m.s1x,244-m.s1y); // from the starbuggy's center: the Defender-style explosion (also in the attract demo)
   if(!started)return;
   fireOff();frozen={type:'death',f:0,dur:deathHold(),pc0:pc};au.hold=true;
 }
@@ -2952,7 +3061,7 @@ function dbgWatch(){
 //   tauntQueued        a robot taunt was picked and held for after this death
 //   tauntPlayed        that taunt started on the next screen
 //   tauntDropped       it was held longer than tauntStale and was dropped
-//   skidStart / skidStop skidCheck(): the tyre skid started or stopped
+//   skidStart / skidStop skidCheck(): the tire skid started or stopped
 //   stompOn / stompEnd stompCheck(): footsteps gated on or were cut
 //   ohmStart / ohmStop ohmCheck(): the earth_ohm background tone started or stopped
 //   endLoopOn / endLoopOff au.endLoopOn / endLoopOff: the ASMR after-game loop started or stopped
@@ -3019,7 +3128,7 @@ hold(document.getElementById('start'),'start1');hold(document.getElementById('st
 hyBtn.addEventListener('pointerdown',e=>{e.preventDefault();hyBtn.classList.add('on');hyperspace();});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>hyBtn.addEventListener(t,()=>hyBtn.classList.remove('on')));
 // Joystick (same design as arcade Amidar): the whole pad plus an invisible 26px ring is live. Direction is the
-// touch position relative to the pad's FIXED centre, strict 4-way by dominant axis (with a little hysteresis so it
+// touch position relative to the pad's FIXED center, strict 4-way by dominant axis (with a little hysteresis so it
 // doesn't flicker on the diagonal), small neutral spot in the middle. Pointer ids keep FIRE usable with the other thumb.
 const pad=document.getElementById('padZone'),stickEl=document.getElementById('stick');let pid=null;
 function dir4(x,y,old){const horiz=old==='left'||old==='right';let ax;
@@ -3049,7 +3158,7 @@ addEventListener('pageshow',()=>au.wake());addEventListener('focus',()=>au.wake(
 // Safari: block pinch/double-tap zoom and long-press menus that hijack game touches
 ['gesturestart','gesturechange','dblclick','contextmenu','selectstart'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 // iPadOS: a finger held still on a control can start its long-press text-selection gesture (the magnifier loupe), which
-// then takes the touch away from the stick. Cancelling touchstart on the controls stops that gesture from starting;
+// then takes the touch away from the stick. Canceling touchstart on the controls stops that gesture from starting;
 // pointer events have already been sent by then, so the stick and buttons work exactly as before.
 for(const el of [pad,document.getElementById('dpad'),document.getElementById('fire'),hyBtn,...document.querySelectorAll('.btn')])
   el.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
