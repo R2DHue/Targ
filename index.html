@@ -1247,7 +1247,7 @@ const SPEC_SIG=[[0xC1,[0x18,0x24,0x24,0x18,0x2C,0x76,0xBD,0x81]],[0xD0,[0xC0,0x2
 // v100 (the user: the Spectar spins too fast to see his eye at 18-25 ms a picture, and at 700 ms he moves "one frame a minute"; asked for
 // "the equivalent of 30 fps"): named in pictures a SECOND now. v97-v99 showed each picture 30 ms (33.3 a second). CREATURE_FPS 30 = 33.33 ms a picture, so the
 // 21-picture stride takes 0.70 s (v99: 0.63 s). Timed from animT (real milliseconds, the same clock as the ants and the nest), so it is the same speed on a 60 Hz and a 120 Hz screen.
-const CREATURE_FPS=22;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
+const CREATURE_FPS=18;         // pictures of creature.png shown per second (tune here: higher = a faster spin)
 const CREATURE_FRAME_MS=600/CREATURE_FPS;   // how long each frame is shown, milliseconds (derived: 33.33 at 30 fps)
 // How big the creature is drawn: the width of one frame of creature.png, in game pixels (the Spectar's own square
 // is 8). The lanes are 10 game pixels between blocks; at 20, this 2:1 creature is 9.7 tall and just fits. Display
@@ -1319,7 +1319,7 @@ function drawSpectar(){ // centered on the Spectar's 8x8 square, drawn CREATURE_
 // its eye (drawn looking left) always looks the way it is going. Up and down keep the last left/right look.
 // v116: green, as the user specified: body, fins and legs #5CFF4B, eye white #FFFFFF, a #007D00 ring round the eye, pupil #000000.
 const CYCLOPS_ON=true;      // master switch. false = the cyclops never appears and its picture is not loaded
-const CYCLOPS_CHAN=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
+const CYCLOPS_CHANCE=0.5;   // chance (0 to 1) that a Spectar leaving the nest is the cyclops. 0 = never (always the original), 1 = always, 0.5 = 50/50
 const CYCLOPS_SIZE=18;      // how big it is drawn: one frame's width, in game pixels. At 14 the creature itself is about 12.5 tall (the lanes are 10 wide; the original is 24)
 // The cyclops's blood (v120; v122 brighter): the Spectar blood burst exactly as it is, in green instead of red. Main green #64FF1E =
 // (100, 255, 30), as the owner chose in v122 (v120's #64D200 did not show up well). The darker shades are kept fairly light, so the
@@ -1393,7 +1393,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=1.5;
+const NEST_SPEED=1.375;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
