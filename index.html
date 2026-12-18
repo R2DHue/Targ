@@ -1487,6 +1487,11 @@ const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.65;  // the teardrop's tail above its he
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.625; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.65;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
 const SPECTAR_BLOOD_SPLAT_LANDING_MS=5000;  // the splats keep landing over this many ms after the kill (most of them early). ↑ the glass drips for longer.
+const SPECTAR_BLOOD_SPLAT_MIN_GAP_MS=22;    // v134: no two splats hit the glass closer together than this, so they arrive one by one and pile up -
+                                            //   a pitter-patter - instead of several landing in the same frame. (Each splat still gets its own random
+                                            //   time first; this only pushes back any that would land too close behind the one before. v133 measured
+                                            //   about 7 landing within the first 50 ms.) ↑ BIGGER = more spaced-out hits; 0 = as v133. A frame is about 17 ms.
+                                            //   Keep it under LANDING_MS / the splat count (5000 / 180 = 27) or the last ones land later than LANDING_MS.
 // The colors, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLORS, in the CYCLOPS block).
 const SPECTAR_BLOOD_COLORS={
   splash:      [255,0,0],    // the brief splash at the creature
@@ -1511,7 +1516,9 @@ function bloodBurst(x,y){const d=[];
       r:1+Math.random()*2.75,              // drop size (radius), board pixels: a mix of small and large
       wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
       run:2+Math.random()*2.75,            // then runs down for this long
-      len:SPECTAR_BLOOD_SPLAT_RUN_DISTANCE*(1+Math.random()*0.8),C});}}
+      len:SPECTAR_BLOOD_SPLAT_RUN_DISTANCE*(1+Math.random()*0.8),C});
+  // v134: space the arrivals out - in landing order, each new splat lands at least MIN_GAP_MS after the one before (they were all just added, at the end of the list)
+  const mine=splats.slice(splats.length-n).sort((p,q)=>p.t0-q.t0);for(let i=1;i<mine.length;i++)mine[i].t0=Math.max(mine[i].t0,mine[i-1].t0+SPECTAR_BLOOD_SPLAT_MIN_GAP_MS);}}
 function drawBlood(){ // with the overlay scaled to board pixels
   if(!blood)return;const t=(animT-blood.t0)/1000;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;return;}
   const C=blood.C,fade=Math.min(1,Math.max(0,(SPECTAR_BLOOD_TOTAL_MS/1000-t)/0.5)),go=Math.log(1+t/SPECTAR_BLOOD_SLOWDOWN_SECONDS); // fastest at first, slower the farther out
@@ -1871,7 +1878,7 @@ function hudDrawScores(){if(SEGMENT_SCORE_ON){for(const c of [HUD_P1_COL,HUD_P2_
 function hudDrawHi(){const lab='HI SCR';for(let i=0;i<lab.length;i++)m.vram[HUD_ROW*32+HUD_HI_LABEL_COL+i]=lab.charCodeAt(i);
   m.vram[HUD_ROW*32+HUD_HI_DOT_COL]=0x20;putDigits(HUD_HI_COL,hiTotal);}
 function drawRollDots(){ // on the overlay (board pixels): the rollover dots beside each score that has wrapped
-  if(!hudOn&&!hiOn)return;const cells=[];
+  if(HEADER_DISPLAY_ON||(!hudOn&&!hiOn))return;const cells=[]; // v135: the header display has its own lamps
   if(hudOn&&!SEGMENT_SCORE_ON)cells.push([HUD_P1_DOT_COL,rollsOf(PL[0].total)],[HUD_P2_DOT_COL,rollsOf(PL[1].total)]); // with the segment display on, the players' dots are lamps inside it
   if(hiOn)cells.push([HUD_HI_DOT_COL,rollsOf(hiTotal)]);
   for(const [col,r] of cells){const n=Math.min(ROLL_DOTS_MAX,r);
@@ -1903,7 +1910,7 @@ function drawPointsLine(p){ // "<arrow> 1010 POINTS", centered, on the row the R
 // The space it fits in: the score row is 8 pixels high, but the screen is empty above and below it at both ends down to the pink border (about y = 21.75), so the
 // housing uses y 0.5 - 17.5 (v132; v131 used 0.5 - 20.5, which nearly touched the border). Left: player 1 ends before his car icons (x 72). Right: player 2 starts after his fifth car icon (x 184).
 const SEGMENT_SCORE_ON=true;            // true = the segment display; false = the game's own character digits
-const SEGMENT_TILT_DEGREES=20;          // degrees the digits lean right. ↑ = more speed/lean (typical pinball italics are about 8-12; v131 tried 24, which the user found a bit much). Safe: 0-28 (above about 28 the digits start to touch each other)
+const SEGMENT_TILT_DEGREES=18;          // degrees the digits lean right. ↑ = more speed/lean (typical pinball italics are about 8-12; v131 tried 24, which the user found a bit much; v132 20; v134 18, 10% less). Safe: 0-28 (above about 28 the digits start to touch each other)
 // ---- colors ----
 const SEGMENT_LIT_COLOR='#ff3d14';      // a lit segment's main color (glowing orange-red, like the user's reference: the LED box clock reading 17:27)
 const SEGMENT_HOT_CORE_COLOR='#ffc8a8'; // the hotter, paler line down the middle of a lit segment
@@ -1989,11 +1996,160 @@ function segBuild(text,rolls,S){ // draws one whole unit into a new canvas at S 
   g.lineWidth=0.3;g.strokeStyle='rgba(255,255,255,0.10)';g.beginPath();g.moveTo(wx+0.8,wy+wh+0.35);g.lineTo(wx+ww-0.8,wy+wh+0.35);g.stroke();
   return {c,pad};}
 function drawSegmentScores(){ // every frame (the overlay is in game pixels here): both players' units while the game shows the scores
+  if(HEADER_DISPLAY_ON){drawHeaderDisplay();return;} // v135: the one long header display replaces the two score units (and shows everything else in the header too)
   if(!SEGMENT_SCORE_ON||!hudOn)return;
   [[0,SEGMENT_P1_LEFT],[1,SEGMENT_P2_LEFT]].forEach(([p,x])=>{const text=segShowText(PL[p].total),r=rollsOf(PL[p].total),key=text+'|'+r+'|'+FXS,C=segCache[p];
     if(C.key!==key){C.key=key;C.u=segBuild(text,r,FXS);}
     const u=C.u;fx.drawImage(u.c,x-u.pad,SEGMENT_HOUSING_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);});}
 
+// ================= v135: THE HEADER DISPLAY (the whole top of the game screen as one alphanumeric 14-segment display, in one housing) =================
+// What it is: one long display unit across the full width of the screen, above the pink border, built like a 1970s-80s pinball or slot-machine
+// display: a black box, smoked glass, and behind it two rows of 30 alphanumeric 14-SEGMENT characters (the kind with diagonal segments, so letters
+// can be formed), tilted right like the score unit before it. Every segment of every character is ALWAYS faintly visible, lit or not, as on a real
+// display. Lit segments glow in the color of what they show (see the colors below), with a hotter core.
+// Plus the fixed "cutouts" real displays had for things letters cannot show: six CAR ICONS (the game's own 8x8 car picture, read from the game's
+// character memory, lying on its side as the game draws it in its header), lit solid in green for each car the player has, faint when not; and,
+// for players with more than six, a "+x" in 14-segment characters after them ("+1" to "+99").
+// What it shows, cell for cell (columns 1-30 are the game's own visible text columns; rows 0 and 1 are the game's two text rows above the board):
+//   row 0: columns 1-6 the car icons, 7-9 the "+x"; columns 10-30 whatever the game itself prints there (CREDITS 01).
+//   row 1: column 1 player 1's rollover lamps, 2-7 his score; 24 player 2's lamps, 25-30 his score (both from the score code, PL[].total, with
+//          unused leading digits dark and a comma at the thousands, as before); columns 8-23 whatever the game prints there (HI SCR 010000 in the
+//          attract screens, with its rollover lamps in column 16). The game's own car icons in that row become the cutouts above instead.
+//   Because the text is READ from the game's own screen memory, anything the game prints in those two rows appears on the display by itself.
+// Where the cars come from: the game draws one icon per car (NCARS, its car count, including the car in play) in row 1 from column 10, for the
+// player whose turn it is - only when it redraws that row. The display counts those icons, so it always agrees with the game. (Note: the game
+// holds at most FREE_CARS_MAX = 9 cars, so "+x" reaches +3 today; the display itself handles up to +99.)
+// QUARANTINE: everything is in this block plus one line in drawSegmentScores. HEADER_DISPLAY_ON = false puts back v134 exactly (the separate score
+// units and the game's own CREDITS / HI SCR / car characters). The housing is opaque and covers the game's own text rows completely, so the game's
+// characters are left untouched underneath.
+// Cost: the whole display is drawn once into its own canvas and redrawn only when something on it changes (a score, the credits, a car, a lamp,
+// the overlay's scale); every frame just copies that picture.
+const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric display; false = v134's separate score units
+// ---- colors of the lit segments (each glows in its own color; unlit segments use SEGMENT_UNLIT_COLOR / SEGMENT_UNLIT_BRIGHTNESS from the score unit above) ----
+const HEADER_SCORE_COLOR='#ff3d14';     // the players' scores: orange-red, as the score unit was
+const HEADER_LABEL_COLOR='#3f63ff';     // words the game prints (CREDITS, HI SCR, ...): blue
+const HEADER_NUMBER_COLOR='#ffc21a';    // numbers the game prints (the credit count, the high score): yellow
+const HEADER_CAR_COLOR='#3cff4e';       // the car icons and their "+x": green
+const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
+const HEADER_GLOW_STRENGTH=0.9;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
+// ---- size and place (game pixels) ----
+const HEADER_TOP=0.5,HEADER_HEIGHT=19;  // the housing: from y 0.5 to 19.5 (the pink border starts at about 21.75). ↑ HEIGHT closes that margin
+const HEADER_LEFT=0.5,HEADER_WIDTH=239; // across the whole visible screen (240 wide)
+const HEADER_BEZEL=1.5;                 // the frame around the window. ↑ = chunkier box, smaller characters
+const HEADER_CHAR_HEIGHT=6.4;           // a character's height. Two rows must fit in the window (HEIGHT - 2 x BEZEL = 16). Safe: 5-7
+const HEADER_CHAR_WIDTH=4.6;            // a character's width (the cells are 7.8 apart: the window's width / 30). Safe: 3.8-5.4
+const HEADER_THICKNESS=0.78;            // a segment's thickness. ↑ = bolder characters, but the diagonals get cramped. Safe: 0.6-1.0
+const HEADER_DIAGONAL_THICKNESS=0.62;   // the diagonal segments' thickness
+const HEADER_GAP=0.17;                  // the dark gap between neighboring segments
+const HEADER_ROW_GAP=1.4;               // the space between the two rows of characters
+const HEADER_CAR_IN_PLAY_OUTLINE=true; // the user's idea: during a game the RIGHTMOST lit car is the car being driven, so it is drawn as a glowing OUTLINE
+                                        //   only (the same picture's edge). On the last car, that outline is all that is left: lose it and the game is over.
+                                        //   false = all cars solid
+const HEADER_CAR_OUTLINE_WIDTH=0.32;    // the outline's thickness, game pixels. ↑ bolder outline
+const HEADER_CAR_SCALE=0.78;            // the car icons: size of one of the car picture's 8 x 8 pixels. ↑ bigger cars (0.78 = about as tall as a character)
+
+// the 14 segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g1 middle left, g2 middle right,
+// h upper-left diagonal, i upper middle, j upper-right diagonal, k lower-left diagonal, l lower middle, m lower-right diagonal
+const HDR_SEGS=['a','b','c','d','e','f','g1','g2','h','i','j','k','l','m'];
+const HDR_FONT={' ':'','0':'a b c d e f','1':'b c','2':'a b g1 g2 e d','3':'a b c d g2','4':'f g1 g2 b c','5':'a f g1 g2 c d','6':'a f e d c g1 g2',
+  '7':'a b c','8':'a b c d e f g1 g2','9':'a b c d f g1 g2',
+  A:'a b c e f g1 g2',B:'a b c d g2 i l',C:'a d e f',D:'a b c d i l',E:'a d e f g1',F:'a e f g1',G:'a c d e f g2',H:'b c e f g1 g2',I:'a d i l',
+  J:'b c d e',K:'e f g1 j m',L:'d e f',M:'b c e f h j',N:'b c e f h m',O:'a b c d e f',P:'a b e f g1 g2',Q:'a b c d e f m',R:'a b e f g1 g2 m',
+  S:'a f g1 g2 c d',T:'a i l',U:'b c d e f',V:'e f k j',W:'b c e f k m',X:'h j k m',Y:'h j l',Z:'a d j k',
+  '-':'g1 g2','+':'g1 g2 i l','/':'j k','*':'g1 g2 h i j k l m','<':'j m','>':'h k','=':'g1 g2 d',"'":'i','!':'b c','?':'a b g2 l','_':'d','(':'j m',')':'h k'};
+for(const k in HDR_FONT)HDR_FONT[k]=HDR_FONT[k]?HDR_FONT[k].split(' '):[];
+function hdrSegPoly(seg,w,h,t,td,g){ // the corners of one segment, upright, in a character box w x h (top left 0,0)
+  const L=t/2,R=w-t/2,T=t/2,M=h/2,B=h-t/2,C=w/2,
+    hz=(y,x1,x2)=>[[x1,y],[x1+t/2,y-t/2],[x2-t/2,y-t/2],[x2,y],[x2-t/2,y+t/2],[x1+t/2,y+t/2]],
+    vt=(x,y1,y2)=>[[x,y1],[x+t/2,y1+t/2],[x+t/2,y2-t/2],[x,y2],[x-t/2,y2-t/2],[x-t/2,y1+t/2]],
+    dg=(x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,n=Math.hypot(dx,dy)||1,px=-dy/n*td/2,py=dx/n*td/2;return [[x1+px,y1+py],[x2+px,y2+py],[x2-px,y2-py],[x1-px,y1-py]];},
+    iL=t+g+td*0.35,iR=w-t-g-td*0.35,iT=t+g+td*0.35,iB=h-t-g-td*0.35,cL=C-t/2-g-td*0.35,cR=C+t/2+g+td*0.35,mT=M-t/2-g-td*0.35,mB=M+t/2+g+td*0.35;
+  switch(seg){case'a':return hz(T,L+g,R-g);case'd':return hz(B,L+g,R-g);case'g1':return hz(M,L+g,C-g);case'g2':return hz(M,C+g,R-g);
+    case'f':return vt(L,T+g,M-g);case'e':return vt(L,M+g,B-g);case'b':return vt(R,T+g,M-g);case'c':return vt(R,M+g,B-g);
+    case'i':return vt(C,T+g,M-g);case'l':return vt(C,M+g,B-g);
+    case'h':return dg(iL,iT,cL,mT);case'j':return dg(iR,iT,cR,mT);case'k':return dg(iL,iB,cL,mB);case'm':return dg(iR,iB,cR,mB);}}
+const HDR_COLS=30,hdrCache={};
+function hdrCarBits(){const b=[];for(let r=0;r<8;r++)b.push(m.cram[0x64*8+r]);return b;} // the game's own car picture (character $64), 8 rows of 8 pixels
+function hdrState(){ // everything the display shows, as a list of cells: {ch, color} or {lamps:n} or {car:lit}, two rows of 30
+  const rows=[[],[]],game=(r,c)=>{const t=m.vram[r*32+c];return t>=0x20&&t<0x60?String.fromCharCode(t):' ';};
+  const txt=ch=>({ch,color:ch>='0'&&ch<='9'?HEADER_NUMBER_COLOR:HEADER_LABEL_COLOR});
+  let cars=0;for(let c=1;c<=30;c++)if(m.vram[32+c]===0x64)cars++;
+  for(let c=1;c<=30;c++){
+    // row 0
+    let cell;if(c<=6)cell={car:c<=cars,outline:HEADER_CAR_IN_PLAY_OUTLINE&&hudOn&&c===Math.min(6,cars)}; // v135: the rightmost lit car = the one being driven: outline only
+    else if(c<=9){const plus=cars>6?('+'+Math.min(99,cars-6)).padStart(3,' '):'   ';cell={ch:plus[c-7],color:HEADER_CAR_COLOR};}
+    else cell=txt(game(0,c));
+    rows[0].push(cell);
+    // row 1
+    if(hudOn&&(c===HUD_P1_DOT_COL||c===HUD_P2_DOT_COL))cell={lamps:rollsOf(PL[c===HUD_P1_DOT_COL?0:1].total)};
+    else if(hudOn&&c>=HUD_P1_COL&&c<HUD_P1_COL+SCORE_DIGITS)cell={ch:segShowText(PL[0].total)[c-HUD_P1_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P1_COL===SCORE_DIGITS-4&&Math.floor(PL[0].total)%SCORE_WRAP>=1000};
+    else if(hudOn&&c>=HUD_P2_COL&&c<HUD_P2_COL+SCORE_DIGITS)cell={ch:segShowText(PL[1].total)[c-HUD_P2_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P2_COL===SCORE_DIGITS-4&&Math.floor(PL[1].total)%SCORE_WRAP>=1000};
+    else if(hiOn&&c===HUD_HI_DOT_COL)cell={lamps:rollsOf(hiTotal)};
+    else if(hiOn&&c>=HUD_HI_COL&&c<HUD_HI_COL+SCORE_DIGITS)cell={ch:segShowText(hiTotal)[c-HUD_HI_COL],color:HEADER_NUMBER_COLOR,comma:c-HUD_HI_COL===SCORE_DIGITS-4&&Math.floor(hiTotal)%SCORE_WRAP>=1000};
+    else cell=m.vram[32+c]===0x64?{ch:' '}:txt(game(1,c));
+    rows[1].push(cell);}
+  return rows;}
+function hdrBuild(rows,S,carBits){ // draws the whole display into a new canvas at S device pixels per game pixel
+  const pad=2,W=HEADER_WIDTH,H=HEADER_HEIGHT,c=document.createElement('canvas');c.width=Math.ceil((W+2*pad)*S);c.height=Math.ceil((H+2*pad)*S);
+  const g=c.getContext('2d');g.setTransform(S,0,0,S,pad*S,pad*S);
+  const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();};
+  // the housing (as the score unit's: black box, metal rim, shadow)
+  g.save();g.shadowColor='rgba(0,0,0,'+SEGMENT_HOUSING_SHADOW+')';g.shadowBlur=1.5*S;g.shadowOffsetY=0.6*S;
+  const bz=g.createLinearGradient(0,0,0,H);bz.addColorStop(0,SEGMENT_BEZEL_COLORS[0]);bz.addColorStop(0.35,SEGMENT_BEZEL_COLORS[1]);bz.addColorStop(1,SEGMENT_BEZEL_COLORS[2]);
+  g.fillStyle=bz;rr(0,0,W,H,1.6);g.fill();g.restore();
+  const rim=g.createLinearGradient(0,0,0,H);rim.addColorStop(0,SEGMENT_RIM_COLORS[0]);rim.addColorStop(1,SEGMENT_RIM_COLORS[1]);
+  g.strokeStyle=rim;g.lineWidth=0.45;rr(0.25,0.25,W-0.5,H-0.5,1.45);g.stroke();
+  g.strokeStyle='rgba(255,255,255,0.35)';g.lineWidth=0.25;g.beginPath();g.moveTo(1.6,0.3);g.lineTo(W-1.6,0.3);g.stroke();
+  const wx=HEADER_BEZEL,wy=HEADER_BEZEL,ww=W-2*wx,wh=H-2*wy,wg=g.createLinearGradient(0,wy,0,wy+wh);wg.addColorStop(0,SEGMENT_WINDOW_COLORS[0]);wg.addColorStop(1,SEGMENT_WINDOW_COLORS[1]);
+  g.fillStyle=wg;rr(wx,wy,ww,wh,0.6);g.fill();g.save();rr(wx,wy,ww,wh,0.6);g.clip();
+  const k=Math.tan(SEGMENT_TILT_DEGREES*Math.PI/180),ch=HEADER_CHAR_HEIGHT,cw=HEADER_CHAR_WIDTH,pitch=ww/HDR_COLS,t=HEADER_THICKNESS,td=HEADER_DIAGONAL_THICKNESS;
+  const rowTop=[wy+(wh-2*ch-HEADER_ROW_GAP)/2,0];rowTop[1]=rowTop[0]+ch+HEADER_ROW_GAP;
+  const glowOn=col=>{if(SEGMENT_GLOW_SIZE>0){g.shadowColor=col;g.shadowBlur=SEGMENT_GLOW_SIZE*2*S;}};
+  const unlit=()=>{g.shadowBlur=0;g.globalAlpha=SEGMENT_UNLIT_BRIGHTNESS;g.fillStyle=SEGMENT_UNLIT_COLOR;};
+  rows.forEach((row,ri)=>{const y0=rowTop[ri],midY=y0+ch/2,lean=(x,y)=>[x+(midY-y)*k,y];
+    const poly=pts=>{g.beginPath();pts.forEach(([x,y],i)=>{const [X,Y]=lean(x,y);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.closePath();};
+    const dot=(x,y,r)=>{const [X,Y]=lean(x,y);g.beginPath();g.arc(X,Y,r,0,Math.PI*2);};
+    row.forEach((cell,ci)=>{const cx0=wx+ci*pitch+(pitch-cw)/2-0.4,at=pts=>pts.map(([x,y])=>[cx0+x,y0+y]);
+      if(cell.lamps!==undefined){ // three rollover lamps, stacked
+        for(let i=0;i<ROLL_DOTS_MAX;i++){const on=i<Math.min(ROLL_DOTS_MAX,cell.lamps),y=midY+(i-(ROLL_DOTS_MAX-1)/2)*(ch/3)*(ROLL_DOT_FILL_DOWN?1:-1);
+          g.fillStyle=ROLL_DOT_COLORS[i];g.globalAlpha=on?1:SEGMENT_UNLIT_BRIGHTNESS;if(on){g.shadowColor=ROLL_DOT_COLORS[i];g.shadowBlur=SEGMENT_GLOW_SIZE*2*S;}else g.shadowBlur=0;
+          dot(cx0+cw/2,y,SEGMENT_LAMP_SIZE/2*0.85);g.fill();}
+        g.globalAlpha=1;return;}
+      if(cell.car!==undefined){ // a car cutout: the game's 8x8 car picture, as one shape
+        const s=HEADER_CAR_SCALE,ox=cx0+cw/2-4*s,oy=midY-4*s;g.beginPath();
+        for(let r=0;r<8;r++)for(let b=0;b<8;b++)if(carBits[r]&(0x80>>b)){const x=ox+b*s,y=oy+r*s,q=[[x,y],[x+s+0.02,y],[x+s+0.02,y+s+0.02],[x,y+s+0.02]].map(([a,b2])=>lean(a,b2));
+          g.moveTo(q[0][0],q[0][1]);for(let n=1;n<4;n++)g.lineTo(q[n][0],q[n][1]);g.closePath();}
+        if(cell.car&&cell.outline){ // the car in play: only the picture's edge, as glowing lines (over its faint, unlit shape)
+          unlit();g.fill();g.globalAlpha=1;g.beginPath();const on=(r,b)=>r>=0&&r<8&&b>=0&&b<8&&!!(carBits[r]&(0x80>>b)),ln=(x1,y1,x2,y2)=>{const [a1,b1]=lean(x1,y1),[a2,b2]=lean(x2,y2);g.moveTo(a1,b1);g.lineTo(a2,b2);};
+          const io=HEADER_CAR_OUTLINE_WIDTH/2; // the line runs just inside the edge, so the outline keeps the shape's size
+          for(let r=0;r<8;r++)for(let b=0;b<8;b++)if(on(r,b)){const x=ox+b*s,y=oy+r*s;
+            if(!on(r-1,b))ln(x,y+io,x+s,y+io);if(!on(r+1,b))ln(x,y+s-io,x+s,y+s-io);if(!on(r,b-1))ln(x+io,y,x+io,y+s);if(!on(r,b+1))ln(x+s-io,y,x+s-io,y+s);}
+          g.strokeStyle=HEADER_CAR_COLOR;g.lineWidth=HEADER_CAR_OUTLINE_WIDTH;g.lineCap='square';glowOn(HEADER_CAR_COLOR);g.stroke();g.shadowBlur=0;}
+        else if(cell.car){g.globalAlpha=1;g.fillStyle=HEADER_CAR_COLOR;glowOn(HEADER_CAR_COLOR);g.fill();g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH*0.5;g.fillStyle=HEADER_HOT_CORES[HEADER_CAR_COLOR]||'#fff';g.fill();}
+        else{unlit();g.fill();}
+        g.globalAlpha=1;g.shadowBlur=0;return;}
+      const lit=HDR_FONT[(cell.ch||' ').toUpperCase()]||[],col=cell.color||HEADER_LABEL_COLOR;
+      for(const sg of HDR_SEGS){const on=lit.includes(sg),pts=at(hdrSegPoly(sg,cw,ch,t,td,HEADER_GAP));
+        if(on){g.globalAlpha=1;g.fillStyle=col;glowOn(col);poly(pts);g.fill();
+          if(SEGMENT_HOT_CORE_STRENGTH>0){g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH;g.fillStyle=HEADER_HOT_CORES[col]||'#fff';
+            poly(at(hdrSegPoly(sg,cw,ch,t*SEGMENT_HOT_CORE_WIDTH,td*SEGMENT_HOT_CORE_WIDTH,HEADER_GAP+t*(1-SEGMENT_HOT_CORE_WIDTH)/2)));g.fill();}}
+        else{unlit();poly(pts);g.fill();}}
+      // the decimal point (a comma after a score's thousands digit, lit from 1,000 up)
+      const px=cw+(pitch-cw)/2-0.15,py=ch-t/2;
+      if(cell.comma){g.globalAlpha=1;g.fillStyle=col;glowOn(col);}else unlit();
+      dot(cx0+px,y0+py,t*0.5);g.fill();
+      if(cell.comma){poly([[cx0+px+t*0.3,y0+py],[cx0+px-t*0.5,y0+py+t*1.3],[cx0+px-t*0.15,y0+py+t*1.3],[cx0+px+t*0.5,y0+py+t*0.2]]);g.fill();}
+      g.globalAlpha=1;g.shadowBlur=0;});});
+  // the glass: a faint diagonal reflection, then the window's inner edge
+  if(SEGMENT_GLASS_SHINE>0){const gl=g.createLinearGradient(wx,wy,wx+ww*0.25,wy+wh*3);gl.addColorStop(0,'rgba(255,255,255,0)');gl.addColorStop(0.42,'rgba(255,255,255,'+SEGMENT_GLASS_SHINE+')');
+    gl.addColorStop(0.5,'rgba(255,255,255,0)');g.fillStyle=gl;g.fillRect(wx,wy,ww,wh);}
+  g.restore();g.lineWidth=0.5;g.strokeStyle='rgba(0,0,0,0.85)';rr(wx,wy,ww,wh,0.6);g.stroke();
+  g.lineWidth=0.3;g.strokeStyle='rgba(255,255,255,0.10)';g.beginPath();g.moveTo(wx+0.8,wy+wh+0.35);g.lineTo(wx+ww-0.8,wy+wh+0.35);g.stroke();
+  return {c,pad};}
+function drawHeaderDisplay(){ // every frame, with the overlay in game pixels
+  const rows=hdrState(),bits=hdrCarBits(),key=JSON.stringify(rows)+'|'+bits.join(',')+'|'+FXS;
+  if(hdrCache.key!==key){hdrCache.key=key;hdrCache.u=hdrBuild(rows,FXS,bits);}
+  const u=hdrCache.u;fx.drawImage(u.c,HEADER_LEFT-u.pad,HEADER_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);}
 // ---- the hooks themselves (the list at the top says what each one retires) ----
 {const H=m.cpu.hooks,RTS='rts',cld=c=>{c.p&=~8;}; // cld: the ROM's AddScore / DrawScoreX ended with CLD (decimal mode off); keep that
   H[0x3030]=()=>{newGame();};                                                         // GameStart: a new game begins - both scores and counts start from 0 (the ROM zeroes its own copies)
@@ -2126,7 +2282,7 @@ function bonusCheck(){
   const due=freeReached(sc);
   if(due>pl.freeWon){const add=due-pl.freeWon;pl.freeWon=due;
     const n=Math.min(m.ram[0xc1]+add,FREE_CARS_MAX);m.ram[0xc1]=n;dbg('bonusCar','+'+add+' now '+n+' (score '+sc+')');
-    if(boardUp())for(let i=0;i<6;i++)m.vram[32+10+i]=i<n?0x64:0x20; // refresh the car icons right away (on other screens the game redraws them itself)
+    if(boardUp())for(let i=0;i<FREE_CARS_MAX;i++)m.vram[32+10+i]=i<n?0x64:0x20; // refresh the car icons right away (on other screens the game redraws them itself). v135: all of them, not just 6 (the header display counts them for its "+x"; they sit in columns 10-18, behind the display)
     const v=au.sample('freeman','fanfare');if(v&&'amp' in v){freeVs.push(v);if(freeVs.length>8)freeVs.shift();freeDuck();}}
 }
 // ---------- Spectar (cyan bonus target, tiles $C8-$DF) emerging ----------
