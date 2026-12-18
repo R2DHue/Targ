@@ -78,7 +78,19 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
   .arrow{font-size:min(4.4vw,26px)}
 }
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:20px;background:#000c;z-index:9}
+/* v136: THE TOP-EDGE BAND (Home Screen app only). iPadOS 26 and later draw a Liquid Glass "scroll edge effect" - a dark-to-clear blur about
+   40 points deep - over the top of any web app added to the Home Screen, on top of our page: it dimmed the header display in landscape and the
+   COIN / 1P / 2P / sound buttons in portrait. No meta tag or CSS setting turns it off (checked against developers' reports, Dec 2026). But WebKit
+   leaves it out, and paints the strip under the status bar in a solid color instead, when it finds a position:fixed, opaque element at the
+   top edge: it tests a point 4 px below the middle of the top edge, and the element there must span at least 90% of the screen's width and be
+   taller than 10 px. This band is that element: black (the page's own background), 12 px tall, the full width, above everything at that point.
+   It exists only in the installed Home Screen app (display-mode: standalone); in a Safari tab and on other devices it is display:none.
+   The iPhone draws a much softer edge effect, so on an iPhone the band changes nothing visible (the strip there was black already).
+   To remove: delete this rule and the <div id="edgeBand"> line just after <body>. */
+#edgeBand{display:none}
+@media (display-mode: standalone){#edgeBand{display:block;position:fixed;top:0;left:0;right:0;height:12px;background:#000;z-index:2147483000}}
 </style></head><body>
+<div id="edgeBand"></div>
 <canvas id="c" width="240" height="256"></canvas>
 <button class="btn" id="coin">COIN</button><button class="btn" id="start">1P START</button><button class="btn" id="start2">2P</button><button class="btn" id="snd">🔊</button>
 <div id="help">Keys: arrows / WASD move · Space fire · H hyperspace<br>5 coin · 1 / 2 start · P pause · 🔊 sound</div>
