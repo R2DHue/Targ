@@ -1359,10 +1359,10 @@ const CYCLOPS_BLOOD_COLORS={
   splatRim:    [0,150,40],    // its darker outline
   splatGlint:  [225,255,255],  // the glint of light on it
 };
-const CYCLOPS_BLOOD_SPLAT_OPACITY=0.75; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
+const CYCLOPS_BLOOD_SPLAT_OPACITY=0.85; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
                                        //   Its own number, because green on the yellow buildings needs more than the red creature's
                                        //   SPECTAR_BLOOD_SPLAT_OPACITY (0.325, which stays as it is for the red one).
-const CYCLOPS_FPS=7;       // pictures of its run shown per second: 8 pictures = one full stride every 0.67 s. Higher = faster legs
+const CYCLOPS_FPS=6;       // pictures of its run shown per second: 8 pictures = one full stride every 0.67 s. Higher = faster legs
 const cyc={on:CYCLOPS_ON,isThisOne:false,wasOut:false,flip:false,img:null,ok:false,n:0,spr:null}; // all of the cyclops's state, in one place
 if(cyc.on){cyc.img=new Image();cyc.img.onload=()=>{const w=cyc.img.naturalWidth,h=cyc.img.naturalHeight;if(!w||!h)return;cyc.n=Math.max(1,Math.round(w/h));cyc.ok=true;cyc.spr=null;};cyc.img.src='creature_cyclops.png';}
 function cyclopsFail(where,e){cyc.on=false;cyc.isThisOne=false;try{console.warn('CYCLOPS switched itself off for this session ('+where+'): '+(e&&e.message||e));}catch(_){} // v132: also said out loud in the browser's console, so a broken setting (v131's misspelled chance setting) shows up
@@ -1499,11 +1499,11 @@ const SPECTAR_BLOOD_TOTAL_MS=10000;          // milliseconds the burst lasts. �
 const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.25; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
                                             //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
-const SPECTAR_BLOOD_ROUND_DROP_SIZE=0.75;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
+const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.0;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
                                             //   1.13 = the same amount of color as the squares had. ↑ bigger drops. ↓ smaller.
 const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=160,SPECTAR_BLOOD_SPLAT_MAX_NUMBER=280; // how many splats land on the glass: a random number between these two
 const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=35;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
-const SPECTAR_BLOOD_SPLAT_OPACITY=0.75;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
+const SPECTAR_BLOOD_SPLAT_OPACITY=0.85;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
 const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.5;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.25; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.625;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
@@ -1939,7 +1939,7 @@ const SEGMENT_HOT_CORE_STRENGTH=0.4;    // 0-1: how strongly the hot core shows.
 const SEGMENT_HOT_CORE_WIDTH=0.34;      // the core's width as a fraction of the segment's. ↑ = wider core
 const SEGMENT_GLOW_COLOR='rgba(255,55,20,0.9)'; // the glow (bloom) around lit segments
 const SEGMENT_GLOW_SIZE=1.3;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
-const SEGMENT_UNLIT_COLOR='#333333';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock 333333 b8b0ac
+const SEGMENT_UNLIT_COLOR='#b8b0ac';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock 333333 b8b0ac
 const SEGMENT_UNLIT_BRIGHTNESS=0.19;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
 const SEGMENT_WINDOW_COLORS=['#0b0a0a','#030303']; // the window's color, top to bottom (near-black smoked glass)
 const SEGMENT_GLASS_SHINE=0.09;         // 0-1: the faint diagonal reflection across the window glass. ↑ = shinier; 0 = none
@@ -2050,7 +2050,7 @@ const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric disp
 const HEADER_SCORE_COLOR='#ff3d14';     // the players' scores: orange-red, as the score unit was
 const HEADER_LABEL_COLOR='#0020E4';     // words the game prints (CREDITS, HI SCR, ...): blue
 const HEADER_NUMBER_COLOR='#ffc21a';    // numbers the game prints (the credit count, the high score): yellow
-const HEADER_CAR_COLOR='#48ffa8';       // the car icons and their "+x": green 
+const HEADER_CAR_COLOR='#00c499';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
 const HEADER_GLOW_STRENGTH=0.9;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
 // ---- size and place (game pixels) ----
