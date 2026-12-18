@@ -1938,14 +1938,14 @@ const SEGMENT_HOT_CORE_COLOR='#ffc8a8'; // the hotter, paler line down the middl
 const SEGMENT_HOT_CORE_STRENGTH=0.6;    // 0-1: how strongly the hot core shows. ↑ = whiter, hotter center; 0 = flat color
 const SEGMENT_HOT_CORE_WIDTH=0.35;      // the core's width as a fraction of the segment's. ↑ = wider core
 const SEGMENT_GLOW_COLOR='rgba(255,55,20,0.9)'; // the glow (bloom) around lit segments
-const SEGMENT_GLOW_SIZE=1.5;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
+const SEGMENT_GLOW_SIZE=1.625;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
 const SEGMENT_UNLIT_COLOR='#b8b0ac';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock 333333 b8b0ac
-const SEGMENT_UNLIT_BRIGHTNESS=0.20;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
+const SEGMENT_UNLIT_BRIGHTNESS=0.15;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
 const SEGMENT_WINDOW_COLORS=['#0b0a0a','#030303']; // the window's color, top to bottom (near-black smoked glass)
-const SEGMENT_GLASS_SHINE=0.085;         // 0-1: the faint diagonal reflection across the window glass. ↑ = shinier; 0 = none
+const SEGMENT_GLASS_SHINE=0.075;         // 0-1: the faint diagonal reflection across the window glass. ↑ = shinier; 0 = none
 const SEGMENT_BEZEL_COLORS=['#2a2a2e','#111113','#050506']; // the housing's color, top, middle, bottom (a black box, slightly lit from above)
 const SEGMENT_RIM_COLORS=['#9a9aa0','#3a3a40']; // the thin metal rim around the box's face, top and bottom (the reference clock's frame). ↑ lighter = shinier metal
-const SEGMENT_HOUSING_SHADOW=0.5;       // 0-1: the housing's soft shadow on the screen below it. ↑ = darker; 0 = none
+const SEGMENT_HOUSING_SHADOW=0.55;       // 0-1: the housing's soft shadow on the screen below it. ↑ = darker; 0 = none
 // ---- what is shown ----
 const SEGMENT_LEADING_ZEROS=false;      // false = unused leading digits stay dark (pinball style: "   1250"); true = always six digits ("001250")
 const SEGMENT_ZERO_AS='00';             // what a score of 0 shows when leading zeros are off (pinball machines show "00")
@@ -2048,7 +2048,7 @@ function drawSegmentScores(){ // every frame (the overlay is in game pixels here
 const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric display; false = v134's separate score units
 // ---- colors of the lit segments (each glows in its own color; unlit segments use SEGMENT_UNLIT_COLOR / SEGMENT_UNLIT_BRIGHTNESS from the score unit above) ----
 const HEADER_SCORE_COLOR='#ff3d14';     // the players' scores: orange-red, as the score unit was
-const HEADER_LABEL_COLOR='#008cf5';     // words the game prints (CREDITS, HI SCR, ...): blue 008CF5
+const HEADER_LABEL_COLOR='#00b0ed';     // words the game prints (CREDITS, HI SCR, ...): blue 00B0ED 008CF5
 const HEADER_NUMBER_COLOR='#ffed27';    // numbers the game prints (the credit count, the high score): yellow
 const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
