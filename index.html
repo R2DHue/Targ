@@ -4,7 +4,7 @@
      Netlify hosting facts for the site were: static/SSR served via Netlify Edge. -->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><!-- v137: was black-translucent; see THE TOP-EDGE BAND in the style sheet -->
 <meta name="apple-mobile-web-app-title" content="Targ">
 <meta name="robots" content="noindex,nofollow">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
@@ -86,9 +86,19 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
    taller than 10 px. This band is that element: black (the page's own background), 12 px tall, the full width, above everything at that point.
    It exists only in the installed Home Screen app (display-mode: standalone); in a Safari tab and on other devices it is display:none.
    The iPhone draws a much softer edge effect, so on an iPhone the band changes nothing visible (the strip there was black already).
-   To remove: delete this rule and the <div id="edgeBand"> line just after <body>. */
+   v137: the band alone did NOT work on the user's iPad, because of the status-bar style. With "black-translucent" the page runs UNDER the
+   status bar, and a band at top:0 there is ignored: WebKit's written-up rules (github.com/rexdotsh/ios-pwa-top-blur, from WebKit's source and
+   Apple's comment on WebKit bug 317153) say the blur stays, and Apple's advice is to remove that setting. So the status-bar style is now
+   "black" (in the <head>): the status bar is a plain black strip of its own and the page starts BELOW it; env(safe-area-inset-top) is then 0,
+   so the buttons sit at 12 px, just under the band. In landscape the board filled the full height from the very top, so in the Home Screen
+   app it is moved down by the band's 12 px (and made 12 px shorter) - the rule just below - so the band never covers the header display.
+   An icon already on the Home Screen keeps its OLD status-bar style: delete the icon and add it again from Safari for this to take effect.
+   If the blur still shows after that, the fallback is to make the band taller (e.g. 44px, here and in the 6px/12px of the landscape rule),
+   so the blur falls only on black.
+   To remove: delete these rules and the <div id="edgeBand"> line just after <body>, and put "black-translucent" back in the <head>. */
 #edgeBand{display:none}
 @media (display-mode: standalone){#edgeBand{display:block;position:fixed;top:0;left:0;right:0;height:12px;background:#000;z-index:2147483000}}
+@media (display-mode: standalone) and (orientation:landscape){#c,#fx{top:calc(50% + 6px);height:min(calc(100vh - 12px),(100vw - 2*min(22vw,240px))*256/240);height:min(calc(100dvh - 12px),(100vw - 2*min(22vw,240px))*256/240)}}
 </style></head><body>
 <div id="edgeBand"></div>
 <canvas id="c" width="240" height="256"></canvas>
