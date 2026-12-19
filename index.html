@@ -2053,7 +2053,7 @@ const HEADER_LABEL_COLOR='#1e33ff';     // words the game prints (CREDITS, HI SC
 const HEADER_NUMBER_COLOR='#ffed27';    // numbers the game prints (the credit count, the high score): yellow
 const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
-const HEADER_GLOW_STRENGTH=0.775;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
+const HEADER_GLOW_STRENGTH=0.75;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
 // ---- size and place (game pixels) ----
 const HEADER_TOP=0.5,HEADER_HEIGHT=19;  // the housing: from y 0.5 to 19.5 (the pink border starts at about 21.75). ↑ HEIGHT closes that margin
 const HEADER_LEFT=0.5,HEADER_WIDTH=239; // across the whole visible screen (240 wide)
@@ -2780,15 +2780,15 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 //
 //     
-// ======== RED ENEMY EXPLOSION MECHANICS BEBIN: a red enemy hit by a Player missile ========
+// ======== RED ENEMY EXPLOSION MECHANICS BEGIN: a red enemy hit by a Player missile ========
 //
 const RED_ENEMY_EXPLOSION_ON=true;        // false = the ROM's own blocky enemy explosion instead of this one
 const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
                                           //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
-const RED_ENEMY_EXPLOSION_MAX_BLOCKS=400; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=200; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
 // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 250, 
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 150, 
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
   RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   2.00,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
@@ -2798,16 +2798,16 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
                                                           //   ↑ (toward 1) a thinner, sharper outline. ↓ a thicker, softer one.
   // ---- how they move ----
-  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.625,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
+  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.65,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           1.0,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           1.5,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
   RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.125,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
   RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.5,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
-  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.25,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.125,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
   RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.0,  
 // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
@@ -2845,7 +2845,7 @@ const RED_ENEMY_EXPLOSION={
   //     that is dim for most of that window barely registers, however far it went.
   //   - To see the effect for yourself: open ?tune=burst and switch EDGE_AT between 0.75 and 1.0 - same blocks, same distances, but the
   //     burst looks a size larger at 1.0.
-  RED_ENEMY_EXPLOSION_EDGE_AT: 0.375,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
+  RED_ENEMY_EXPLOSION_EDGE_AT: 0.88,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
                                               //   (0.75) for the filled square's edge. ↓ SMALLER = a smaller-looking burst
   RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.425,  // where the edge fade begins, as a share of the way from the center to the edge (0.75 = 75%).
                                               //   ↓ SMALLER = it begins sooner, the burst looks smaller still. 1 = no edge fade.
