@@ -2019,7 +2019,7 @@ const SEGMENT_TILT_DEGREES=17;          // degrees the digits lean right. ↑ = 
 const SEGMENT_LIT_COLOR='#FF1E1E';      // a lit segment's main color (glowing orange-red, like the user's reference: the LED box clock reading 17:27) FF2720
 const SEGMENT_HOT_CORE_COLOR='#ffc8a8'; // the hotter, paler line down the middle of a lit segment
 const SEGMENT_HOT_CORE_STRENGTH=0.625;    // 0-1: how strongly the hot core shows. ↑ = whiter, hotter center; 0 = flat color
-const SEGMENT_HOT_CORE_WIDTH=0.365;      // the core's width as a fraction of the segment's. ↑ = wider core
+const SEGMENT_HOT_CORE_WIDTH=0.375;      // the core's width as a fraction of the segment's. ↑ = wider core
 const SEGMENT_GLOW_COLOR='rgba(255,55,20,0.9)'; // the glow (bloom) around lit segments
 const SEGMENT_GLOW_SIZE=1.65;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
 const SEGMENT_UNLIT_COLOR='#b8b0ac';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock 333333 b8b0ac
@@ -2132,7 +2132,7 @@ const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric disp
 // ---- colors of the lit segments (each glows in its own color; unlit segments use SEGMENT_UNLIT_COLOR / SEGMENT_UNLIT_BRIGHTNESS from the score unit above) ----
 const HEADER_SCORE_COLOR='#ff2720';     // the players' scores: orange-red, as the score unit was
      //  FF5433 ff3d14 FF2720
-const HEADER_LABEL_COLOR='#0194fc';     // words the game prints (CREDITS, HI SCR, ...): blue 00B0ED 008CF5 32AFFF 0063f7
+const HEADER_LABEL_COLOR='#0001FD';     // words the game prints (CREDITS, HI SCR, ...): blue 00B0ED 008CF5 32AFFF 0063f7
 const HEADER_NUMBER_COLOR='#ffce00';    // numbers the game prints (the credit count, the high score): yellow
 const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
