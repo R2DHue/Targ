@@ -2576,7 +2576,7 @@ let bonusLen=0;
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
 // The fixed numbers belong together with frameHideRom (x 7 and 232, y 23 and 248) and BORDER: change them only as a set.
-const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[255,21,227]}; // inner edges, stroke width, inner corner radius (game px), color
+const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[249,0,228]}; // inner edges, stroke width, inner corner radius (game px), color
 const FRAME_ON=true; // false: the game's own cyan line (and the player explosion's gaps are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's center line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's center line: [distance, x, y, angle of the frame there]
