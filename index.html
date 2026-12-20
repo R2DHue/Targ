@@ -2783,7 +2783,8 @@ const PLAYER_EXPLOSION={
   PLAYER_EXPLOSION_EDGE_MARGIN:                15,  // game pixels the slowest rim dot travels PAST the farthest corner by the end. ↑ the explosion overshoots
                                                    //   the board more (and everything is a bit faster). ↓ it only just reaches the far corner.
   // ---- the opening flash, and the gaps in the frame ----
-  PLAYER_EXPLOSION_FLASH_FRAMES:               12,  // frames (60 a second) of the white flash over the whole board at the start. 0 = no flash. v140: 9 (was 8) - the user: one more frame of solid white
+  PLAYER_EXPLOSION_FLASH_FRAMES:                0,  // frames (60 a second) of the white flash over the whole board as the explosion starts. 0 = no flash. v143: 0 (was 12) - the owner: the
+                                                   //   white now comes at the HIT, over the whole screen (HIT_FLASH_FRAMES, by DEATH_BLINKS); the blinks lead up to the burst
   PLAYER_EXPLOSION_FLASH_OPACITY:            1.00,  // how solid the flash is: 0 = invisible, 1 = solid white. ↑ brighter.
   PLAYER_EXPLOSION_BORDER_GAP_SIZE:        1.2125,  // length of the gap each dot punches in the fuchsia frame, in game pixels. ↑ bigger gaps (2 = the dot's
                                                    //   own size, but then half the frame is gone after a crash in the middle). ↓ smaller. 0 = no gaps.
@@ -3193,6 +3194,13 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 //    picture on screen stays exactly as the explosion left it (deathScreen) - until it takes the board away for the next screen
 //    (GET READY PLAYER n, or the game over screen on the last car). Sounds may play again from that frame on (au.deathEnd): a taunt
 //    picked for this death, or the Game Over sound.
+// ---- v143: the WHITE SCREEN at the hit ----
+// The instant the starbuggy is hit (the frame the collision is detected, before its white blinks), the WHOLE device screen - board, header
+// display, side margins, everything - turns solid HIT_FLASH_COLOR for HIT_FLASH_FRAMES. (Until v142 the white flash came at the explosion,
+// after the blinks, and covered only the board: PLAYER_EXPLOSION_FLASH_FRAMES, now 0. Raise that again to have both.)
+const HIT_FLASH_FRAMES=12;        // frames (60 a second) the screen stays white. 12 = 0.2 s. 0 = no flash. ↑ longer
+const HIT_FLASH_COLOR='#FFFFFF';  // the flash's color: pure white
+const HIT_FLASH_IN_DEMO=true;     // true: the attract-mode demo's crashes flash too (as the explosion's flash did). false: only in a real game
 const DEATH_BLINKS=6;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
 const DEATH_BLINK_ON=6;    // frames (60 a second) the car is white in each blink
 const DEATH_BLINK_OFF=6;   // frames it shows normally between blinks: 6 x 13 = 78 frames, 1.3 s, then the explosion
@@ -3211,7 +3219,7 @@ let blankFromAlive=false; // the car went from alive straight to the blank pictu
 // (v90-v92 only looked at $C1 === 1, which in a 2-player game called player 1's last car "the last" while player 2 still had cars.)
 function isLastCar(){const n=m.ram[0xc1];if(m.ram[0xc0]!==2)return n<=1;return m.ram[0xbf]===1?m.ram[0xd7]===0:(n<=1&&m.ram[0xd6]===0);}
 function deathHit(pc){ // the frame the car is hit
-  fireOff();
+  fireOff();if(HIT_FLASH_FRAMES>0&&(started||HIT_FLASH_IN_DEMO)){hitFlashLeft=HIT_FLASH_FRAMES;hitFlashNew=true;} // v143: the white screen, right now (shown on this very paint)
   if(started){const last=realGame&&isLastCar();dbg('deathHit',(last?'last':'car')+' isLastCar='+isLastCar()+' '+LAST_CAR_SOUND+(blankFromAlive?' blankFromAlive':''));if(blankFromAlive)dbg('blankFromAlive');
     if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
   if(DEATH_BLINKS>0)frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};
@@ -3441,10 +3449,16 @@ function dbgWatch(){
 //   flushQ             au.flushQ() emptied the output queue (the car's hit)
 //   glitch             a latched audio glitch (flush, dry, or a quiet-to-loud sample step) for the ?snd last-glitch line
 
+// v143: the white screen at the hit (HIT_FLASH_...): a layer over the whole page, shown while hitFlashLeft > 0 (counted in game frames)
+let hitFlashLeft=0,hitFlashNew=false,hitFlashOn=false;const hitFlashEl=document.createElement('div');
+hitFlashEl.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;margin:-60px;pointer-events:none;z-index:2147483647;display:none;background:'+HIT_FLASH_COLOR;
+document.body.appendChild(hitFlashEl);
+function hitFlashShow(){const on=hitFlashLeft>0;if(on!==hitFlashOn){hitFlashOn=on;hitFlashEl.style.display=on?'block':'none';}}
 function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
-  if(!paused)while(acc>=1000/60){step();if(warpPreview>=0&&++warpPreview>=HY_DUR)warpPreview=warpLoop?0:-1;acc-=1000/60;} else acc=0; // warpPreview: the ?tune panel's preview runs on the game's clock
+  if(!paused)while(acc>=1000/60){step();if(hitFlashLeft>0&&!hitFlashNew)hitFlashLeft--;hitFlashNew=false;if(warpPreview>=0&&++warpPreview>=HY_DUR)warpPreview=warpLoop?0:-1;acc-=1000/60;} else acc=0; // warpPreview: the ?tune panel's preview runs on the game's clock
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
+  hitFlashShow();
   if(deathScreen){updHyperUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
   m.render(buf);frameHideRom(buf);{const wf=warpFrameNow();if(wf>=0){rippleWarp(buf,wbuf,wf);ctx.putImageData(wid,-8,0);cwShow(WARP_SMOOTH&&smoothWarp(buf));}else{ctx.putImageData(id,-8,0);cwShow(false);}} // v140: + the smooth warp on #cw
   try{drawFx();drawShatters();drawEnemyBooms();drawBlink();playerExplosionDraw();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
