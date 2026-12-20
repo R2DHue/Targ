@@ -952,7 +952,7 @@ const HY_DUR=175,HY_MID=87;
 // of the jump) used to vanish the instant the jump ended - about half a second of it. The user: make it last longer so more people notice it. The jump
 // itself (and so the game's freeze) is NOT longer: the whirl simply keeps spinning in place, in white, for this long after the car is free, closing in
 // and fading out. 0 = off (as before v140).
-const HYPER_LANDING_WHIRL_EXTRA_S=0.9;  // seconds the white whirl carries on after the jump. ↑ longer
+const HYPER_LANDING_WHIRL_EXTRA_S=0.95;  // seconds the white whirl carries on after the jump. ↑ longer
 const HYPER_LANDING_WHIRL_SPIN=0.22;    // how fast it spins (the jump's own spin: 0.22 radians a frame). ↑ faster
 let hyLand=null;                        // {x,y,t0}: where it landed (game coordinates) and when the jump ended (animT)
 function hyperspace(){
@@ -1141,7 +1141,7 @@ function rippleWarp(src,dst,f){ // draws the warped picture of src into dst
 
 function drawCrests(f){ // the faint glowing ring lines over the board (with the overlay scaled to game pixels)
   fx.lineWidth=2;for(const [rr,a] of rippleCrests(f))if(rr>0&&rr<200){fx.strokeStyle=`rgba(140,220,255,${(0.16*a).toFixed(3)})`;fx.beginPath();fx.arc(120,128,rr,0,Math.PI*2);fx.stroke();}}
-
+// 
 // ---- the ?tune panels: live sliders for a block of settings, a preview, and "Copy settings" ----
 // Open the game with ?tune (the Hyperspace warp), ?tune=burst or ?tune=enemy (the red enemy explosion) or ?tune=boom or ?tune=player (the player's starbuggy explosion) at the end of
 // its address. Each section registers itself in TUNERS: the object holding its numbers, the name of its block in this file, slider
@@ -2133,7 +2133,7 @@ const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric disp
 const HEADER_SCORE_COLOR='#ff2720';     // the players' scores: orange-red, as the score unit was
      //  FF5433 ff3d14 FF2720
 const HEADER_LABEL_COLOR='#1e33ff';     // words the game prints (CREDITS, HI SCR, ...): blue 00B0ED 008CF5 32AFFF 0063f7
-const HEADER_NUMBER_COLOR='#ffed27';    // numbers the game prints (the credit count, the high score): yellow
+const HEADER_NUMBER_COLOR='#c99c00';    // numbers the game prints (the credit count, the high score): yellow
 const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
 const HEADER_GLOW_STRENGTH=0.775;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
