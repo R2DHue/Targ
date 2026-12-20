@@ -308,6 +308,7 @@ const SOUNDS_DIRECT=true; // v103: true = the enemy hit, shoot loop, car crash a
 // v100 (the user: "lower the enemy kill explosion sound by about 50%, it happens too often to be that loud all the time"): the gain is
 // halved again from the user's own 0.375 (v99 shipped 1.0, the file as it is). 0.1875 = -6.0 dB more, -14.5 dB below the raw file. It is one
 // number: raise it if the kill is now too quiet against the rest of the mix (0.375 = the level the user had just edited it to).
+// v142: the user's revised enemy_hit.wav (same 2.18 s length; 1.1 dB quieter at its loudest moment than v141's). ENEMY_HIT_GAIN left as the owner set it.
 const ENEMY_HIT_GAIN=0.775;  // v101: the volume of sounds/enemy_hit.wav (the enemy's explosion sound): a multiplier on the file's own level, 1.0 = the file unchanged, 0.28125 = 28% of it (+50% on v100's 0.1875). Safe: 0.05-1.0; above 1.0 the loud file clips. (v100: 0.1875; v99: 1.0)
 const STOMP_MASTER_GAIN=2.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=3.0;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
@@ -713,6 +714,28 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     if(ctx.state!=='running'){try{const r=ctx.resume();if(r&&r.then)r.then(()=>{if(ctx.state==='running')primed=true;},()=>{});}catch(e){}}
     else if(act)primed=true;};
   A.toggle=()=>{on=!on;return on;};
+  // ---- v142: the locomotion loop (see LOCOMOTION_... below the sound settings) ----
+  // locoT: when the driving music's last note started (seconds, the mixer's clock); locoIv: the time between notes, smoothed
+  let locoT=-1,locoIv=0,tg=1;A.locoMute=false;
+  A.locoClock=()=>[tick/sr,locoT,locoIv];
+  // a looping voice whose tempo is vo.target (1 = the file's own) and whose level eases to vo.on (0 or 1); vo.held=false ends it after its fade.
+  // keepPitch: overlapping 60 ms grains (Hann windows, half-overlapped, so they always add up to exactly 1), each read at the file's own speed,
+  // started at a place in the file that advances at the tempo: faster or slower, never higher or lower. Otherwise: read faster, like a record.
+  A.locoStart=(k,o)=>{if(!ctx||A.silence)return null;const s=S[k];if(!s||!s.data)return null;
+    if(!(A.seamX[k]>0))A.seamX[k]=o.seam;const [B,E]=A.seam(k),L=Math.max(2,E-B),d=s.data,dR=s.dataR,g=s.gain/32767;
+    const G=Math.max(2,Math.round(0.06*sr))&~1,H=G>>1,win=new Float32Array(G);for(let j=0;j<G;j++)win[j]=Math.sin(Math.PI*(j+0.5)/G)**2;
+    const at=p=>{p%=L;if(p<0)p+=L;return B+p;},ease=1/(o.easeS*sr),fade=1/(o.fadeS*sr),gr=[];
+    let pos=0,rate=o.rate||1,lv=0,n=0;
+    const vo={k,t:0,dry:1,clean:true,amp:1,g:1,held:true,st:true,target:rate,on:1};
+    vo.f=()=>{rate+=(vo.target-rate)*ease;lv+=((vo.held?vo.on:0)*vo.amp-lv)*fade;if(!vo.held&&lv<1e-4)return null;
+      let l=0,r=0;
+      if(o.keepPitch){if(n++%H===0){gr.push({s:Math.floor(pos),j:0});if(gr.length>2)gr.shift();}
+        for(const q of gr)if(q.j<G){const w=win[q.j],i=at(q.s+q.j);l+=d[i]*w;r+=dR[i]*w;q.j++;}}
+      else{const i0=Math.floor(pos),f=pos-i0,a=at(i0),b=at(i0+1);l=d[a]+(d[b]-d[a])*f;r=dR[a]+(dR[b]-dR[a])*f;}
+      pos+=rate;if(pos>=L)pos-=L;
+      const a=g*lv;vo.r=r*a;return l*a;};
+    voices.push(vo);return vo;};
+  A.locoEnd=vo=>{if(vo)vo.held=false;}; // fades out over its fade time, then ends
   function w(a,v,t){
     if((a&1)===0){const r=v&~s0,f=s0&~v;
       if(r&2){if(t-lastShoot>0.05&&!A.has('fire')){A.play('shoot');}lastShoot=t;}
@@ -723,7 +746,8 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
       // or unmute can make it audible. The edge is only counted (A.specSeen) and logged (dbg 'romSpec') so the ROM's calls can still be seen.
       {const low=!(v&0x10)&&!!(v&0x80);if(low&&!specLow){A.specSeen++;dbg('romSpec','ROM /SPEC low (Spectar alert) - ignored, no sound exists for it');}specLow=low;}
       if(f&0x80)u2a=0; mus=v&1; s0=v|0x10;}
-    else{ if((v&1)&&!(s1&1)&&(s0&0x80))u2a=(u2a+1)&15; s1=v; }
+    else{ if((v&1)&&!(s1&1)&&(s0&0x80)){u2a=(u2a+1)&15; // one step of the driving music's note counter (v142: also timed, for the locomotion loop's tempo)
+        if(locoT>=0){const d=t-locoT;if(d>=1)locoIv=0;else if(d>0.03)locoIv=locoIv?locoIv+(d-locoIv)*0.25:d;}locoT=t;} s1=v; } // (a gap of 1 s or more - a new starbuggy - starts the note timing afresh)
   }
   A.lat=()=>((wr-rd+32768)&32767)/sr; // sound queued but not yet heard, in seconds (output latency on top of the 2048-sample hardware buffer)
   A.frame=(ev,cyc)=>{ if(!ctx)return; dhFrame(); acc+=sr/60; const n=Math.floor(acc); acc-=n;
@@ -733,7 +757,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     // Only when the hardware's next call (every 2048 samples) falls before the next game frame (A.cbSoon): a frame right AFTER a call needs no
     // cushion - the next frame adds to it before the next call - and asking for one there would only add delay to every sound (measured: +30 ms).
     let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}} // v96: counted on the sticky ?snd line (top-ups N), not logged as an event every time - a slow recording could not catch those, and they crowded out game events
-    const mgUp=1/(0.03*sr),mgDn=1/(0.003*sr),mdcR=1/(0.25*sr); // v98: music gate fade-in 30 ms / fade-out 3 ms, DC leak 0.25 s
+    const mgUp=1/(0.03*sr),mgDn=1/(0.003*sr),mdcR=1/(0.25*sr),tgR=1/(0.01*sr); // v98: music gate fade-in 30 ms / fade-out 3 ms, DC leak 0.25 s. v142: tone gate 10 ms
     for(let k=0;k<n+extra;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
       tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
       // v98 - THE TWO CLICKS (GET READY, and the start of the ASMR loop): the game's own music is the 1-bit line (mLP, a low-passed +/-0.14 level that
@@ -751,7 +775,8 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
       if((s0&0x80)&&(s1&1)){const div=256-TONEPROM[((s1&2)<<3)|u2a];const f=9938/div/2;toneP=(toneP+f/sr)%1;
         const tri=4*Math.abs(toneP-0.5)-1;tLP+=((tri*0.15+(toneP<0.5?0.04:-0.04))-tLP)*0.3;} else tLP*=0.995;
       mg+=((mOn?1:0)-mg)*(mOn?mgUp:mgDn);mdc=mOn?mdc+(mLP-mdc)*mdcR:mLP;
-      x+=(mLP-mdc+tLP)*mg;
+      tg+=((A.locoMute?0:1)-tg)*tgR; // v142: the tone generator (the driving music) fades out in ~10 ms while the locomotion loop replaces it
+      x+=(mLP-mdc+tLP*tg)*mg;
       // (v98: the special-target alert - a pulsing FM arpeggio for ROM bit 4 - is gone; see w(). There is no generator for it left to run.)
       for(let i=voices.length-1;i>=0;i--){const vo=voices[i];const s=vo.f(vo.t);vo.t+=1/sr;if(s===null){voices.splice(i,1);continue;}if(A.silence&&!vo.keep)continue;const r=vo.st?vo.r*(vo.sg===undefined?1:vo.sg):s;
         if(vo.bg){bg+=s;bgR+=r;continue;}if(vo.pri){pr+=s;prR+=r;prOn=true;if(vo.solo)soloOn=true;}else if(vo.clean){cl+=s;clR+=r;}else fx+=s*vo.dry;}
@@ -804,9 +829,12 @@ const SCREAM_SOLO='scream'; // 'scream': every other sound is silent until the d
 const TAUNTS=[['we_got_you_REVERB.mp3',0.32],['collision_detected.mp3',0.33],['humanoid_failed.mp3',0.22],['goodbye.m4a',0.82],['always_wins.m4a',0.91],['get_outta_town.m4a',1.04],['go_back_to_earth.m4a',1.08],['better_luck_next_time.m4a',1.0]],TAUNT_ODDS=0.2,TAUNT_GAP=0.5;
 au.taunts=TAUNTS.map(t=>t[0]);au.tauntOdds=TAUNT_ODDS;au.tauntGap=TAUNT_GAP;
 // ---- the Spectar's announcement (v128: the user's new sounds/alien_announce.wav, same name as before) ----
-// 4.36 s, 24-bit stereo, starting after 0.117 s of silence. It plays when a nest starts stirring (see "Spectar ... emerging" below).
+// v142: the user's revised alien_announce.wav - 4.36 s, 24-bit stereo, new content, loud from its first sample and still sounding (about -24 dB) at
+// its last, so a 5 ms fade-in and a 40 ms fade-out were added (everything between is the user's file). At its loudest moment it is 1.3 dB louder
+// than the v128 file; ANNOUNCE_GAIN is left as the owner set it.
+// It plays when a nest starts stirring (see "Spectar ... emerging" below).
 const ANNOUNCE_GAIN=3.0;    // volume. 1.2 = as loud as the previous alien_announce.wav was at 1.0 (the new one is 1.3-1.9 dB quieter). ↑ louder
-const ANNOUNCE_SKIP_S=0.10; // seconds of silence skipped at its start, so it sounds the moment the nest stirs. 0 = from the very start
+const ANNOUNCE_SKIP_S=0;    // seconds skipped at its start. v142: 0, because the new file has no silence at its start (0.10 would cut off real sound)
 au.load('ehit1','sounds/enemy_hit.wav',ENEMY_HIT_GAIN);/* v99: the user's enemy_hit.wav, 16-bit 44.1 kHz stereo, loud from the first milliseconds (see the note by ENEMY_HIT_GAIN) *//* the enemy-destroyed sound (replaces btr.flac; enemy_2plus_hit is no longer used) */au.load('hyper','sounds/defstart.wav',0.7);au.load('spectar','sounds/df4.wav',0.7);/* the old Spectar sound: only used if alien_announce.wav is missing */au.load('announce','sounds/alien_announce.wav',ANNOUNCE_GAIN);/* the Spectar emerges (v128: the user's new alien_announce.wav) */au.load('stompMaster','sounds/stomp_master.wav',STOMP_MASTER_GAIN);au.load('stompLower','sounds/stomp_lower.wav',STOMP_LOWER_GAIN);/* his footsteps (v89), see stompCheck */au.load('freeman','sounds/deffreem.wav',0.6);
 const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].map(e=>`sounds/${n}.${e}`));
 // ---- the starbuggy's skid (v140: sounds/starbuggy_reverse.wav; v133-v139: StarBuggy_skid.wav. How it is played: see "skid:" further down) ----
@@ -821,11 +849,32 @@ const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].m
 // It now plays to its own end: SKID_MAX_S is set past the file's length, so the timed fade below never cuts in. (v130-v132's file was only
 // ~2.8 s of squeal, and SKID_MAX_S = 3.0 stopped it in the silence after it; left at 3.0, it would chop off the engine rev here.)
 // A new skid cuts off the one before it; letting go of the stick before the starbuggy turns round cuts it off too.
+// v142: the user's revised starbuggy_reverse.wav (same 4.36 s; 1.6 dB quieter at its loudest, and it now dies away to silence by itself, so no
+// fade was added). SKID_GAIN left as the owner set it; SKID_MAX_S's cut at 4.0 s now falls in its quiet tail (about -32 dB).
 const SKID_GAIN=3.0;     // volume (the owner's 1.0, raised 1.4 dB for v140's quieter file - same loudness as before). ↑ louder. (The new file's squeal is about as loud, quarter-second by quarter-second, as the previous file's.)
 const SKID_MAX_S=4.0;     // seconds it may last, counted from the moment you push the stick backwards. 4.1 = longer than the 4.02 s file, so it
                           //   always plays whole. ↓ SMALLER = cut short (with the fade below at the new end): e.g. 3.0 ends it while the engine is
                           //   still loud - raise SKID_FADE_S to 0.25-0.5 then, so the rev dies away instead of stopping
 const SKID_FADE_S=0.1; // seconds of fade-out at the end of SKID_MAX_S. ↑ BIGGER = a softer ending (0.15-0.25 if you shorten SKID_MAX_S)
+// ---- the starbuggy's locomotion sound (v142: sounds/starbuggy_locomotion.wav, the owner's first try - expect it to change) ----
+// It replaces the game's own driving "music": the run of notes the ROM plays through its tone generator while the starbuggy drives, one note
+// per step of its note counter, faster as the starbuggy goes faster. Measured: a note about every 0.21 s at cruising speed (about 4.7 a
+// second), twice that rate when it speeds up; no notes at all while it is lost, between screens and in hyperspace.
+// While a real game's board is up, the tone generator is silent and this file loops instead. Its tempo follows the same note rate: at
+// LOCOMOTION_REF_NOTES_PER_S it plays at its own tempo, at twice the notes twice as fast. When the notes stop, it fades out (LOCOMOTION_FADE_S);
+// when they start again it fades back in where it was. Each new starbuggy starts it from the top. The attract-mode demo keeps the old music.
+// The file is 6.55 s, 24-bit stereo; it starts quietly (about -35 dB for its first 1.75 s) and ends while still sounding (about -23 dB),
+// so its loop is closed with a crossfade: its last LOCOMOTION_SEAM_S are blended into its start once, when it is first used.
+const LOCOMOTION_SOUND_ON=true;        // false: the game's own tone-generator music, exactly as before v142
+const LOCOMOTION_GAIN=1.0;             // volume. 1.0 = the file as it is. ↑ louder (it peaks at -0.1 dBFS; above about 1.0 its loudest moments are limited)
+const LOCOMOTION_REF_NOTES_PER_S=4.7;  // the note rate at which the file plays at its own tempo (4.7 = cruising speed). ↓ SMALLER = faster at every speed. ↑ slower
+const LOCOMOTION_KEEP_PITCH=true;      // true: faster or slower without changing pitch. false: like a record or an engine - faster is also higher
+const LOCOMOTION_RATE_MIN=0.5;         // the slowest tempo, as a multiple of the file's own. ↓ allows slower
+const LOCOMOTION_RATE_MAX=2.5;         // the fastest tempo, as a multiple of the file's own. ↑ allows faster (at full speed it runs at about 2.0)
+const LOCOMOTION_EASE_S=0.15;          // seconds the tempo takes to follow a change of speed. ↓ snappier, ↑ smoother
+const LOCOMOTION_FADE_S=0.08;          // seconds it takes to fade out when the notes stop, and back in when they start. ↑ softer
+const LOCOMOTION_SEAM_S=0.25;          // seconds of crossfade where the loop wraps round. ↑ smoother seam (but more of the start is blended)
+if(LOCOMOTION_SOUND_ON)au.load('loco','sounds/starbuggy_locomotion.wav',LOCOMOTION_GAIN);
 // ---- the coin sound (v127: sounds/insert_coin.wav, was coin-drop_soundFX.mp3) ----
 // insert_coin.wav is 1.49 s, 24-bit stereo: a run of separate clinks with quiet between them, starting after 0.11 s of silence.
 // Nothing in the game waits for it to finish (it plays once per press), so its length needs no other change.
@@ -2511,7 +2560,20 @@ function fireCheck(){
 // It starts from the beginning each time the car comes into play - a new screen, or the same screen again after a car
 // is lost - and stops when the car is lost, the screen is cleared and at Game Over. Hyperspace does not interrupt it.
 // realGame: set when the board appears after START, cleared when the last car is lost, so the attract-mode demo is silent.
-let ohmV=null,realGame=false;
+let ohmV=null,realGame=false,locoV=null;
+// v142 - the locomotion loop (settings: LOCOMOTION_..., with the sound settings). Every frame: the game's own driving music is muted while a real
+// game's board is up; the loop plays while this starbuggy is alive (from the top for each new one), at the tempo of the music's notes, silent
+// (fading, but keeping its place) whenever no note has come for a while - stopped, frozen for hyperspace or a kill.
+function locoCheck(){
+  au.locoMute=LOCOMOTION_SOUND_ON&&realGame&&started&&boardUp();
+  const live=au.locoMute&&alive()&&m.ram[0xb1]>0;
+  if(!live){if(locoV){au.locoEnd(locoV);locoV=null;}return;}
+  const [now,lt,iv]=au.locoClock(),moving=!frozen&&lt>=0&&now-lt<Math.max(0.45,2.2*(iv||0.21));
+  if(!locoV&&moving)locoV=au.locoStart('loco',{keepPitch:LOCOMOTION_KEEP_PITCH,seam:LOCOMOTION_SEAM_S,easeS:LOCOMOTION_EASE_S,fadeS:LOCOMOTION_FADE_S,
+    rate:iv?Math.min(LOCOMOTION_RATE_MAX,Math.max(LOCOMOTION_RATE_MIN,1/iv/LOCOMOTION_REF_NOTES_PER_S)):1});
+  if(locoV&&!au.playing(locoV))locoV=null;
+  if(locoV){locoV.on=moving?1:0;if(iv)locoV.target=Math.min(LOCOMOTION_RATE_MAX,Math.max(LOCOMOTION_RATE_MIN,1/iv/LOCOMOTION_REF_NOTES_PER_S));}
+}
 const ohmOff=()=>{if(ohmV){au.stop(ohmV);ohmV=null;}};
 function ohmCheck(){
   const play=frozen?(frozen.type==='hyper'&&!!ohmV):(realGame&&started&&alive()&&m.ram[0xb1]>0);
@@ -3193,7 +3255,7 @@ function step(){
   if(DBG_LOG)dbgFrame=frameNo;
   playerExplosionTick();enemyBoomTick();m.noBlocky=PLAYER_EXPLOSION_HIDE_GAME_BLOCKS;
   if(cd>0)cd--;
-  freeDuck();ohmCheck();
+  freeDuck();ohmCheck();locoCheck();
   if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
     else if(frozen.type==='death'){const z=frozen; 
           // car destroyed: board held still until the crash sound has finished ...
