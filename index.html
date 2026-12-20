@@ -2023,7 +2023,7 @@ const SEGMENT_HOT_CORE_WIDTH=0.425;      // the core's width as a fraction of th
 const SEGMENT_GLOW_COLOR='rgba(255,55,20,0.9)'; // the glow (bloom) around lit segments
 const SEGMENT_GLOW_SIZE=1.25;            // game pixels: how far the glow spreads. ↑ = softer, bigger halo; 0 = none
 const SEGMENT_UNLIT_COLOR='#b8b0ac';    // an unlit segment's color: a pale gray, like the dark plastic segments seen through the glass on the reference clock 333333 b8b0ac
-const SEGMENT_UNLIT_BRIGHTNESS=0.08;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
+const SEGMENT_UNLIT_BRIGHTNESS=0.12;    // 0-1: how visible an unlit segment is (SEGMENT_UNLIT_COLOR, this opaque). ↑ = ghosts brighter; 0 = invisible. Safe: 0.08-0.3
 const SEGMENT_WINDOW_COLORS=['#0b0a0a','#030303']; // the window's color, top to bottom (near-black smoked glass)
 const SEGMENT_GLASS_SHINE=0.0625;         // 0-1: the faint diagonal reflection across the window glass. ↑ = shinier; 0 = none
 const SEGMENT_BEZEL_COLORS=['#2a2a2e','#111113','#050506']; // the housing's color, top, middle, bottom (a black box, slightly lit from above)
@@ -2138,7 +2138,7 @@ const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 0
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
 const HEADER_GLOW_STRENGTH=0.775;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
 // ---- size and place (game pixels) ----
-const HEADER_TOP=0.5,HEADER_HEIGHT=19;  // the housing: from y 0.5 to 19.5 (the pink border starts at about 21.75). ↑ HEIGHT closes that margin
+const HEADER_TOP=0.5,HEADER_HEIGHT=19;  // the housing: from y 0.5 to 19.5 (the fuchsia border starts at about 21.75). ↑ HEIGHT closes that margin
 const HEADER_LEFT=0.5,HEADER_WIDTH=239; // across the whole visible screen (240 wide)
 const HEADER_BEZEL=1.575;                 // the frame around the window. ↑ = chunkier box, smaller characters
 const HEADER_CHAR_HEIGHT=6.25;           // a character's height. Two rows must fit in the window (HEIGHT - 2 x BEZEL = 16). Safe: 5-7
@@ -2576,7 +2576,7 @@ let bonusLen=0;
 // to 1/(1 - 1/sqrt2) = 3.41 px clears it. boundary.png's own proportions give 3.36 (0.02 px: touching); FRAME.RI is 3.0, which leaves
 // 0.17 game px (about 1 screen pixel) between a sprite's corner and the frame (2.5 would leave 0.38, with a squarer look).
 // The fixed numbers belong together with frameHideRom (x 7 and 232, y 23 and 248) and BORDER: change them only as a set.
-const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[249,0,228]}; // inner edges, stroke width, inner corner radius (game px), color
+const FRAME={L:7,T:23,R:233,B:249,W:1.28,RI:3.0,RGB:[241,5,255]}; // inner edges, stroke width, inner corner radius (game px), color
 const FRAME_ON=true; // false: the game's own cyan line (and the player explosion's gaps are then not shown)
 const BORDER={L:FRAME.L-FRAME.W/2,T:FRAME.T-FRAME.W/2,R:FRAME.R+FRAME.W/2,B:FRAME.B+FRAME.W/2,RC:FRAME.RI+FRAME.W/2}; // the frame's center line (the path the gaps are on)
 // where a dot flying from (cx,cy) in direction (c,s) crosses the frame's center line: [distance, x, y, angle of the frame there]
@@ -2894,7 +2894,7 @@ const RED_ENEMY_EXPLOSION={
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
   RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.75,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
-  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.475,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4125,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
   RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.5,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
   RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.5,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
@@ -2931,7 +2931,7 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1.5,  
 // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.25,  // side of a big white block, in game pixels. ↑ bigger.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.275,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.2775,  // how far they fly, as a share of the burst's reach. ↑ farther.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       2.0,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.25, // seconds they take to fly out. ↓ SMALLER = FASTER.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.15, // seconds they stay solid. ↑ longer.
