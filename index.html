@@ -1472,7 +1472,7 @@ const NEST_PINGPONG=false; // false: the loop runs straight round (the clip join
 // of 4 cycles/s, unchanged). They still start and stop with the nest - the video, the ants and the roar all
 // key off nestLive() - and the video still ends the moment he hatches or the nest is called off. Only the
 // spiral itself runs quicker; a stirring that lasts as long as it always did simply shows more of the loop.
-const NEST_SPEED=1.7125;
+const NEST_SPEED=1.75;
 // "Marching ants" round the stirring nest: a 1-pixel line in the tiles' blue margin just outside the building's yellow square,
 // (v95: flashing, see below) yellow dashes (the buildings' own yellow, #FFFF00) with red #FF2800 between them, marching ANTICLOCKWISE - against the spiral.
 const ANTS=true;
@@ -2133,7 +2133,7 @@ const HEADER_DISPLAY_ON=true;           // true = the one long alphanumeric disp
 const HEADER_SCORE_COLOR='#ff2720';     // the players' scores: orange-red, as the score unit was
      //  FF5433 ff3d14 FF2720
 const HEADER_LABEL_COLOR='#0019FC';     // words the game prints (CREDITS, HI SCR, ...): blue 00B0ED 008CF5 32AFFF 0063f7
-const HEADER_NUMBER_COLOR='#ffce00';    // numbers the game prints (the credit count, the high score): yellow
+const HEADER_NUMBER_COLOR='#FFD52C';    // numbers the game prints (the credit count, the high score): yellow
 const HEADER_CAR_COLOR='#00c700';       // the car icons and their "+x": green 00C499 48ffa8
 const HEADER_HOT_CORES={'#ff3d14':'#ffc8a8','#3f63ff':'#d8e0ff','#ffc21a':'#fff2c8','#3cff4e':'#d8ffd8'}; // the paler, hotter line down each lit segment, per color (a color not listed gets white)
 const HEADER_GLOW_STRENGTH=0.775;         // 0-1: how strong the glow around lit segments is (its size is SEGMENT_GLOW_SIZE). ↑ = more halo
@@ -2491,7 +2491,7 @@ function skidCheck(){ // called once per game frame
   skidding=reversing;
   if(skidVoice&&performance.now()-skidStartMs>=Math.max(0,SKID_MAX_S-SKID_FADE_S)*1000){au.stop(skidVoice,Math.max(0.01,SKID_FADE_S));skidVoice=null;} // time's up: fade out
 }
-
+// 
 // ---------- the car's fire sound (car_fire.m4a) ----------
 // Every press of FIRE starts it from the beginning (a sound already playing is cut off). While FIRE is held it plays
 // through to its "pew" and starts again from the top; once FIRE is let go it finishes the play-through it is on.
@@ -2506,7 +2506,7 @@ function fireCheck(){
   if(fireV){if(!inPlay)fireOff();else{fireV.held=btn;if(!au.playing(fireV))fireV=null;}}
   prevFireBtn=btn;prevInPlay=inPlay;
 }
-
+// 
 // ---------- earth_ohm: a very quiet background tone, only while a real game is being played ----------
 // It starts from the beginning each time the car comes into play - a new screen, or the same screen again after a car
 // is lost - and stops when the car is lost, the screen is cleared and at Game Over. Hyperspace does not interrupt it.
@@ -2518,7 +2518,7 @@ function ohmCheck(){
   if(play&&!ohmV){ohmV=au.repeat('ohm',0,false,true);}else if(!play&&ohmV)ohmOff();
   if(ohmV&&!au.playing(ohmV))ohmV=null;
 }
-
+// 
 // ---------- coin: recorded coin-drop instead of the game's beep ----------
 let prevCoin=0,coinMute=0;
 // v100: a coin pressed before the audio is running (Safari's first tap: the sound only wakes on that tap's release) is not dropped: its drop sound is held
@@ -2533,7 +2533,7 @@ function coinCheck(){
   if(I.coin)coinMute=30;else if(coinMute>0)coinMute--; // the game's own coin beep stays silent until 0.5 s after the button is let go
   prevCoin=I.coin;
 }
-// ---- alarm, then "Intruder alert": once per new game, when the board first appears after START ----
+// --- alarm, then "Intruder alert": once per new game, when the board first appears after START ---
 // The other game sounds are turned down slightly (au.DUCK) while the two play.
 let introArmed=false,prevStart=0,introIn=0;
 function introCheck(){
@@ -2732,7 +2732,7 @@ const PLAYER_EXPLOSION_HIDE_GAME_BLOCKS=true;  // true = the game's own blocky g
 // clips. The opacity column is the fade (unless PLAYER_EXPLOSION_FADE_OUT_MS is above 0, which then decides the fade instead).
 const PLAYER_EXPLOSION_COLORS=[[0,255,255,255,1],[0.5,255,255,255,1],[0.57,245,245,95,1],[0.64,230,165,68,1],[0.72,227,107,51,1],
   [0.79,218,19,29,1],[0.87,146,13,20,0.9],[0.94,104,11,20,0.5],[1,90,8,16,0]];
-
+// 
 // ---- the workings (no settings below this line) ----
 const PE=PLAYER_EXPLOSION; // short name inside this section only
 const PEX_BINS=90,pexCDF=new Float32Array(PEX_BINS); // how far the board reaches in each of 90 directions (for AIM_ACROSS_BOARD)
@@ -2845,11 +2845,11 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 //
 // =-=-=-=-=-=-= END PLAYER (STARBUGGY) EXPLOSION =-=-=-=-=-=-=
 // 
-  //>
-     //>>
-        ////>>>
-     //>>
-  //
+   //>
+        //>>
+          ////>>>
+       //>>
+   //>
 //
 // ============= RED ENEMY EXPLOSION: a red enemy hit by a missile shatters, then bursts into a square spray of blocks =============
 // (v120: settings renamed RED_ENEMY_EXPLOSION_... / RED_ENEMY_SHATTER_..., notes rewritten, and made SELF-CONTAINED. It used to borrow
@@ -2890,7 +2890,7 @@ const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can b
 const RED_ENEMY_EXPLOSION_MAX_BLOCKS=500; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
 // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 100, 
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 130, 
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
   RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.75,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
