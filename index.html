@@ -42,7 +42,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
    Its size and place follow FIRE's: --fd is FIRE's diameter, --md the MINE button's (0.52 of FIRE's: 78 px beside a 150 px FIRE).
    Its center sits --fd x 0.61 to the right of FIRE's center and the same distance above it (the owner's mockup). The whole picture,
    the red ring included, is the button; #mineZone adds a thin invisible ring (--mine-zone) that counts too. Below it, three small
-   lights: one lit for each mine that can be laid right now. */
+   lights: one lit for each mine that can be laid right now (v146: the Mac's red, yellow and green window buttons - see THE MINE LIGHTS). */
 #mine{--fd:min(16vw,150px);--md:calc(var(--fd) * .52);position:absolute;width:var(--md);height:var(--md);border-radius:50%;
   left:calc(max(10px,env(safe-area-inset-left)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);
   bottom:calc(max(4vh,env(safe-area-inset-bottom)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);
@@ -52,9 +52,20 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 #mine.on{transform:scale(.93);filter:drop-shadow(0 2px 3px rgba(0,0,0,.8)) brightness(1.25)}
 #mineZone{position:absolute;inset:calc(-1 * var(--mine-zone,8px));border-radius:50%;touch-action:none}
 :root{--mine-zone:8px}
-#minePips{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);display:flex;gap:5px;pointer-events:none}
-#minePips i{display:block;width:7px;height:7px;border-radius:50%;background:#401414;box-shadow:inset 0 1px 1px #000a,0 0 0 1px #5a2020}
-#minePips i.lit{background:radial-gradient(circle at 40% 35%,#fff 0 18%,#ff5a40 45%,#c01008);box-shadow:0 0 6px #ff3a20}
+/* v146: THE MINE LIGHTS - an homage to the Mac's window buttons ("traffic lights"): red, yellow, green, left to right, in macOS's own
+   colors. Ornament only: the colors mean nothing - a LIT light is a mine that can be laid now, as before. Skeuomorphic and convex, like
+   Aqua: a domed glass lens with a highlight on top and light pooling at the bottom, set in a thin dark ring. Unlit = the same lens with
+   no light behind it (dark, a hint of its color). --ml: the lights' size; --ml-gap: the space between them. */
+:root{--ml:9px;--ml-gap:5px}
+#minePips{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);display:flex;gap:var(--ml-gap);pointer-events:none}
+#minePips i{display:block;width:var(--ml);height:var(--ml);border-radius:50%;--c:#ff5f57;--rim:#e0443e;--deep:#a3231d;
+  background:radial-gradient(ellipse 58% 34% at 50% 24%,rgba(255,255,255,.9),rgba(255,255,255,0) 100%),
+             radial-gradient(circle at 50% 88%,rgba(255,255,255,.35),rgba(255,255,255,0) 45%),
+             radial-gradient(circle at 50% 40%,var(--c) 0 45%,var(--deep) 100%);
+  box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c;filter:brightness(.3) saturate(.55);transition:filter .12s,box-shadow .12s}
+#minePips i:nth-child(2){--c:#febc2e;--rim:#dea123;--deep:#b9780a}
+#minePips i:nth-child(3){--c:#28c840;--rim:#1aab29;--deep:#0f7a1c}
+#minePips i.lit{filter:none;box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c,0 0 6px var(--c)}
 /* v144: GLOW-UP - FIRE and HYPER as arcade buttons to match the MINE button: a bezel ring round a dished (concave) button, lit from above.
    The ring is the element's own background; the dish is its ::after. FIRE: deep crimson, darker than MINE so the two reds are told apart.
    HYPER: violet; its ring is still the countdown sweep (--p, filling clockwise), and it glows when Hyperspace is ready.
