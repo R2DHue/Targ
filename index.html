@@ -38,6 +38,43 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 #hyper{position:absolute;left:calc(max(10px,env(safe-area-inset-left)) + min(3vw,28px));bottom:calc(max(4vh,env(safe-area-inset-bottom)) + min(16vw,150px) + 22px);width:min(10vw,94px);height:min(10vw,94px);border-radius:50%;--p:0deg;background:conic-gradient(rgba(140,120,255,.35) var(--p),rgba(255,255,255,.06) 0);border:2px solid rgba(170,160,255,.3);color:rgba(255,255,255,.55);font:700 12px sans-serif;display:flex;align-items:center;justify-content:center;opacity:.55}
 #hyper.ready{opacity:.75;border-color:rgba(190,180,255,.7);box-shadow:0 0 14px rgba(140,120,255,.45)}
 #hyper.on{background:rgba(170,150,255,.6)}
+/* v144: THE MINE BUTTON - the owner's photo-real arcade button (mine_button.png), just southeast of HYPER, between HYPER and FIRE.
+   Its size and place follow FIRE's: --fd is FIRE's diameter, --md the MINE button's (0.52 of FIRE's: 78 px beside a 150 px FIRE).
+   Its center sits --fd x 0.61 to the right of FIRE's center and the same distance above it (the owner's mockup). The whole picture,
+   the red ring included, is the button; #mineZone adds a thin invisible ring (--mine-zone) that counts too. Below it, three small
+   lights: one lit for each mine that can be laid right now. */
+#mine{--fd:min(16vw,150px);--md:calc(var(--fd) * .52);position:absolute;width:var(--md);height:var(--md);border-radius:50%;
+  left:calc(max(10px,env(safe-area-inset-left)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);
+  bottom:calc(max(4vh,env(safe-area-inset-bottom)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);
+  background:url(mine_button.png) center/100% 100% no-repeat;filter:drop-shadow(0 5px 7px rgba(0,0,0,.7)) saturate(.55) brightness(.72);
+  transition:transform 70ms,filter 120ms;touch-action:none}
+#mine.ready{filter:drop-shadow(0 5px 7px rgba(0,0,0,.7)) drop-shadow(0 0 10px rgba(255,40,30,.45))}
+#mine.on{transform:scale(.93);filter:drop-shadow(0 2px 3px rgba(0,0,0,.8)) brightness(1.25)}
+#mineZone{position:absolute;inset:calc(-1 * var(--mine-zone,8px));border-radius:50%;touch-action:none}
+:root{--mine-zone:8px}
+#minePips{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);display:flex;gap:5px;pointer-events:none}
+#minePips i{display:block;width:7px;height:7px;border-radius:50%;background:#401414;box-shadow:inset 0 1px 1px #000a,0 0 0 1px #5a2020}
+#minePips i.lit{background:radial-gradient(circle at 40% 35%,#fff 0 18%,#ff5a40 45%,#c01008);box-shadow:0 0 6px #ff3a20}
+/* v144: GLOW-UP - FIRE and HYPER as arcade buttons to match the MINE button: a bezel ring round a dished (concave) button, lit from above.
+   The ring is the element's own background; the dish is its ::after. FIRE: deep crimson, darker than MINE so the two reds are told apart.
+   HYPER: violet; its ring is still the countdown sweep (--p, filling clockwise), and it glows when Hyperspace is ready.
+   To go back to the old see-through circles, delete this block down to "END GLOW-UP". */
+#fire{background:radial-gradient(circle closest-side,transparent 0 80%,rgba(0,0,0,.45) 100%),linear-gradient(#e0322a,#8a0a08);
+  border:none;color:#fff;text-shadow:0 1px 3px #000a;box-shadow:0 7px 16px rgba(0,0,0,.7),inset 0 2px 2px rgba(255,190,180,.45);
+  backdrop-filter:none;-webkit-backdrop-filter:none;transition:transform 60ms,filter 100ms}
+#fire::after,#hyper::after{content:'';position:absolute;inset:13%;border-radius:50%;pointer-events:none}
+#fire::after{background:radial-gradient(ellipse 55% 32% at 50% 20%,rgba(255,255,255,.28),rgba(255,255,255,0)),radial-gradient(circle at 50% 80%,#f2392e 0,#c41a14 42%,#8a0907 88%,#6a0504 100%);
+  box-shadow:0 0 0 2px #2a0202,inset 0 5px 9px rgba(0,0,0,.55)}
+#fire::before{position:relative;z-index:1}
+#fire.on{transform:scale(.97);filter:brightness(1.2)}
+#hyper{background:radial-gradient(circle closest-side,transparent 0 80%,rgba(0,0,0,.4) 100%),conic-gradient(#c6b8ff var(--p),#2c2450 0);
+  border:none;color:#fff;opacity:.85;text-shadow:0 1px 2px #000a;box-shadow:0 6px 14px rgba(0,0,0,.65);transition:transform 60ms,filter 100ms}
+#hyper::after{background:radial-gradient(ellipse 55% 32% at 50% 20%,rgba(255,255,255,.26),rgba(255,255,255,0)),radial-gradient(circle at 50% 80%,#8c76ff 0,#5a40d6 42%,#36218f 88%,#28186e 100%);
+  box-shadow:0 0 0 2px #120a2c,inset 0 4px 8px rgba(0,0,0,.55)}
+#hyt{position:relative;z-index:1}
+#hyper.ready{opacity:1;box-shadow:0 6px 14px rgba(0,0,0,.65),0 0 18px rgba(150,120,255,.7)}
+#hyper.on{transform:scale(.96);filter:brightness(1.25)}
+/* END GLOW-UP */
 #dpad{touch-action:none;position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(4vh,env(safe-area-inset-bottom));width:min(20vw,200px);height:min(20vw,200px)}
 #padZone{position:absolute;inset:-26px;border-radius:50%;touch-action:none}
 #stick{position:absolute;inset:0;border:2px solid rgba(255,255,255,.35);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(255,255,255,.06));box-shadow:inset 0 2px 16px #0006;pointer-events:none}
@@ -47,7 +84,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 .arrow{position:absolute;z-index:1;color:rgba(255,255,255,.7);font-size:min(2.2vw,20px);line-height:1;transform:translate(-50%,-50%)}.arrow.up{left:50%;top:6%}.arrow.down{left:50%;top:94%}.arrow.left{left:6%;top:50%}.arrow.right{left:94%;top:50%}
 .arrow.on{color:#fff}
 .arrow.up:before{content:"\25B2"}.arrow.down:before{content:"\25BC"}.arrow.left:before{content:"\25C0"}.arrow.right:before{content:"\25B6"} /* drawn by CSS, not as text in the page, so iPadOS finds no text to select (and no magnifier loupe) under the stick */
-#dpad,#dpad *,#fire,#fire *,#hyper,#hyper *,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#dpad,#dpad *,#fire,#fire *,#hyper,#hyper *,#mine,#mine *,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .btn{position:absolute;top:max(12px,env(safe-area-inset-top));font:700 15px sans-serif;background:#222c;color:#ddd;border:1px solid #666;border-radius:10px;padding:10px 16px}
 #coin{left:max(14px,env(safe-area-inset-left))}#start{left:calc(max(14px,env(safe-area-inset-left)) + 92px)}
 #start2{left:calc(max(14px,env(safe-area-inset-left)) + 205px)}
@@ -75,6 +112,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
   #fire{width:min(30vw,200px);height:min(30vw,200px);font-size:24px;bottom:max(3vh,env(safe-area-inset-bottom))}
   #hyper{width:min(18vw,120px);height:min(18vw,120px);font-size:13px;left:calc(max(10px,env(safe-area-inset-left)) + min(6vw,40px));bottom:calc(max(3vh,env(safe-area-inset-bottom)) + min(30vw,200px) + 14px)}
   #dpad{width:min(40vw,260px);height:min(40vw,260px);right:max(14px,env(safe-area-inset-right));bottom:max(3vh,env(safe-area-inset-bottom))}
+  #mine{--fd:min(30vw,200px);left:calc(max(10px,env(safe-area-inset-left)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);bottom:calc(max(3vh,env(safe-area-inset-bottom)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2)} /* v144: follows the bigger upright FIRE */
   .arrow{font-size:min(4.4vw,26px)}
 }
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:20px;background:#000c;z-index:9}
@@ -104,10 +142,11 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 <canvas id="c" width="240" height="256"></canvas>
 <canvas id="cw" width="720" height="768"></canvas><!-- v140: the smooth Hyperspace warp, laid over #c only during the jump (see THE SMOOTH WARP) -->
 <button class="btn" id="coin">COIN</button><button class="btn" id="start">1P START</button><button class="btn" id="start2">2P</button><button class="btn" id="snd">🔊</button>
-<div id="help">Keys: arrows / WASD move · Space fire · H hyperspace<br>5 coin · 1 / 2 start · P pause · 🔊 sound</div>
+<div id="help">Keys: arrows / WASD move · Space fire · H hyperspace · M mine<br>5 coin · 1 / 2 start · P pause · 🔊 sound</div>
 <canvas id="fx" width="720" height="768"></canvas>
 <div id="fire" role="button" aria-label="Fire"><div id="fireZone"></div></div>
 <div id="hyper" role="button" aria-label="Hyperspace"><span id="hyt" data-t="HYPER"></span></div>
+<div id="mine" role="button" aria-label="Lay a mine"><div id="mineZone"></div><span id="minePips"><i></i><i></i><i></i></span></div><!-- v144: the MINE button (see MINES) -->
 <div id="dpad" role="group" aria-label="Four-way joystick"><div id="padZone"></div><div id="stick"><span class="arrow up" id="dup"></span><span class="arrow down" id="ddown"></span><span class="arrow left" id="dleft"></span><span class="arrow right" id="dright"></span><div id="knob"></div></div></div>
 <div id="msg">Loading…</div>
 <script>// Upright screens: size the board to the largest WHOLE multiple of its 240x256 picture, counted in real screen
@@ -1879,8 +1918,9 @@ function drawFx(){
   {const now=performance.now();if(!paused&&!(frozen&&(frozen.type==='death'||frozen.type==='blink')))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
   drawFrame();drawBuildings();drawNest();
+  drawMines(); // v144: under everything that moves
   if(m.hiEnemies)drawEnemies();
-  if(m.hiSpec)drawSpectar();
+  if(m.hiSpec)mineStuckDraw(drawSpectar); // v144: = drawSpectar(), with the tugging while he is stuck on a mine
   drawMissiles();
   if(m.hiCar)drawCar();
   fx.setTransform(FXS,0,0,FXS,0,0);
@@ -3175,6 +3215,170 @@ function drawWhiteBlocks(X,Y,t,ext){
     fx.fillRect(Math.round((X+cx*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),Math.round((Y+cy*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),sz,sz);}
 }
 // ==================== END RED ENEMY EXPLOSION ====================
+
+// ==================== v144: MINES - the starbuggy lays up to three color-cycling mines ====================
+// (Self-contained: nothing outside this block reads these settings, and this block reads no other effect's settings. The only lines
+// outside it that belong to it: the MINE button in the page (<div id="mine">, its CSS "#mine" rules), mineTick() in step(),
+// drawMines() and mineStuckDraw() in drawFx(), mineUI() in loop(), and the MINE button / M key handlers in the input section.)
+//
+// THE RULES (the owner's first trial - tune below):
+//  - Press MINE (or the M key) and a mine is left right where the starbuggy is - it is drawn UNDER the starbuggy, so it shows in its wake
+//    as it drives on. At most MINE_MAX on the board at once. A slot opens again the moment one of them expires or is set off.
+//  - Each mine lives MINE_LIFE_SECONDS in all. The white warning flashes are the LAST part of that time, not extra time on top of it.
+//  - The starbuggy is immune: it drives over its own mines freely (they never go off under it) - so it can bait enemies across them.
+//  - An enemy that touches a mine (its visible picture touching the mine's disc, the same "the pictures touch" rule as the fair
+//    collisions) is destroyed EXACTLY as a missile destroys it: the mine marks it with the game's own hit marker, the very thing the
+//    extra missiles do, so the same shatter + burst, the same sound and the same points follow. The mine is used up.
+//  - The Spectar (the alien) is not destroyed: he is CAUGHT. He stands stuck on the mine for MINE_ALIEN_STUCK_SECONDS, tugging back and
+//    forth, then tears himself free and carries on as usual; that mine is used up when he does. While he is stuck he is a sitting duck
+//    for missiles, but the mine under him is spoken for: enemies running into it do NOT set it off. (His touch is still deadly.)
+//    If his mine's own clock runs out while he is still stuck, it stays until he breaks loose. If he is shot while stuck, his mine goes
+//    back to being an ordinary mine with whatever time it had left.
+//  - Mines are cleared when the starbuggy is lost, when the screen is cleared and when the game ends.
+//  - All the clocks are GAME time: they stand still while the board stands still (Hyperspace, the screen-clear celebration, the
+//    Spectar kill hold, pause), so a mine never runs out during a moment you cannot play.
+//
+// HOW THE SPECTAR IS HELD: the ROM moves him in its routine at $3307: it counts his step timer down ($3310 DEC $0F) and, when it runs
+// out, takes his next step (JSR $2D07 at $3328). While he is stuck, the hook at $3310 skips straight past the step to $332B - the rest of
+// that routine (his sounds, his flags) still runs. His tiles stay where they are, so missiles and the starbuggy meet him as usual.
+// The tugging is drawn only (a picture offset): the game's idea of where he is never moves.
+//
+// The art: mine_sheet_0.png, mine_sheet_1.png, mine_sheet_2.png - the owner's three 4096 x 4096 sheets (8 x 8 = 64 frames each), cut
+// down to 768 x 768 (96 x 96 a frame, each frame cropped to the colored disc). Every mine picks one of the three at random (1 in 3
+// each) and starts at a random frame. mine_button.png: the owner's MINE button, cropped round the button and made 320 x 320.
+// ARROWS: ↑ = making the number BIGGER does this, ↓ = making it SMALLER does this.
+
+// ---- the numbers you can tune ----
+const MINES_ON=true;                       // false: no MINE button and no mines at all (the game plays exactly as v143; the FIRE/HYPER glow-up is separate CSS)
+const MINE_MAX=3;                          // mines on the board at once. ↑ more
+const MINE_LIFE_SECONDS=15;                // how long a mine lasts in all, the warning flashes included. ↑ longer
+const MINE_WARN_SECONDS=2.0;               // the last this-many seconds of its life it flashes white as a warning. ↑ an earlier warning
+const MINE_WARN_FLASHES=4;                 // how many white flashes in that time. ↑ more, quicker flashes
+const MINE_WARN_COLOR='#FFFFFF';           // the warning flash: a plain disc of this color (the owner's pure white)
+const MINE_SIZE=5;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
+                                           //   bigger targets: an enemy sets one off sooner. The picture and the trigger are the same circle
+const MINE_TRIGGER_MARGIN=0;               // game pixels of extra reach for setting a mine off. 0 = the enemy's visible picture must touch the
+                                           //   mine's disc (the owner's "pictures touch" rule). ↑ easier to set off. Never below 0
+const MINE_SPOT_FREE=1.0;                  // a new mine is not laid closer to another mine than this many MINE_SIZEs, center to center:
+                                           //   1.0 = two mines may touch but never overlap (no stacking on one spot). ↓ allows overlap, 0 = anywhere
+const MINE_COLOR_FPS=30;                   // frames of the color cycle shown a second (64 frames: 2.1 s a full cycle at 30). ↑ faster swirling
+const MINE_LAY_POP_SECONDS=0.12;           // a new mine grows from half size to full in this time (a small "plop"). 0 = it just appears
+const MINE_KILL_COOLDOWN_SECONDS=0;        // the owner's possible later rule, OFF for this trial: after a mine destroys an enemy, that slot stays
+                                           //   closed this long before a new mine can be laid in it (like Hyperspace's wait). 0 = it opens at once.
+                                           //   ↑ fewer mines in play; try 5-10 if mining turns out to be too easy. (Expired mines open their slot at once either way)
+const MINE_ALIEN_STUCK_SECONDS=10;         // how long the Spectar stays stuck on a mine. ↑ longer
+const MINE_ALIEN_TUG_SECONDS=0.42;         // one tug (out and back) while he is stuck. ↓ SMALLER = faster, more frantic tugging
+const MINE_ALIEN_TUG_REST_SHARE=0.35;      // share of each tug spent resting between pulls. 0 = he never stops pulling. ↑ longer rests
+const MINE_ALIEN_TUG_PIXELS=1.25;          // how far he lurches each tug, in game pixels (forward one tug, backward the next). ↑ wilder
+// Optional sounds - none exist yet; drop a file with one of these names into sounds/ and it is used, nothing else to change:
+const MINE_LAY_SOUND=['sounds/mine_lay.wav','sounds/mine_lay.m4a'];             // played when a mine is laid
+const MINE_ALIEN_STUCK_SOUND=['sounds/alien_stuck.wav','sounds/alien_stuck.m4a']; // the Spectar's annoyed noise, when he is caught ...
+const MINE_ALIEN_STUCK_SOUND_EVERY_SECONDS=2.5;  // ... and again this often while he stays stuck. ↓ more often
+const MINE_LAY_GAIN=1.0,MINE_ALIEN_STUCK_GAIN=1.0; // their volumes. ↑ louder
+
+// ---- the state ----
+// a mine: {x, y} its center (overlay game pixels, the same frame as the starbuggy's and the enemies' squares), age (game frames),
+// sheet (0-2), f0 (first color frame), held (true while the Spectar is stuck on it), t0 (animT when laid, for the pop)
+let mines=[],mineCool=[],mineStuck=null;   // mineCool: frames left on each closed slot (MINE_KILL_COOLDOWN_SECONDS). mineStuck: {mine, left, face, snd}
+const MINE_FRAMES=64,MINE_COLS=8,MINE_CELL=96;
+const mineSheets=[0,1,2].map(n=>{const im=new Image();im.onload=()=>{im.ok=true;};im.src='mine_sheet_'+n+'.png';return im;});
+const mineBtn=document.getElementById('mine'),minePips=mineBtn?[...mineBtn.querySelectorAll('#minePips i')]:[];
+if(!MINES_ON&&mineBtn)mineBtn.style.display='none';
+au.loadAny('mineLay',MINE_LAY_SOUND,MINE_LAY_GAIN);au.loadAny('mineStuck',MINE_ALIEN_STUCK_SOUND,MINE_ALIEN_STUCK_GAIN);
+const mineLifeF=()=>Math.round(MINE_LIFE_SECONDS*60),mineWarnF=()=>Math.round(Math.min(MINE_WARN_SECONDS,MINE_LIFE_SECONDS)*60);
+const minesFree=()=>MINE_MAX-mines.length-mineCool.length; // slots open right now
+const mineCarCenter=()=>[224-m.s1x+4,240-m.s1y+4];         // the starbuggy's center, where drawCar() puts it
+
+function minesClear(why){if(mines.length||mineCool.length||mineStuck)dbg('minesClear',why);mines=[];mineCool=[];mineStuck=null;}
+
+function mineLay(){ // the MINE button / the M key
+  if(!MINES_ON||!started||frozen||!alive()||m.hideP||deathScreen)return false;
+  if(minesFree()<=0)return false;
+  const [x,y]=mineCarCenter(),gap=MINE_SIZE*Math.max(0,MINE_SPOT_FREE);
+  for(const q of mines)if(Math.hypot(q.x-x,q.y-y)<gap)return false; // the spot is taken (no stacking)
+  mines.push({x,y,age:0,sheet:Math.floor(Math.random()*3),f0:Math.floor(Math.random()*MINE_FRAMES),held:false,t0:animT});
+  if(au.has('mineLay'))au.sample('mineLay');
+  dbg('mineLay',mines.length+' down at '+x+','+y);return true;}
+
+function mineEnemies(){ // every enemy where it is drawn, with the cell that holds it: [{i, d, x, y}] (x, y: top-left of its 8 x 8 square)
+  const v=m.vram,list=[];
+  for(let i=0;i<1024;i++){const t=v[i];if(t>=0x20||ENEMY_EMPTY[t])continue;
+    const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
+    if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k; // as drawEnemies() does
+    list.push({i,d,x:x-8,y});}
+  return list;}
+
+function mineTouchesSquare(q,x0,y0,mask){ // does the mine's disc touch the solid pixels of an 8 x 8 picture at (x0, y0)? (no mask: the whole square)
+  const R=MINE_SIZE/2+Math.max(0,MINE_TRIGGER_MARGIN);
+  if(q.x<x0-R||q.x>x0+8+R||q.y<y0-R||q.y>y0+8+R)return false;
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++){if(mask&&!mask[j*8+i])continue;
+    const nx=Math.max(x0+i,Math.min(q.x,x0+i+1)),ny=Math.max(y0+j,Math.min(q.y,y0+j+1)); // the point of this pixel nearest the mine's center
+    if(Math.hypot(nx-q.x,ny-q.y)<=R)return true;}
+  return false;}
+
+function mineTick(){ // once per game step while the board is running (not while it stands still)
+  if(!MINES_ON)return;
+  const pc=m.mol&15;
+  if(!started||!boardUp()||m.ram[0xc1]===0){minesClear('off board');return;}
+  if(pc>=8&&pc<=14){minesClear('starbuggy lost');return;}     // its explosion pictures (and the changeover blank)
+  if(m.ram[0xb1]===0){minesClear('screen clear');return;}
+  for(let k=mineCool.length-1;k>=0;k--)if(--mineCool[k]<=0)mineCool.splice(k,1);
+  // the Spectar's trap
+  if(mineStuck){const z=mineStuck;
+    if(!specOut()||specDead||!specPos){z.mine.held=false;mineStuck=null;dbg('alienLoose','shot or gone');} // shot while stuck: his mine is an ordinary mine again
+    else if(--z.left<=0){const k=mines.indexOf(z.mine);if(k>=0)mines.splice(k,1);mineStuck=null;dbg('alienFree');} // he tears free; the mine is used up
+    else if(au.has('mineStuck')&&--z.snd<=0){au.sample('mineStuck');z.snd=Math.round(MINE_ALIEN_STUCK_SOUND_EVERY_SECONDS*60);}}
+  // age the mines; a held mine never runs out while the Spectar is on it
+  for(let k=mines.length-1;k>=0;k--){const q=mines[k];q.age++;if(q.age>=mineLifeF()&&!q.held){mines.splice(k,1);dbg('mineExpired');}}
+  if(!mines.length)return;
+  // the Spectar walks onto a mine: caught
+  if(!mineStuck&&specOut()&&!specDead&&specPos)
+    for(const q of mines){if(q.held)continue;
+      if(mineTouchesSquare(q,specPos.x-8,specPos.y,null)){q.held=true;
+        mineStuck={mine:q,left:Math.round(MINE_ALIEN_STUCK_SECONDS*60),face:specFace,snd:0};dbg('alienStuck');
+        if(au.has('mineStuck')){au.sample('mineStuck');mineStuck.snd=Math.round(MINE_ALIEN_STUCK_SOUND_EVERY_SECONDS*60);}
+        break;}}
+  // an enemy runs into a mine: destroyed as a missile destroys it (one a step; another touching enemy goes on the next step, 1/60 s later)
+  const masks=hitMasks.enemy||(fairReady()?hitMasks.enemy:null);
+  for(const e of mineEnemies()){
+    for(let k=0;k<mines.length;k++){const q=mines[k];if(q.held)continue;
+      if(!mineTouchesSquare(q,e.x,e.y,masks?masks[e.d]:null))continue;
+      m.vram[e.i]=0x21;m.ram[0x30]|=4;                            // the same hit marker the game's own missile (and every extra missile) leaves
+      mines.splice(k,1);if(MINE_KILL_COOLDOWN_SECONDS>0)mineCool.push(Math.round(MINE_KILL_COOLDOWN_SECONDS*60));
+      dbg('mineKill','enemy at '+e.x+','+e.y);return;}}
+}
+{const H=m.cpu.hooks;H[0x3310]=c=>{if(mineStuck)return 0x332b;};} // the Spectar's step is skipped while he is stuck (see HOW THE SPECTAR IS HELD)
+
+function drawMines(){ // with the overlay at 1:1 canvas pixels, under the enemies, the Spectar and the starbuggy
+  if(!MINES_ON||!mines.length||!started)return;
+  const hyp=warpFrameNow()>=0,warnF=mineWarnF(),lifeF=mineLifeF();
+  fx.save();fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
+  for(const q of mines){
+    let x=q.x,y=q.y;if(hyp){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];} // rides along when Hyperspace warps the board (warpOffset works in board pixels)
+    const pop=MINE_LAY_POP_SECONDS>0?Math.min(1,(animT-q.t0)/1000/MINE_LAY_POP_SECONDS):1;
+    const D=MINE_SIZE*FXS*(0.5+0.5*pop),X=x*FXS,Y=y*FXS;
+    const left=lifeF-q.age;let white=false;
+    if(!q.held&&left<=warnF&&warnF>0){const per=warnF/Math.max(1,MINE_WARN_FLASHES);white=((warnF-left)%per)<per/2;} // on for the first half of each flash
+    if(white){fx.fillStyle=MINE_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;}
+    const im=mineSheets[q.sheet];
+    if(!im.ok){fx.fillStyle='#ff40ff';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;} // the art has not loaded: a plain disc
+    const f=(q.f0+Math.floor(animT/1000*MINE_COLOR_FPS))%MINE_FRAMES;
+    fx.drawImage(im,(f%MINE_COLS)*MINE_CELL,Math.floor(f/MINE_COLS)*MINE_CELL,MINE_CELL,MINE_CELL,X-D/2,Y-D/2,D,D);}
+  fx.restore();}
+
+function mineStuckDraw(draw){ // draws the Spectar (draw = drawSpectar) lurching forward and back while he is stuck - a picture offset only
+  if(!mineStuck||!specPos){draw();return;}
+  const P=MINE_ALIEN_TUG_SECONDS*1000,n=Math.floor(animT/P),ph=(animT%P)/P,pull=1-Math.max(0,Math.min(1,MINE_ALIEN_TUG_REST_SHARE));
+  const s=ph<pull?Math.sin(ph/pull*Math.PI):0,amt=s*MINE_ALIEN_TUG_PIXELS*((n&1)?-1:1);
+  const f=mineStuck.face,dx=f===0?-amt:f===1?amt:0,dy=f===2?-amt:f===3?amt:0; // along the way he was heading (0 left, 1 right, 2 up, 3 down)
+  const keep=specPos;specPos={x:keep.x+dx,y:keep.y+dy};try{draw();}finally{specPos=keep;}}
+
+function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none is open
+  if(!mineBtn||!MINES_ON)return;const free=Math.max(0,minesFree()),can=started&&free>0;
+  if(mineBtn._f!==free||mineBtn._c!==can){mineBtn._f=free;mineBtn._c=can;mineBtn.classList.toggle('ready',can);
+    minePips.forEach((p,k)=>p.classList.toggle('lit',started&&k<free));}}
+window.__mines={get mines(){return mines;},get stuck(){return mineStuck;},mineLay,minesClear};
+// ==================== END MINES ====================
 // 
 // 
 //            ---------- main loop ----------
@@ -3295,6 +3499,7 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
+  if(!frozen)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
   // after the freeze the game runs its explosion (8-13) once more: the car stays hidden until it has, so it is only seen once
@@ -3459,10 +3664,10 @@ function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
   hitFlashShow();
-  if(deathScreen){updHyperUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
+  if(deathScreen){updHyperUI();mineUI();requestAnimationFrame(loop);return;} // the car's death: the picture stays as the explosion left it until the next screen
   m.render(buf);frameHideRom(buf);{const wf=warpFrameNow();if(wf>=0){rippleWarp(buf,wbuf,wf);ctx.putImageData(wid,-8,0);cwShow(WARP_SMOOTH&&smoothWarp(buf));}else{ctx.putImageData(id,-8,0);cwShow(false);}} // v140: + the smooth warp on #cw
   try{drawFx();drawShatters();drawEnemyBooms();drawBlink();playerExplosionDraw();}catch(e){console.error(e);} // a fault while painting the overlay must never stop the game itself
-  updHyperUI();requestAnimationFrame(loop);}
+  updHyperUI();mineUI();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 const I=m.inp;
 
@@ -3491,6 +3696,7 @@ function turnStep(){ // called once per game frame
 const K={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'fire',KeyJ:'fire',Digit5:'coin',KeyC:'coin',Digit1:'start1',Enter:'start1',Digit2:'start2'};
 const DIRS={up:1,down:1,left:1,right:1};
 addEventListener('keydown',e=>{if(e.code==='KeyP'){paused=!paused;return;}if(e.code==='KeyH'||e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();hyperspace();return;}
+  if(e.code==='KeyM'){e.preventDefault();if(!e.repeat)mineLay();return;} // v144: lay a mine
   const k=K[e.code];if(!k)return;e.preventDefault();if(e.repeat)return;
   if(DIRS[k]){const i=keyStack.indexOf(k);if(i>=0)keyStack.splice(i,1);keyStack.push(k);applyDir();}else{I[k]=1;if(k==='start1'||k==='start2')started=true;}});
 addEventListener('keyup',e=>{const k=K[e.code];if(!k)return;e.preventDefault();
@@ -3511,6 +3717,17 @@ hold(document.getElementById('fire'),'fire');hold(document.getElementById('coin'
 hold(document.getElementById('start'),'start1');hold(document.getElementById('start2'),'start2');
 hyBtn.addEventListener('pointerdown',e=>{e.preventDefault();hyBtn.classList.add('on');hyperspace();});
 ['pointerup','pointercancel','pointerleave'].forEach(t=>hyBtn.addEventListener(t,()=>hyBtn.classList.remove('on')));
+// v144: the MINE button. One press = one mine, at the moment the finger lands (pointerdown), like HYPER. The whole picture is live - the red
+// ring as well as the button in it - plus #mineZone, a thin invisible ring round it (--mine-zone in the CSS). It keeps no "held" state,
+// so it can never get stuck down. MULTI-TOUCH: every control listens to its OWN pointers only - FIRE and the coin/start buttons through
+// pointer capture (hold()), the stick through its pointer id (pid), HYPER and MINE act on their own pointerdown - so a thumb held on FIRE
+// or the stick is never let go or canceled by a second finger tapping MINE (or HYPER), and the other way round. iPadOS and iOS track
+// many touches at once (well over the five this needs: stick, FIRE, MINE, HYPER and a spare); the touchSweep safety net below only lets
+// go of a control whose OWN finger has left the screen.
+if(mineBtn){
+  const mineDown=e=>{e.preventDefault();e.stopPropagation();mineBtn.classList.add('on');mineLay();};
+  mineBtn.addEventListener('pointerdown',mineDown);
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>mineBtn.addEventListener(t,()=>mineBtn.classList.remove('on')));}
 // Joystick (same design as arcade Amidar): the whole pad plus an invisible 26px ring is live. Direction is the
 // touch position relative to the pad's FIXED center, strict 4-way by dominant axis (with a little hysteresis so it
 // doesn't flicker on the diagonal), small neutral spot in the middle. Pointer ids keep FIRE usable with the other thumb.
@@ -3544,7 +3761,7 @@ addEventListener('pageshow',()=>au.wake());addEventListener('focus',()=>au.wake(
 // iPadOS: a finger held still on a control can start its long-press text-selection gesture (the magnifier loupe), which
 // then takes the touch away from the stick. Canceling touchstart on the controls stops that gesture from starting;
 // pointer events have already been sent by then, so the stick and buttons work exactly as before.
-for(const el of [pad,document.getElementById('dpad'),document.getElementById('fire'),hyBtn,...document.querySelectorAll('.btn')])
+for(const el of [pad,document.getElementById('dpad'),document.getElementById('fire'),hyBtn,...(mineBtn?[mineBtn]:[]),...document.querySelectorAll('.btn')])
   el.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
 document.addEventListener('selectionchange',()=>{const g=getSelection();if(g&&g.rangeCount&&!g.isCollapsed)g.removeAllRanges();}); // and if a selection appears anyway, drop it
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
