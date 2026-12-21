@@ -590,7 +590,9 @@ function TargAudio(){
   A.directStopAll=keep=>{for(const h of dh.live)if(h!==keep)dhFade(h,0.01);}; // a car death: every direct sound but its own crash stops
   const dhFrame=()=>{dhLevel(false);dh.live=dh.live.filter(h=>!h.done);
     for(const v of voices)if(v.direct&&v.direct.loop&&!v.held&&v.direct.src.loop){v.direct.src.loop=false;}}; // FIRE let go: the shot plays out to its end, as A.repeat did
+  let swallowTo=-1,swallowN=0;A.swallowHit=()=>{swallowTo=tick+Math.round(12*sr/60);swallowN=1;}; // v145: the next hit sound, if asked for within 12 frames, is skipped (a mine kill has its own)
   A.enemyHit=()=>{
+    if(swallowN>0&&tick<=swallowTo){swallowN--;dbg('enemyHit','swallowed (mine kill)');return null;}
     if(SOUNDS_DIRECT&&!A.silence){dh.live=dh.live.filter(h=>!h.done);const mine=voices.filter(v=>v.direct&&v.k==='ehit1'&&!v.direct.done&&!v.direct.fading);
       if(mine.length>=ENEMY_HIT_MAX)A.stop(mine[0]); // too many at once: the oldest fades out
       const v=A.direct('ehit1',{bus:'fx'});if(v)return v;}
@@ -1010,13 +1012,14 @@ function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile 
     else if(gameWait<=0&&due(0)){gameWait=0;
       const dx=headX,dy=headY,g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol()};g.col=MCOL[g.art];
       ghosts.push(g);lead=g;beat=0;if(--pend.left<=0&&!m.inp.fire)pend=null;ev=2;}}
+  if(ev&&fourLeft>0)fourWayVolley(px,py); // v145: FOUR-WAY PILL - the same shot goes out to the sides and behind too
   m.fireMask=started&&alive()&&!(fresh||gameWait>0); // what the game sees of the FIRE button on the next frame
   ghosts=ghosts.filter(moveGhost);
   return ev;
 }
 
 // ---------- Hyperspace ----------
-const CD_FRAMES=15*60;let cd=0,frozen=null;const hyBtn=document.getElementById('hyper'),hyT=document.getElementById('hyt');
+const CD_FRAMES=15*60;let cd=0,frozen=null,runLive=false;const hyBtn=document.getElementById('hyper'),hyT=document.getElementById('hyt'); // v145 runLive: a starbuggy was in play on the last step
 function pickSpot(){
   const en=[];for(let r=3;r<31;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(isEnemy(t)||t===0x21)en.push([c,r]);}
   const px=((255-m.ram[0x1c])>>3)-2,py=((255-m.ram[0x1d])>>3)-1;
@@ -1919,10 +1922,12 @@ function drawFx(){
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
   drawFrame();drawBuildings();drawNest();
   drawMines(); // v144: under everything that moves
+  drawPill();  // v145: the four-way pill, on the road
   if(m.hiEnemies)drawEnemies();
   if(m.hiSpec)mineStuckDraw(drawSpectar); // v144: = drawSpectar(), with the tugging while he is stuck on a mine
   drawMissiles();
   if(m.hiCar)drawCar();
+  drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   fx.setTransform(FXS,0,0,FXS,0,0);
   drawHyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
@@ -3114,6 +3119,7 @@ function drawShatters(){ // with the overlay at 1:1 canvas pixels
 const eexX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexF=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1);
 const EEX_SPARK_MAX=32,eexSX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v126: the white sparks of each burst
 const eexN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // blocks in each live burst (EEX = Enemy EXplosion: the working names in here)
+const eexSp=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(1); // v145: each burst's speed (1 = as tuned; a mine kill's runs faster)
 const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT at spawn for a live burst; -1 = tests that step eexF at 60 Hz
 const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexD=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // v140: each block's distance share, out of 1 (for the edge fade; was max(|x|,|y|), a square measure)
@@ -3134,13 +3140,15 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     let same=false;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0&&eexF[k]<4&&Math.abs(eexX[k]-x)<10&&Math.abs(eexY[k]-y)<10){same=true;break;} // the other cell of the same enemy
     if(same)continue;
     let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;} // a free one, or the oldest
-    const dl=shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT}); // v107: the enemy breaks apart first
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
+    const mk=mineLiftMatch(x,y); // v145: set off by a mine - no shatter; it bursts after the lift, faster (MINE KILL)
+    const dl=mk?0:shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT}); // v107: the enemy breaks apart first
+    eexSp[slot]=mk?mineBurstSpeed():1;
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=mk?animT+MINE_KILL_LIFT_MS:animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
   eexPrev.set(v);eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
 }
-function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
+function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000*eexSp[k]:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const life=eexLifeS(),L=Math.round(life*60);
-  for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000;eexF[k]=Math.max(0,t*60);if(t>life){eexF[k]=-1;eexT0[k]=-1;}}
+  for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0){if(eexT0[k]>=0&&!paused){const t=(animT-eexT0[k])/1000*eexSp[k];eexF[k]=Math.max(0,t*60);if(t>life){eexF[k]=-1;eexT0[k]=-1;}}
     else if(++eexF[k]>L){eexF[k]=-1;eexT0[k]=-1;}}}
 // (eexReach, the flight curve, is with the RED_ENEMY_EXPLOSION settings above)
 function eexPattern(PX,PY,FS,HOT,o,rnd,N){ // fills one burst's N points: x,y in -1..1 (a square), the speed share is max(|x|,|y|)
@@ -3243,7 +3251,7 @@ function drawWhiteBlocks(X,Y,t,ext){
 // that routine (his sounds, his flags) still runs. His tiles stay where they are, so missiles and the starbuggy meet him as usual.
 // The tugging is drawn only (a picture offset): the game's idea of where he is never moves.
 //
-// The art: mine_sheet_0.png, mine_sheet_1.png, mine_sheet_2.png - the owner's three 4096 x 4096 sheets (8 x 8 = 64 frames each), cut
+// The art (v145: now mine_x_sheet.png - see MINE_SHEETS below): v144 had mine_sheet_0.png, mine_sheet_1.png, mine_sheet_2.png - the owner's three 4096 x 4096 sheets (8 x 8 = 64 frames each), cut
 // down to 768 x 768 (96 x 96 a frame, each frame cropped to the colored disc). Every mine picks one of the three at random (1 in 3
 // each) and starts at a random frame. mine_button.png: the owner's MINE button, cropped round the button and made 320 x 320.
 // ARROWS: ↑ = making the number BIGGER does this, ↓ = making it SMALLER does this.
@@ -3281,7 +3289,11 @@ const MINE_LAY_GAIN=1.0,MINE_ALIEN_STUCK_GAIN=1.0; // their volumes. ↑ louder
 // sheet (0-2), f0 (first color frame), held (true while the Spectar is stuck on it), t0 (animT when laid, for the pop)
 let mines=[],mineCool=[],mineStuck=null;   // mineCool: frames left on each closed slot (MINE_KILL_COOLDOWN_SECONDS). mineStuck: {mine, left, face, snd}
 const MINE_FRAMES=64,MINE_COLS=8,MINE_CELL=96;
-const mineSheets=[0,1,2].map(n=>{const im=new Image();im.onload=()=>{im.ok=true;};im.src='mine_sheet_'+n+'.png';return im;});
+// v145: the owner's new mines - a color-cycling X (mine_x_sheet.png: the owner's 2576 x 2576 sheet of 8 x 8 = 64 frames, each frame cropped to
+// the X and made 96 x 96, so 768 x 768 in all). It replaces v144's three face sheets (mine_sheet_0/1/2.png, now in deprecated/). Drawn the same
+// size as they were (MINE_SIZE across); add more file names to MINE_SHEETS to have each mine pick one of them at random again.
+const MINE_SHEETS=['mine_x_sheet.png'];
+const mineSheets=MINE_SHEETS.map(f=>{const im=new Image();im.onload=()=>{im.ok=true;};im.src=f;return im;});
 const mineBtn=document.getElementById('mine'),minePips=mineBtn?[...mineBtn.querySelectorAll('#minePips i')]:[];
 if(!MINES_ON&&mineBtn)mineBtn.style.display='none';
 au.loadAny('mineLay',MINE_LAY_SOUND,MINE_LAY_GAIN);au.loadAny('mineStuck',MINE_ALIEN_STUCK_SOUND,MINE_ALIEN_STUCK_GAIN);
@@ -3296,7 +3308,7 @@ function mineLay(){ // the MINE button / the M key
   if(minesFree()<=0)return false;
   const [x,y]=mineCarCenter(),gap=MINE_SIZE*Math.max(0,MINE_SPOT_FREE);
   for(const q of mines)if(Math.hypot(q.x-x,q.y-y)<gap)return false; // the spot is taken (no stacking)
-  mines.push({x,y,age:0,sheet:Math.floor(Math.random()*3),f0:Math.floor(Math.random()*MINE_FRAMES),held:false,t0:animT});
+  mines.push({x,y,age:0,sheet:Math.floor(Math.random()*mineSheets.length),f0:Math.floor(Math.random()*MINE_FRAMES),held:false,t0:animT});
   if(au.has('mineLay'))au.sample('mineLay');
   dbg('mineLay',mines.length+' down at '+x+','+y);return true;}
 
@@ -3344,6 +3356,7 @@ function mineTick(){ // once per game step while the board is running (not while
     for(let k=0;k<mines.length;k++){const q=mines[k];if(q.held)continue;
       if(!mineTouchesSquare(q,e.x,e.y,masks?masks[e.d]:null))continue;
       m.vram[e.i]=0x21;m.ram[0x30]|=4;                            // the same hit marker the game's own missile (and every extra missile) leaves
+      mineLiftStart(e);                                           // v145: ... but it is lifted into the air over a jagged flash before it bursts (MINE KILL)
       mines.splice(k,1);if(MINE_KILL_COOLDOWN_SECONDS>0)mineCool.push(Math.round(MINE_KILL_COOLDOWN_SECONDS*60));
       dbg('mineKill','enemy at '+e.x+','+e.y);return;}}
 }
@@ -3377,8 +3390,167 @@ function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none
   if(!mineBtn||!MINES_ON)return;const free=Math.max(0,minesFree()),can=started&&free>0;
   if(mineBtn._f!==free||mineBtn._c!==can){mineBtn._f=free;mineBtn._c=can;mineBtn.classList.toggle('ready',can);
     minePips.forEach((p,k)=>p.classList.toggle('lit',started&&k<free));}}
-window.__mines={get mines(){return mines;},get stuck(){return mineStuck;},mineLay,minesClear};
+// ---- v145: THE MINE KILL - lifted into the air over a jagged flash, then a quick burst ----
+// An enemy that sets off a mine is still destroyed at once, exactly as before (the game scores it and takes it off the board on that frame).
+// What you SEE is new: from our bird's-eye view it is blown straight up - it grows (it is coming toward us) while a jagged yellow-orange flash
+// bursts out under it - and then it explodes in its usual burst, played faster so the whole kill is over within MINE_KILL_TOTAL_MS.
+// (No shatter frames: the lift takes their place.) Missile kills are not touched.
+// Its own sound: sounds/mine_kill.wav (or .m4a / .mp3), played the instant the mine goes off, in place of the usual enemy-hit sound.
+// Until that file exists, the usual enemy-hit sound plays instead - at the moment it bursts, after the lift.
+const MINE_KILL_LIFT_MS=300;               // how long the enemy rises before it bursts. ↑ a slower, higher-seeming lift
+const MINE_KILL_LIFT_SCALE=2.0;            // how big it has grown when it bursts (1 = not lifted at all). ↑ higher in the air
+const MINE_KILL_LIFT_SPIN=0.15;            // turns it makes while rising (0 = none, 0.5 = half a turn). ↑ more of a tumble
+const MINE_KILL_TOTAL_MS=950;              // the whole kill - lift and burst, to the last block faded - within this. The burst is sped up to fit
+                                           //   (the usual burst takes about 1.9 s to fade: here it runs about 3 times as fast). ↑ a slower burst
+const MINE_KILL_FLASH_SIZE=16;             // the flash's widest reach, game pixels (an enemy is 8, a mine 5). ↑ a bigger blast
+const MINE_KILL_FLASH_POINTS=11;           // its spikes. ↑ more, finer jags
+const MINE_KILL_FLASH_MS=330;              // how long the flash lasts, from the moment the mine goes off. ↑ longer
+const MINE_KILL_FLASH_FLICKER_MS=40;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
+const MINE_KILL_FLASH_COLORS=['#FFF8B0','#FFC21A','#FF6A00']; // the flash: center, middle, tips (yellow to orange)
+const MINE_KILL_SOUND=['sounds/mine_kill.wav','sounds/mine_kill.m4a','sounds/mine_kill.mp3'];
+const MINE_KILL_GAIN=1.0;                  // its volume. ↑ louder
+au.loadAny('mineKill',MINE_KILL_SOUND,MINE_KILL_GAIN);
+let mineLifts=[],mineLiftN=0; // {x, y: center (overlay game pixels), d: the way it faced, t0: animT, id, matched: its burst has been set up, owe: the hit sound still to play}
+function mineLiftStart(e){
+  const own=au.has('mineKill');au.swallowHit(); // the usual hit sound, which the game and the burst scan are about to ask for on this frame, is skipped
+  if(own)au.sample('mineKill');
+  mineLifts.push({x:e.x+4,y:e.y+4,d:e.d,t0:animT,id:++mineLiftN,matched:false,owe:!own});dbg('mineLift',(own?'mine_kill sound':'hit sound after the lift'));}
+function mineLiftMatch(x,y){for(const q of mineLifts)if(!q.matched&&Math.abs(q.x-x)<6&&Math.abs(q.y-y)<6){q.matched=true;return true;}return false;} // enemyBoomScan: is this burst a mine kill?
+const mineBurstSpeed=()=>Math.max(1,eexLifeS()/Math.max(0.1,(MINE_KILL_TOTAL_MS-MINE_KILL_LIFT_MS)/1000));
+function mineLiftTick(){ // once per game step
+  for(let k=mineLifts.length-1;k>=0;k--){const q=mineLifts[k],ms=animT-q.t0;
+    if(q.owe&&ms>=MINE_KILL_LIFT_MS){q.owe=false;au.enemyHit();}                    // no mine_kill sound: the usual one, as it bursts
+    if(ms>Math.max(MINE_KILL_LIFT_MS,MINE_KILL_FLASH_MS)+50)mineLifts.splice(k,1);}}
+const mkHash=(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x);};
+function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everything that moves
+  if(!mineLifts.length)return;
+  if(!enemySpr)buildEnemySprites();
+  const src=(redMode&&enemyRedSrc)?enemyRedSrc:enemySrc,C=MINE_KILL_FLASH_COLORS,n=Math.max(3,MINE_KILL_FLASH_POINTS);
+  fx.save();fx.setTransform(1,0,0,1,0,0);fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
+  for(const q of mineLifts){const ms=animT-q.t0;if(ms<0||ms>=MINE_KILL_FLASH_MS)continue; // the flash, under the enemy
+    const u=ms/MINE_KILL_FLASH_MS,grow=Math.min(1,u/0.2),X=q.x*FXS,Y=q.y*FXS,R=MINE_KILL_FLASH_SIZE/2*FXS*(0.3+0.7*grow),seed=Math.floor(animT/MINE_KILL_FLASH_FLICKER_MS);
+    fx.globalAlpha=u<0.45?1:Math.max(0,1-(u-0.45)/0.55);
+    const g=fx.createRadialGradient(X,Y,0,X,Y,R);g.addColorStop(0,C[0]);g.addColorStop(0.45,C[1]);g.addColorStop(1,C[2]);fx.fillStyle=g;
+    fx.beginPath();const a0=mkHash(seed,q.id)*Math.PI*2;
+    for(let i=0;i<2*n;i++){const a=a0+i/(2*n)*Math.PI*2,r=i&1?R*(0.28+0.22*mkHash(seed+i,q.id+7)):R*(0.7+0.3*mkHash(seed+i,q.id));
+      if(i)fx.lineTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);else fx.moveTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);}
+    fx.closePath();fx.fill();}
+  fx.globalAlpha=1;
+  if(src&&src.length)for(const q of mineLifts){const ms=animT-q.t0;if(ms<0||ms>=MINE_KILL_LIFT_MS)continue; // the enemy, rising
+    const u=ms/MINE_KILL_LIFT_MS,e=1-(1-u)*(1-u),sc=1+(MINE_KILL_LIFT_SCALE-1)*e;
+    const S=8*FXS*(1+2*enemyPad)*sc,fr=((animT/ENEMY_FRAME_MS)|0)%src.length;
+    fx.setTransform(1,0,0,1,q.x*FXS,q.y*FXS);fx.rotate([Math.PI,0,-Math.PI/2,Math.PI/2][q.d]+MINE_KILL_LIFT_SPIN*Math.PI*2*e);
+    fx.drawImage(src[fr],-S/2,-S/2,S,S);}
+  fx.restore();}
+window.__mines={get mines(){return mines;},get lifts(){return mineLifts;},get stuck(){return mineStuck;},mineLay,minesClear};
 // ==================== END MINES ====================
+//
+// ==================== v145: THE FOUR-WAY PILL ====================
+// Self-contained, like MINES. (Outside this block: pillRunStart() / pillTick() / mineLiftTick() in step(), drawPill() and drawFourWayBlink() in
+// drawFx(), one line in ghostStep() that fires the extra directions, and runLive with the Hyperspace wait.)
+// A color-cycling smiley "pill" (pill_sheet.png: the owner's 2576 x 2576 sheet of 8 x 8 = 64 frames, each cropped to the pill and made 96 x 96)
+// now and then appears on the road. Drive over it and for FOUR_WAY_SECONDS every shot the starbuggy fires goes out four ways at once - ahead,
+// both sides and behind - instead of only ahead. In its last FOUR_WAY_WARN_SECONDS the starbuggy blinks white, so you know it is ending.
+// Shots to the sides only fly where the road is open that way (at a crossing); toward a building they are not fired at all.
+// It grants NO protection: anything that touches the starbuggy still kills it, four-way fire or not.
+// The extra shots are the game's "extra missiles": they destroy red enemies, but - like every extra missile - not the Spectar (the alien); only
+// the game's own single missile can kill him, as before.
+// WHEN A PILL APPEARS - counted per "run" of a screen: a run starts when a starbuggy starts on a board (a new screen, OR the same screen again
+// after a starbuggy was lost - that counts as a completely new run: nothing carries over, neither the waits nor the count). Within a run:
+//  - nothing until the board has been in play PILL_FIRST_AFTER_SECONDS, plus a random 0..PILL_FIRST_SPREAD_SECONDS;
+//  - and only on PILL_CHANCE_PER_RUN of runs at all (the rest get none), so it stays rare;
+//  - after a pill (taken, or gone unused), at least PILL_GAP_SECONDS (+ a random 0..PILL_GAP_SPREAD_SECONDS) before the next;
+//  - at most PILL_MAX_PER_RUN pills in a run.
+// "In play" time stops during every hold (Hyperspace, a kill pause, a death) and on the screens between boards.
+// It appears on open road (never on a building), at least PILL_MIN_DISTANCE from the starbuggy and clear of mines and enemies.
+// Four-way fire ends early if the starbuggy is lost or the screen is cleared.
+const PILL_ON=true;                        // false: no pills at all (the game plays exactly as v144)
+const PILL_FIRST_AFTER_SECONDS=6;          // the earliest a pill can come in a run, in seconds of play. ↑ later. (Measured: an all-out first screen
+                                           //   can be cleared in about 10 s, so much more than this and the pill would hardly ever be seen)
+const PILL_FIRST_SPREAD_SECONDS=10;        // ... plus a random 0 to this many seconds, so its moment can't be predicted. ↑ less predictable
+const PILL_CHANCE_PER_RUN=0.5;             // the share of runs that get a pill at all: 0.5 = about half. ↓ rarer, 1 = every run (if it lasts long enough)
+const PILL_GAP_SECONDS=20;                 // after a pill, at least this long before another in the same run. ↑ a longer gap
+const PILL_GAP_SPREAD_SECONDS=15;          // ... plus a random 0 to this many seconds
+const PILL_MAX_PER_RUN=2;                  // at most this many pills in one run. 0 = no limit
+const PILL_STAY_SECONDS=10;                // how long a pill waits on the road, its white warning flashes included. ↑ more time to reach it
+const PILL_WARN_SECONDS=2.0;               // the last this-many seconds it flashes white before it vanishes. ↑ an earlier warning
+const PILL_WARN_FLASHES=4;                 // how many white flashes in that time
+const PILL_WARN_COLOR='#FFFFFF';
+const PILL_SIZE=6.5;                       // its diameter in game pixels: bigger than a mine (MINE_SIZE 5), smaller than the starbuggy (8). The road
+                                           //   is 10 wide, so a pill leaves 1.75 of road showing on each side. ↑ bigger (above 8 it would touch the buildings)
+const PILL_COLOR_FPS=30;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
+const PILL_POP_SECONDS=0.25;               // it grows from nothing to full size in this time as it appears. 0 = it just appears
+const PILL_MIN_DISTANCE=40;                // never closer to the starbuggy than this, game pixels (the board is 240 wide). ↑ farther away
+const FOUR_WAY_SECONDS=15;                 // how long four-way fire lasts, its white blinks included. ↑ longer
+const FOUR_WAY_WARN_SECONDS=2.0;           // in its last this-many seconds the starbuggy blinks white. ↑ an earlier warning
+const FOUR_WAY_WARN_BLINKS=4;              // how many white blinks in that time
+const PILL_SOUNDS={pillAppear:['sounds/pill_appear.wav','sounds/pill_appear.m4a','sounds/pill_appear.mp3'],  // optional files: each plays
+                   pillTake:['sounds/pill_take.wav','sounds/pill_take.m4a','sounds/pill_take.mp3'],        //   only if it exists in sounds/
+                   pillGone:['sounds/pill_gone.wav','sounds/pill_gone.m4a','sounds/pill_gone.mp3'],        //   (pillGone: it vanished untaken)
+                   fourWayEnd:['sounds/four_way_end.wav','sounds/four_way_end.m4a','sounds/four_way_end.mp3']}; // four-way fire has run out
+const PILL_GAIN=1.0;                       // their volume. ↑ louder
+const PILL_FRAMES=64,PILL_COLS=8,PILL_CELL=96;
+const pillImg=new Image();pillImg.onload=()=>{pillImg.ok=true;};pillImg.src='pill_sheet.png';
+for(const k in PILL_SOUNDS)au.loadAny(k,PILL_SOUNDS[k],PILL_GAIN);
+const pillSnd=k=>{if(au.has(k))au.sample(k);};
+let pill=null,fourLeft=0,pillPlay=0,pillDue=-1,pillCount=0; // pill: {x, y (center, overlay game pixels), age, t0, f0}. pillPlay: frames in play this run
+const pillLifeF=()=>Math.round(PILL_STAY_SECONDS*60),pillWarnF=()=>Math.round(Math.min(PILL_WARN_SECONDS,PILL_STAY_SECONDS)*60);
+const fourLifeF=()=>Math.round(FOUR_WAY_SECONDS*60),fourWarnF=()=>Math.round(Math.min(FOUR_WAY_WARN_SECONDS,FOUR_WAY_SECONDS)*60);
+const pillSchedule=(base,spread)=>pillPlay+Math.round((base+Math.random()*spread)*60);
+function pillRunStart(){ // a starbuggy starts on a board: a fresh run, nothing carried over
+  pill=null;fourLeft=0;pillCount=0;pillPlay=0;
+  pillDue=PILL_ON&&Math.random()<PILL_CHANCE_PER_RUN?pillSchedule(PILL_FIRST_AFTER_SECONDS,PILL_FIRST_SPREAD_SECONDS):-1;
+  dbg('pillRun',pillDue<0?'no pill this run':'first pill due at '+(pillDue/60).toFixed(1)+' s');}
+function pillSpot(){ // a random open-road spot: on a lane's center line, away from the starbuggy, the mines and the enemies
+  const [cx,cy]=mineCarCenter(),en=mineEnemies().map(e=>[e.x+4,e.y+4]),v=m.vram,c0=[];
+  if(specOut&&specOut()&&specPos)en.push([specPos.x-4,specPos.y+4]);
+  for(let r=3;r<=30;r++)for(let c=2;c<=29;c++){
+    if(r%3!==0&&c%3!==2)continue;            // lanes: every third row and every third column (the crossings and the road between them)
+    if(v[r*32+c]!==0x20)continue;            // open road only - never a building, an enemy or the Spectar
+    const x=8*c-4,y=8*r+4;                   // its center, where the starbuggy's center would be
+    if(Math.hypot(x-cx,y-cy)<PILL_MIN_DISTANCE)continue;
+    if(mines.some(q=>Math.hypot(q.x-x,q.y-y)<MINE_SIZE+PILL_SIZE))continue;
+    if(en.some(([ex,ey])=>Math.hypot(ex-x,ey-y)<14))continue;
+    c0.push([x,y]);}
+  return c0.length?c0[Math.floor(Math.random()*c0.length)]:null;}
+function pillEnd(why){if(pill){dbg('pillEnd',why);pill=null;}}
+function pillTick(){ // once per game step while the board is not held still
+  if(!PILL_ON)return;
+  const pc=m.mol&15;
+  if(!started||!alive()||m.ram[0xc1]===0||m.ram[0xb1]===0||(pc>=8&&pc<=14)){if(fourLeft>0)fourLeft=0;pillEnd('off');return;} // lost, cleared, between screens
+  pillPlay++;
+  if(fourLeft>0&&--fourLeft===0){pillSnd('fourWayEnd');dbg('fourWayEnd');}
+  if(pill){pill.age++;
+    const [cx,cy]=mineCarCenter(),R=PILL_SIZE/2,nx=Math.max(cx-4,Math.min(pill.x,cx+4)),ny=Math.max(cy-4,Math.min(pill.y,cy+4)); // the starbuggy's square
+    if(Math.hypot(nx-pill.x,ny-pill.y)<=R){pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
+      pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
+    else if(pill.age>=pillLifeF()){pill=null;pillSnd('pillGone');dbg('pillGone');
+      pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
+    return;}
+  if(pillDue>=0&&pillPlay>=pillDue&&!fourLeft){const sp=pillSpot();
+    if(sp){pill={x:sp[0],y:sp[1],age:0,t0:animT,f0:Math.floor(Math.random()*PILL_FRAMES)};pillCount++;pillDue=-1;pillSnd('pillAppear');dbg('pillAppear',sp.join(','));}
+    else pillDue=pillPlay+30;}} // nowhere suitable just now: try again in half a second
+function fourWayVolley(px,py){ // ghostStep: a shot has just gone out ahead - send one each other way the road is open
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(dx===headX&&dy===headY)continue;
+    const x=px+dx*8,y=py+dy*8,col=((255-x)>>3)-2,row=((255-y)>>3)-1;if(row<0||row>31||col<0||col>31)continue;
+    const t=m.vram[row*32+col];if(!(t===0x20||t===0x21||isEnemy(t)))continue; // a building that way: no shot
+    const g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol(),four:true};g.col=MCOL[g.art];ghosts.push(g);}}
+function drawPill(){ // with the overlay at 1:1 canvas pixels, on the road (under everything that moves)
+  if(!pill)return;let x=pill.x,y=pill.y;if(warpFrameNow()>=0){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];}
+  const pop=PILL_POP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_POP_SECONDS):1,D=PILL_SIZE*FXS*(1-(1-pop)*(1-pop)),X=x*FXS,Y=y*FXS;
+  const left=pillLifeF()-pill.age,warnF=pillWarnF();
+  if(left<=warnF&&warnF>0){const per=warnF/Math.max(1,PILL_WARN_FLASHES);if(((warnF-left)%per)<per/2){fx.fillStyle=PILL_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}}
+  if(!pillImg.ok){fx.fillStyle='#ffe040';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}
+  const f=(pill.f0+Math.floor(animT/1000*PILL_COLOR_FPS))%PILL_FRAMES;
+  fx.save();fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
+  fx.drawImage(pillImg,(f%PILL_COLS)*PILL_CELL,Math.floor(f/PILL_COLS)*PILL_CELL,PILL_CELL,PILL_CELL,X-D/2,Y-D/2,D,D);fx.restore();}
+function drawFourWayBlink(){ // the starbuggy blinks white as four-way fire runs out
+  if(fourLeft<=0||!alive()||frozen||m.hideP)return;const warnF=fourWarnF();if(fourLeft>warnF||warnF<=0)return;
+  const per=warnF/Math.max(1,FOUR_WAY_WARN_BLINKS);if(((warnF-fourLeft)%per)>=per/2)return;
+  const pc=m.mol&15;if(pc>3)return;const w=blinkSprite(pc,8*FXS);if(w){fx.setTransform(1,0,0,1,0,0);fx.drawImage(w,(224-m.s1x)*FXS,(240-m.s1y)*FXS);}}
+window.__pill={get pill(){return pill;},get fourLeft(){return fourLeft;},get due(){return pillDue;},get play(){return pillPlay;},get count(){return pillCount;},
+  force(){pillDue=pillPlay;},four(s){fourLeft=Math.round((s||FOUR_WAY_SECONDS)*60);}};
+// ==================== END FOUR-WAY PILL ====================
 // 
 // 
 //            ---------- main loop ----------
@@ -3466,7 +3638,11 @@ au.romHitOK=()=>frameNo-romB1Drop<=ROM_HIT_WINDOW;
 function step(){
   if(DBG_LOG)dbgFrame=frameNo;
   playerExplosionTick();enemyBoomTick();m.noBlocky=PLAYER_EXPLOSION_HIDE_GAME_BLOCKS;
-  if(cd>0)cd--;
+  // v145 (the owner): the Hyperspace wait counts down only while the board is really in play - not on GET READY, bonus or game over screens,
+  // not during a death or any other hold - and it is ready again the moment a starbuggy starts on a board: a new screen, or the same
+  // screen again after one is lost.
+  {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();}runLive=live;}
+  if(cd>0&&started&&alive()&&!frozen)cd--;
   freeDuck();ohmCheck();locoCheck();
   if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
     else if(frozen.type==='death'){const z=frozen; 
@@ -3499,6 +3675,7 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
+  mineLiftTick();if(!frozen)pillTick(); // v145: the mine-kill lift's timing; the four-way pill
   if(!frozen)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
