@@ -1001,7 +1001,7 @@ function moveGhost(g){ // advance one extra missile; returns false when it is sp
     const a=row*32+col,t=m.vram[a];
     if(t===0x20||t===0x21)continue;
     if(isEnemy(t)){m.vram[a]=0x21;m.ram[0x30]|=4;} // same hit marker the game's own missile leaves
-    else if(t>=0xC0&&t<0xE0&&ALIEN_EXTRA_MISSILES_HIT&&specOut()){m.vram[a]=0x21;m.ram[0x30]|=4;alienKilled(g.four?'four-way shot':'extra missile');} // v148: the alien too (ALIEN)
+    else if(t>=0xC0&&t<0xE0&&ALIEN_EXTRA_MISSILES_HIT&&specOut()){if(alienHit(g.four?'four-way shot':'extra missile',-g.dx,-g.dy)){m.vram[a]=0x21;m.ram[0x30]|=4;alienKilled('extra missile');}} // v148/v156: the alien too (ALIEN)
     g.dead=true;return false;}
   return true;
 }
@@ -1032,7 +1032,7 @@ function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile 
     else if(gameWait<=0&&due(0)){gameWait=0;
       const dx=headX,dy=headY,g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol()};g.col=MCOL[g.art];
       ghosts.push(g);lead=g;beat=0;if(--pend.left<=0&&!m.inp.fire)pend=null;ev=2;}}
-  if(ev&&fourLeft>0)fourWayVolley(px,py); // v145: FOUR-WAY PILL - the same shot goes out to the sides and behind too
+  if(fourLeft>0&&btn&&alive())fourWayStreams(px,py); // v145/v156: FOUR-WAY PILL - a full stream to the sides and behind too
   m.fireMask=started&&alive()&&!(fresh||gameWait>0); // what the game sees of the FIRE button on the next frame
   ghosts=ghosts.filter(moveGhost);
   return ev;
@@ -1673,7 +1673,7 @@ const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.05; // ↓ SMALLER = a harder, faster ope
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
 const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.3333333333333333333333333333333333;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
                                             //   1.13 = the same amount of color as the squares had. ↑ bigger drops. ↓ smaller.
-const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=120, SPECTAR_BLOOD_SPLAT_MAX_NUMBER=240; // how many splats land on the glass: a random number between these two
+const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=260, SPECTAR_BLOOD_SPLAT_MAX_NUMBER=420; // how many splats land on the glass: a random number between these two (v156: more; was 120-240)
 const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=25;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
 const SPECTAR_BLOOD_SPLAT_OPACITY=0.85;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
 const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.25;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
@@ -1691,25 +1691,32 @@ const SPECTAR_BLOOD_SPLAT_MIN_GAP_MS=30;    // v134: no two splats hit the glass
 const SPECTAR_BLOOD_SPLAT_WHOLE_BOARD=true;     // true = splats land anywhere on the board; false = near the creature, as before v140 (20-90 game pixels from it)
 const SPECTAR_BLOOD_GONE_BY_SCREAM_END=true;    // true = every splat has run and dried before the death scream ends (the board unfreezes then); anything still
                                                 //   on the glass at that moment fades out in SPECTAR_BLOOD_LAST_FADE_MS. false = the old timing (LANDING_MS above)
-const SPECTAR_BLOOD_GONE_MARGIN_MS=100;         // ... and gone this many ms BEFORE the scream's end. ↑ dry sooner
+const SPECTAR_BLOOD_GONE_MARGIN_MS=0;           // ... and gone this many ms BEFORE the scream's end. v156: 0 - the last trickle fades out exactly as the scream ends
 const SPECTAR_BLOOD_LAST_FADE_MS=270;           // the quick fade for any splat still showing at the deadline
 const SPECTAR_BLOOD_NO_SCREAM_MS=6000;          // the deadline when no scream file is loaded
 const SPECTAR_BLOOD_SPLAT_LANDING_SHARE=0.875;    // the splats keep arriving through this share of the time until the deadline, at evenly random moments
                                                 //   (not bunched at the start), one at a time (MIN_GAP_MS apart, shortened if needed to fit them all in).
                                                 //   ↑ later arrivals (but their runs get shorter to finish in time). ↓ an earlier, denser shower
 const SPECTAR_BLOOD_MIN_RUN_S=0.5;              // the shortest run down the glass a splat gets, even a late one (seconds)
+// v156: the splats start landing the instant the burst begins; when they all start to run, they run right up to the deadline: each one's run
+// (and its drying) ends between SPECTAR_BLOOD_RUN_END_SHARE of the way there and the deadline itself, and the last of them dries away exactly
+// at the scream's end. The trickles are as wide as the dots they came from (they used to shrink to half), and run farther the longer they run.
+const SPECTAR_BLOOD_RUN_END_SHARE=0.75;          // the earliest a run may end, as a share of the time from the start of the drip to the deadline. ↑ all end closer together
+const SPECTAR_BLOOD_DRIP_WIDTH=0.95;             // a running drop's width as a share of its resting dot's (v147: about 0.35). ↑ wider
+const SPECTAR_BLOOD_STREAK_WIDTH=0.8;            // the trail it leaves, as a share of the drop's width (v147: 0.55). ↑ wider
+const SPECTAR_BLOOD_RUN_SPEED=8;                 // how far a run goes per second of running, game pixels (each one 1-1.8 times this). ↑ longer trails
 // ---- v147 (the owner): the drops fly off the SCREEN, not just off the board; the splats land DURING the burst and wait as dots ----
 // The flying drops are drawn on a layer over the whole page, so the far ones sail on past the edge of the board, over the margins and the header,
 // and off the edges of the device's screen (the drops always flew that far - up to about 370 board pixels - but vanished at the board's edge).
 // The splats now hit the glass only while the burst is flying, at random moments and anywhere on the board - a very fast outbreak of chicken pox.
 // Each one stays a round dot. When the burst is over (and the last splat has landed) they ALL start to run down the glass together, within
 // SPECTAR_BLOOD_DRIP_STAGGER_MS of each other, and must still be gone by the deadline (see GONE_BY_SCREAM_END above).
-const SPECTAR_BLOOD_OFF_SCREEN=true;            // true = the drops fly over the whole screen. false = they stop at the board's edge, as before v147
+const SPECTAR_BLOOD_OFF_SCREEN=false;           // v156: false (the owner) - the drops are seen only over the board; each one stops being worked on the moment it leaves it
 const SPECTAR_BLOOD_LAND_DURING_BURST=true;     // true = the v147 timing above. false = v140's (they land over most of the scream, each running soon after)
 const SPECTAR_BLOOD_LAND_SHARE=0.9;             // (v147 timing) the splats land within this share of the burst's time (SPECTAR_BLOOD_TOTAL_MS). ↓ a quicker outbreak
 const SPECTAR_BLOOD_DRIP_STAGGER_MS=200;        // once the dripping starts, each splat starts within this many ms of the others (0 = all at the same instant)
-const SPECTAR_BLOOD_SPLAT_MIN_RADIUS=1.5;       // the smallest splat (radius, board pixels) ...
-const SPECTAR_BLOOD_SPLAT_MAX_RADIUS=2.75;      // ... and the largest; each is a random size between. (Before v147: 1-3.5, some tiny, some huge)
+const SPECTAR_BLOOD_SPLAT_MIN_RADIUS=1.2;       // the smallest splat (radius, board pixels) ...
+const SPECTAR_BLOOD_SPLAT_MAX_RADIUS=3.6;       // ... and the largest (v156: three times the smallest); each is a random size between
 // The colors, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLORS, in the CYCLOPS block).
 const SPECTAR_BLOOD_COLORS={
   splash:      [214,4,0],    // the brief splash at the creature
@@ -1726,6 +1733,10 @@ function bloodBurst(x,y){const d=[];
   const C=cyclopsBloodColors()||SPECTAR_BLOOD_COLORS; /* CYCLOPS hook (3 of 3): if the cyclops block is removed, make this just SPECTAR_BLOOD_COLORS */
   for(let i=0;i<SPECTAR_BLOOD_DROP_NUMBER;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
     d.push({a:Math.cos(a)*A,b:Math.sin(a)*A,s:Math.random()<0.2?3:2,h:Math.random()});}
+  { // v156: when each drop leaves the board (it moves straight out, ever slower) - from then on it is never worked on again
+    const S=SPECTAR_BLOOD_SLOWDOWN_SECONDS,T=SPECTAR_BLOOD_TOTAL_MS/1000;
+    for(const p of d){let g=Infinity;if(p.a>0)g=Math.min(g,(242-x)/p.a);else if(p.a<0)g=Math.min(g,(-2-x)/p.a);if(p.b>0)g=Math.min(g,(258-y)/p.b);else if(p.b<0)g=Math.min(g,(-2-y)/p.b);
+      p.ex=g===Infinity?T:Math.min(T,S*(Math.exp(g)-1));}}
   blood={x,y,t0:animT,d,C};
   const n=SPECTAR_BLOOD_SPLAT_MIN_NUMBER+Math.floor(Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_NUMBER-SPECTAR_BLOOD_SPLAT_MIN_NUMBER+1));
   // v140: the deadline - the death scream's length (its file; the board stays frozen until it ends), less the margin
@@ -1734,7 +1745,7 @@ function bloodBurst(x,y){const d=[];
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=20+70*Math.random(); // where along the spray it hits the glass
     const wx=8+Math.random()*224,wy=26+Math.random()*222; // v140: anywhere on the board (inside the pink border, below the header display)
     splats.push({x:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wx:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wy:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
-      t0:animT+80+(landEnd?Math.random()*(landEnd-80):Math.pow(Math.random(),1.6)*SPECTAR_BLOOD_SPLAT_LANDING_MS), // v140: evenly random up to landEnd; before v140, bunched early over LANDING_MS
+      t0:animT+(SPECTAR_BLOOD_LAND_DURING_BURST?0:80)+(landEnd?Math.random()*(landEnd-(SPECTAR_BLOOD_LAND_DURING_BURST?0:80)):Math.pow(Math.random(),1.6)*SPECTAR_BLOOD_SPLAT_LANDING_MS), // v140: evenly random up to landEnd; before v140, bunched early over LANDING_MS
       die:dead?animT+dead:Infinity,       // v140: gone by then (see drawSplats)
       r:SPECTAR_BLOOD_LAND_DURING_BURST?SPECTAR_BLOOD_SPLAT_MIN_RADIUS+Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_RADIUS-SPECTAR_BLOOD_SPLAT_MIN_RADIUS):1+Math.random()*2.5, // drop size (radius), board pixels
       wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
@@ -1746,7 +1757,11 @@ function bloodBurst(x,y){const d=[];
   if(SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v147: every splat waits, a round dot, until the burst is over and the last one has landed
     const drip=Math.max(mine[mine.length-1].t0,animT+SPECTAR_BLOOD_TOTAL_MS);
     for(const q of mine){q.wait=Math.max(0.05,(drip+Math.random()*SPECTAR_BLOOD_DRIP_STAGGER_MS-q.t0)/1000);q.dot=true;}}
-  if(dead)for(const q of mine){ // v140: fit each splat's sit + run + drying (0.375 s) before the deadline: a late one runs a shorter way, for a shorter time
+  if(dead&&SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v156: every run reaches toward the deadline; the longest ends exactly on it
+    let far=null;for(const q of mine){const W=(q.die-q.t0)/1000-q.wait-0.375;q.run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,W*(SPECTAR_BLOOD_RUN_END_SHARE+(1-SPECTAR_BLOOD_RUN_END_SHARE)*Math.random()));
+      q.len=SPECTAR_BLOOD_RUN_SPEED*q.run*(1+Math.random()*0.8);if(!far||W>far.W){far=q;far.W=W;}}
+    if(far)far.run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,far.W);}
+  else if(dead)for(const q of mine){ // v140: fit each splat's sit + run + drying (0.375 s) before the deadline: a late one runs a shorter way, for a shorter time
     const left=(q.die-q.t0)/1000-0.375;if(q.wait+q.run>left){const run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,left-q.wait);q.len*=Math.min(1,run/q.run);q.run=run;if(q.wait+q.run>left)q.wait=Math.max(0.08,left-q.run);}}}}
 // v147: the full-screen layer the flying drops are drawn on (SPECTAR_BLOOD_OFF_SCREEN): over the whole page, under the white hit flash
 const bloodFS=document.createElement('canvas');bloodFS.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483000;display:none';
@@ -1766,7 +1781,8 @@ function drawBlood(){ // with the overlay scaled to board pixels
   const B=C.dropBright,K=C.dropDark,col=age=>`rgba(${Math.round(B[0]+(K[0]-B[0])*age)},${Math.round(B[1]+(K[1]-B[1])*age)},${Math.round(B[2]+(K[2]-B[2])*age)},${fade})`;
   if(SPECTAR_BLOOD_ROUND_DROPS){ // v125: round drops. Grouped into 16 shades (bright -> dark), each shade drawn as one shape, so 3000 circles cost 16 fills
     const N=16,paths=[];for(let k=0;k<N;k++)paths.push(new Path2D());const D=SPECTAR_BLOOD_ROUND_DROP_SIZE/2;
-    for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue;
+    if(!SPECTAR_BLOOD_OFF_SCREEN&&((blood.cull=(blood.cull||0)+1)%15===0))blood.d=blood.d.filter(p=>t<p.ex); // v156: drop the ones that have left, for good
+    for(const p of blood.d){if(!SPECTAR_BLOOD_OFF_SCREEN&&t>=p.ex)continue;const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue;
       const age=Math.min(1,t/1.6+p.h*0.2),r=p.s*D,P=paths[Math.min(N-1,Math.floor(age*N))]; // 0 = just left, 1 = fully darkened
       P.moveTo(x+r,y);P.arc(x,y,r,0,Math.PI*2);}
     for(let k=0;k<N;k++){fx.fillStyle=col((k+0.5)/N);fx.fill(paths[k]);}
@@ -1783,12 +1799,14 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
   for(const q of splats){const t=(animT-q.t0)/1000;if(t<0)continue;const C=q.C;
     const grow=Math.min(1,t/0.06),k=t<q.wait?0:Math.min(1,(t-q.wait)/q.run),ease=k*k*(3-2*k); // splat in 60 ms; run: slow start, steady, easing to a stop
     const end=t-q.wait-q.run,a=(C.splatOpacity??SPECTAR_BLOOD_SPLAT_OPACITY)*(end>0?Math.max(0,1-end/0.375):1)*(animT>q.die?Math.max(0,1-(animT-q.die)/SPECTAR_BLOOD_LAST_FADE_MS):1); // dries up over the last 0.35 s; v140: x the deadline fade. (C.splatOpacity: the cyclops's own, v124)
-    const dy=q.len*ease,r=q.r*(0.55+0.45*grow)*(1-0.35*k);                                    // gets smaller as it leaves a trail behind
-    if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,rgba(C.streakTop,0));gr.addColorStop(1,rgba(C.streakBottom,a*0.75));
+    const dr=q.dot?1-(1-SPECTAR_BLOOD_DRIP_WIDTH)*k:1-0.35*k; // v156: a v147 dot keeps (nearly) its size as it runs
+    const dy=q.len*ease,r=q.r*(0.55+0.45*grow)*dr;                                    // gets smaller as it leaves a trail behind
+    if(dy>0.3){const tw=r*(q.dot?SPECTAR_BLOOD_STREAK_WIDTH*2*Math.max(0.5,SPECTAR_BLOOD_SPLAT_HEAD_WIDTH):0.55);const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,rgba(C.streakTop,0));gr.addColorStop(1,rgba(C.streakBottom,a*0.75));
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
     // a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
     const dt=q.dot?Math.min(1,Math.max(0,(t-q.wait)/0.15)):1; // v147: a round dot until it starts to run, then a teardrop within 0.15 s
-    const hx=q.x,hy=q.y+dy,rw=r*(1-dt+dt*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH),L=r*(1-dt+dt*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k)); // head radius, tail length above the head's center
+    const hw=q.dot?Math.max(SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,0.85):SPECTAR_BLOOD_SPLAT_HEAD_WIDTH; // v156: the running head stays nearly round
+    const hx=q.x,hy=q.y+dy,rw=r*(1-dt+dt*hw),L=r*(1-dt+dt*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k)); // head radius, tail length above the head's center
     fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
     fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
@@ -1979,7 +1997,7 @@ function drawFx(){
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
   if(m.hiEnemies)drawEnemies();
-  if(m.hiSpec)mineStuckDraw(drawSpectar); // v144: = drawSpectar(), with the tugging while he is stuck on a mine
+  if(m.hiSpec)alienKnockDraw(()=>mineStuckDraw(drawSpectar)); // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
   drawMissiles();
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
@@ -3453,14 +3471,14 @@ function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none
 // (No shatter frames: the lift takes their place.) Missile kills are not touched.
 // Its own sound: sounds/mine_kill.wav (or .m4a / .mp3), played the instant the mine goes off, in place of the usual enemy-hit sound.
 // Until that file exists, the usual enemy-hit sound plays instead - at the moment it bursts, after the lift.
-const MINE_KILL_LIFT_MS=300;               // how long the enemy rises before it bursts. ↑ a slower, higher-seeming lift
-const MINE_KILL_LIFT_SCALE=2.0;            // how big it has grown when it bursts (1 = not lifted at all). ↑ higher in the air
-const MINE_KILL_LIFT_SPIN=0.15;            // turns it makes while rising (0 = none, 0.5 = half a turn). ↑ more of a tumble
-const MINE_KILL_TOTAL_MS=950;              // the whole kill - lift and burst, to the last block faded - within this. The burst is sped up to fit
-                                           //   (the usual burst takes about 1.9 s to fade: here it runs about 3 times as fast). ↑ a slower burst
+const MINE_KILL_LIFT_MS=550;               // how long the enemy rises before it bursts. v156: 550 (was 300). ↑ a slower, higher-seeming lift
+const MINE_KILL_LIFT_SCALE=3.2;            // how big it has grown when it bursts (1 = not lifted at all). v156: 3.2 (was 2). ↑ higher in the air
+const MINE_KILL_LIFT_SPIN=0.6;             // turns it makes while rising (0 = none, 1 = a full turn). v156: 0.6 (was 0.15). ↑ more of a tumble
+const MINE_KILL_TOTAL_MS=1600;             // the whole kill - lift and burst, to the last block faded - within this; the burst is sped up to fit
+                                           //   (the usual burst takes about 1.9 s to fade: v156's 1600 runs it about 1.8 times as fast; v145's 950, 2.9). ↑ a slower burst
 const MINE_KILL_FLASH_SIZE=16;             // the flash's widest reach, game pixels (an enemy is 8, a mine 5). ↑ a bigger blast
 const MINE_KILL_FLASH_POINTS=11;           // its spikes. ↑ more, finer jags
-const MINE_KILL_FLASH_MS=330;              // how long the flash lasts, from the moment the mine goes off. ↑ longer
+const MINE_KILL_FLASH_MS=480;              // how long the flash lasts, from the moment the mine goes off. v156: 480 (was 330). ↑ longer
 const MINE_KILL_FLASH_FLICKER_MS=40;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
 const MINE_KILL_FLASH_COLORS=['#FFF8B0','#FFC21A','#FF6A00']; // the flash: center, middle, tips (yellow to orange)
 const MINE_KILL_SOUND=['sounds/mine_kill.wav','sounds/mine_kill.m4a','sounds/mine_kill.mp3'];
@@ -3586,7 +3604,14 @@ function pillTick(){ // once per game step while the board is not held still
   if(pillDue>=0&&pillPlay>=pillDue&&!fourLeft){const sp=pillSpot();
     if(sp){pill={x:sp[0],y:sp[1],age:0,t0:animT,f0:Math.floor(Math.random()*PILL_FRAMES)};pillCount++;pillDue=-1;pillSnd('pillAppear');dbg('pillAppear',sp.join(','));}
     else pillDue=pillPlay+30;}} // nowhere suitable just now: try again in half a second
-function fourWayVolley(px,py){ // ghostStep: a shot has just gone out ahead - send one each other way the road is open
+function fourWayStreams(px,py){ // v156: each other way the road is open gets its own stream, spaced exactly like the forward one
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(dx===headX&&dy===headY)continue;
+    const x=px+dx*8,y=py+dy*8,col=((255-x)>>3)-2,row=((255-y)>>3)-1;if(row<0||row>31||col<0||col>31)continue;
+    const t=m.vram[row*32+col];if(!(t===0x20||t===0x21||isEnemy(t)))continue; // a building that way: no shot
+    let near=Infinity;for(const g of ghosts)if(g.four&&g.dx===dx&&g.dy===dy&&!g.dead&&g.trav<near)near=g.trav; // how far the newest shot that way has flown
+    if(near<MISSILE_SPACING)continue; // not far enough out yet (measured along its own flight, so the car's driving does not bunch them)
+    const g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol(),four:true};g.col=MCOL[g.art];ghosts.push(g);}}
+function fourWayVolley(px,py){ // (v145-v155: one shot each way per forward shot - retired by fourWayStreams) // ghostStep: a shot has just gone out ahead - send one each other way the road is open
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(dx===headX&&dy===headY)continue;
     const x=px+dx*8,y=py+dy*8,col=((255-x)>>3)-2,row=((255-y)>>3)-1;if(row<0||row>31||col<0||col>31)continue;
     const t=m.vram[row*32+col];if(!(t===0x20||t===0x21||isEnemy(t)))continue; // a building that way: no shot
@@ -3640,6 +3665,27 @@ const ALIEN_TOP_CHASE=1;              // its aggression at the end of the build-
 const ALIEN_RAMP_SECONDS=30;          // seconds out of its nest (in play) to go from the start to the top. ↑ a slower build-up
 const ALIEN_RAMP_CURVE=1;             // 1 = a steady build-up. ↑ ABOVE 1 (1.5-3) = it stays mild longer, then turns fierce near the end.
                                       //   ↓ BELOW 1 (0.4-0.8) = it gets dangerous quickly, then creeps up to the top
+// ---- v156: he takes a beating before he dies ----
+// Each missile that hits him (the game's own or any extra one) is counted; the ALIEN_HITS_TO_KILL-th kills him (with all his death effects
+// and points, as before). Every hit before that: the missile is spent, he stops where he is, and is knocked back ONE click (ALIEN_KNOCK_PX)
+// and snaps straight back - every hit the same single click, never pushed further and further. He runs again ALIEN_HOLD_MS after the
+// last hit. His count stays with him until he dies (unless ALIEN_HEAL_AFTER_SECONDS is set), and starts at 0 for each new one.
+// (Also v156: a hit mark left in his cells by anything else - an extra missile's mark on a red enemy he then drives over - no longer
+// makes the 1980 code kill him as if he were a red enemy: no red-enemy points, no silent vanishing, and - the cause of screens
+// "cleared" with an enemy still on them - no taking one off the count of red enemies left.)
+const ALIEN_HITS_TO_KILL=25;         // missiles it takes to kill him. 1 = the first hit kills (v148-v155). ↑ tougher
+const ALIEN_KNOCK_PX=2;              // how far each hit knocks him back, in game pixels (2 = one "click", one step of his walk). ↑ a bigger jolt
+const ALIEN_KNOCK_MS=50;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
+const ALIEN_HOLD_MS=180;             // he stays stopped this long after the last hit, then runs on. ↑ he stays pinned longer by a stream
+const ALIEN_HEAL_AFTER_SECONDS=0;    // 0 = his hits never wear off. Otherwise: after this long without a hit, he loses one hit a second
+let alienHits=0,alienHitT=-1e9,alienKnock=null; // alienKnock: {dx, dy, t0} - the direction he was knocked
+function alienHit(how,dx,dy){ // a missile has hit him: true = this one kills him
+  alienHits++;alienHitT=animT;alienKnock={dx:dx||0,dy:dy||0,t0:animT};dbg('alienHit',alienHits+' of '+ALIEN_HITS_TO_KILL+' ('+how+')');
+  return alienHits>=Math.max(1,ALIEN_HITS_TO_KILL);}
+const alienHeld=()=>animT-alienHitT<ALIEN_HOLD_MS;
+function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
+  if(!alienKnock||animT-alienKnock.t0>=ALIEN_KNOCK_MS||!(alienKnock.dx||alienKnock.dy)){draw();return;}
+  fx.save();fx.translate(alienKnock.dx*ALIEN_KNOCK_PX*FXS,alienKnock.dy*ALIEN_KNOCK_PX*FXS);draw();fx.restore();}
 const ALIEN_BONUS_POINTS=[500,1000,2000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
 const ALIEN_BONUS_CHANCES=[70,25,5];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
 const ALIEN_BONUS_COLORS=['#FFFFFF','#FFD21A','#FF4DF0']; // the shown number's color for each
@@ -3661,6 +3707,12 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
   for(let k=0;k<ALIEN_BONUS_POINTS.length;k++){q-=Math.max(0,ALIEN_BONUS_CHANCES[k]||0);if(q<0)return k;}return 0;}
 {const H=m.cpu.hooks;
   H[0x2DEC]=c=>{alienKilled('game missile');return 'rts';}; // MissileTick's "Spectar killed" tail: ours now (retired)
+  // v156: MissileTick about to stamp its hit mark ($2DD0): on the alien and not his last hit -> the missile is spent, no mark, he is jolted
+  H[0x2DD0]=c=>{if(m.ram[0x03]<0xC0)return;const dx=m.ram[0x24],dy=m.ram[0x25],sx=Math.sign(dx<128?dx:dx-256),sy=Math.sign(dy<128?dy:dy-256);
+    if(alienHit('game missile',-sx,-sy))return; // (game coordinates run opposite to the screen's on both axes)                       // the killing hit: the 1980 code stamps it and $2DEC does the rest
+    m.ram[0x1A]|=0xF0;m.ram[0x31]=0;return 'rts';};                   // missile image off, missile free - nothing stamped
+  // v156: ObjHit ($2D51) for the alien (OB_FLAG b6): a stray hit mark in his cells - ignore it, he moves on (never the red-enemy death)
+  H[0x2D51]=c=>{if((m.ram[0x0D]&0x40)&&!(m.ram[0x0C]&0x80)){dbg('alienStrayMark');return 0x2D0F;}};
   // SpectarBonus ($1A12), after its "music off": OUR points. The 3 lane cells are still saved (the ROM puts them back after its pause), but no
   // "n00" is drawn there; the score gets our value directly; TEMP0 = 0 so the ROM's AddScore (retired, $2A52) adds nothing more.
   H[0x1A24]=c=>{const k=alienBonusPick(),v=ALIEN_BONUS_POINTS[k],p=c.x>=0x18?1:0,ad=m.ram[0x9B]|(m.ram[0x9C]<<8);
@@ -3668,16 +3720,19 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
     scoreCredit(p,v,'alien');m.ram[0x00]=0;
     const sp=specPos||(specDead&&specDead.x!=null?specDead:null);
     alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT};dbg('alienBonus',v+' points');return 0x1A58;};
+  // v156: SpectarTick ($3315, a move is due): while he is being hit he does not move (checked again next tick); else beast mode's speed, if on
+  H[0x3315]=c=>{if(alienHeld()){m.ram[0x0F]=0;return 0x332B;}if(ALIEN_BEAST_MODE)return alienSpeedHook(c);};
   if(ALIEN_BEAST_MODE){
     // SpectarTick: his move delay from the build-up (not from NSFIR). alienAcc carries the fraction, so the spacing averages the exact speed
-    H[0x3315]=c=>{const T=Math.max(1,alienRamp(ALIEN_START_TICKS_PER_MOVE,ALIEN_TOP_TICKS_PER_MOVE));alienAcc+=T;const n=Math.max(1,Math.floor(alienAcc));alienAcc-=n;c.a=n-1;return 0x3328;};
+    var alienSpeedHook=c=>{const T=Math.max(1,alienRamp(ALIEN_START_TICKS_PER_MOVE,ALIEN_TOP_TICKS_PER_MOVE));alienAcc+=T;const n=Math.max(1,Math.floor(alienAcc));alienAcc-=n;c.a=n-1;return 0x3328;};
     // TargNearCar, "far away" (OB_FLAG b6 = the alien): he hunts anyway with the build-up's chance; otherwise the 1980 rule carries on
     H[0x29D7]=c=>{if((m.ram[0x0D]&0x40)&&Math.random()<alienRamp(ALIEN_START_CHASE,ALIEN_TOP_CHASE)){m.ram[0x3E]|=0x80;return 'rts';}};
   }}
 let alienAge=0,alienAcc=0,alienWasOut=false; // alienAge: frames this alien has been out, in play
 function alienRamp(a,b){const u=Math.min(1,alienAge/Math.max(1,ALIEN_RAMP_SECONDS*60));return a+(b-a)*Math.pow(u,Math.max(0.05,ALIEN_RAMP_CURVE));}
 function alienTick(){ // once per game step while the board is not held still
-  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;}alienWasOut=out;if(out)alienAge++;}
+  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;alienHits=0;alienKnock=null;alienHitT=-1e9;}alienWasOut=out;if(out)alienAge++;
+  if(out&&ALIEN_HEAL_AFTER_SECONDS>0&&alienHits>0&&animT-alienHitT>ALIEN_HEAL_AFTER_SECONDS*1000&&alienAge%60===0)alienHits--;} // v156: his hits wear off
 function drawAlienBonus(){ // with the overlay at board pixels
   if(!alienBonus)return;const t=(animT-alienBonus.t0)/1000;if(t>ALIEN_BONUS_SHOW_SECONDS){alienBonus=null;return;}
   const k=alienBonus.k,pop=Math.min(1,t/0.12),sc=0.6+0.4*pop+0.08*Math.sin(Math.min(1,t/0.35)*Math.PI),fade=Math.min(1,(ALIEN_BONUS_SHOW_SECONDS-t)/0.3);
@@ -3719,7 +3774,9 @@ const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = a
                                        //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
                                        //   it sees you, and back when it loses you. false = every enemy red and flashing, as before v153.
                                        //   (The attract-mode demo always shows them red and flashing.)
-const RED_PATROL_LOOK='svg/enemy_patrol_B_thicker_red_ring_outline2x.svg'; // v155: B with its red outline about twice as thick (thickened inward
+const RED_PATROL_LOOK='svg/enemy_patrol_E_white_body_black_eye.svg'; // v156 (the owner: the red-rimmed ones looked terrible in play): plain white body,
+                                       //   red ring, white ring, black eye - no red outline. Also: svg/enemy_patrol_F_white_body_red_center.svg (red eye).
+                                       //   v154-v155's red-rimmed looks:
                                        //   only, so the outline's outer edge is unchanged; as drawn it was about 1 pixel on an iPad and vanished on small screens).
                                        //   The patrol picture (an SVG, drawn sharp at any size). The owner's four, as drawn:
                                        //   svg/enemy_patrol_A_slightly_thicker_red_ring.svg, svg/enemy_patrol_B_thicker_red_ring.svg,
