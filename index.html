@@ -1353,6 +1353,8 @@ let animT=0,animLast=0;     // animation clock shared by the enemies and the car
 //  3. a cached copy of the page (the service worker is network-first, so only when offline).
 // Measured in v101 with the bot: the lights DID turn red at 3 left and were white at 4. v102 makes the rule depend on ONE number, the ROM's enemies-left counter.
 const BEACON_RED_AT_ENEMIES_LEFT=3; // enemies left on the screen (the ROM's ACTIVE, $B1: 10 at the start of a screen) at or below which every enemy's flashing light is red; above it, white. Safe: 1-9
+const enemyPatrolImg=new Image();let enemyPatrolSpr=null; // v154: RED PATROL's look for an enemy on patrol (RED_PATROL_LOOK)
+enemyPatrolImg.onload=()=>{enemyPatrolImg.ok=true;enemySpr=null;};enemyPatrolImg.onerror=()=>{enemyPatrolImg.ok=false;};
 const enemyImg=new Image(),enemyRedImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
 let enemyBox=null,enemyRedLoaded=false,enemyRedSrc=null,enemyRedSpr=null,redMode=false;
 enemyImg.onload=()=>{const W=enemyImg.naturalWidth,H=enemyImg.naturalHeight;if(!W||!H)return;
@@ -1389,6 +1391,9 @@ function buildEnemySprites(){ // [direction: up, down, right, left][frame]: the 
     return [Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>small.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
       g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));};
   enemySpr=make(enemySrc);enemyRedSpr=enemyRedSrc?make(enemyRedSrc):null;
+  enemyPatrolSpr=null;if(enemyPatrolImg.ok){ // v154: the patrol picture, drawn from its SVG into the same box enemy.png's first frame fills
+    const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),inner=512/(1+2*enemyPad),off=enemyPad*inner;
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(enemyPatrolImg,off,off,inner,inner);enemyPatrolSpr=make([c]);}
 }
 let fitTick=0;
 function fitFx(){ // keep the overlay at (about) one canvas pixel per real screen pixel, so the artwork is as sharp as the display allows
@@ -1419,11 +1424,12 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     list.push(d,x,y,i);}
   updateRedMode();
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(); // v153: RED PATROL - only a pursuing enemy's beacon is lit
-  for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],f=!lit||lit.has(list[j+3])?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(set[d][f].width-8*FXS)/2;
+  for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],on=!lit||lit.has(list[j+3]),pat=!on&&enemyPatrolSpr; // v154: patrol = the white picture
+    const sd=pat?enemyPatrolSpr:set,f=pat?0:on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
     const wo=warpOffset(x+4,y+4),hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
-    if(hs!==1){const W=set[d][f].width*hs;fx.drawImage(set[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
-    else fx.drawImage(set[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
+    else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -3708,10 +3714,15 @@ const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it i
 const RED_FORGET_SECONDS=2.5;          // shaking it off: out of its sight at least this long ... ↑ harder to lose
 const RED_FORGET_TURNS=2;              // ... and at least this many turns made since it last saw you. ↑ harder to lose. 0 = time alone
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
-const RED_BEACON_SHOWS_CHASE=true;     // v153 (the owner's idea): true = only an enemy that has seen you and is after you has its beacon flashing;
-                                       //   one on patrol shows its beacon OFF (the black circle), and it goes off again when you shake it off.
-                                       //   false = every enemy flashes all the time, as before. (The attract-mode demo always flashes.)
-const RED_BEACON_OFF_FRAME=0;          // the picture of enemy.png shown for "off": 0 = the first, the black circle
+const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
+                                       //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
+                                       //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
+                                       //   it sees you, and back when it loses you. false = every enemy red and flashing, as before v153.
+                                       //   (The attract-mode demo always shows them red and flashing.)
+const RED_PATROL_LOOK='svg/enemy_patrol_B_thicker_red_ring.svg'; // v154: the patrol picture (an SVG, drawn sharp at any size). The owner's four:
+                                       //   svg/enemy_patrol_A_slightly_thicker_red_ring.svg, svg/enemy_patrol_B_thicker_red_ring.svg,
+                                       //   svg/enemy_patrol_C_white_ring_black_center.svg, svg/enemy_patrol_D_white_ring_red_center.svg
+const RED_BEACON_OFF_FRAME=0;          // only if the patrol picture cannot load: the frame of enemy.png shown instead (0 = the black circle, v153)
 const RED_SEEN_HOP=true;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
 const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
 const RED_SEEN_HOP_MS=200;             // how long the hop takes, up and down. ↑ slower
@@ -3767,6 +3778,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   H[0x280B]=c=>{if(redIsAlien())return;const i=redIdx();if(i>=0&&redChasing(i))return; // v151: a seen enemy steers toward you every few crossings, as in 1980
     m.ram[0xB2]=0xFF;return 'rts';};
 }
+enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;}};
 // ==================== END RED PATROL ====================
 // 
