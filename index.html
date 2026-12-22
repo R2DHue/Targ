@@ -62,10 +62,12 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
   background:radial-gradient(ellipse 58% 34% at 50% 24%,rgba(255,255,255,.9),rgba(255,255,255,0) 100%),
              radial-gradient(circle at 50% 88%,rgba(255,255,255,.35),rgba(255,255,255,0) 45%),
              radial-gradient(circle at 50% 40%,var(--c) 0 45%,var(--deep) 100%);
-  box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c;filter:brightness(.3) saturate(.55);transition:filter .12s,box-shadow .12s}
+  box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c;filter:brightness(.24) saturate(.5);transition:filter .12s,box-shadow .12s}
 #minePips i:nth-child(2){--c:#febc2e;--rim:#dea123;--deep:#b9780a}
 #minePips i:nth-child(3){--c:#28c840;--rim:#1aab29;--deep:#0f7a1c}
-#minePips i.lit{filter:none;box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c,0 0 6px var(--c)}
+/* v147: dimmer when lit (the owner: too bright and distracting): --ml-lit sets how bright, 1 = full strength; the glow is smaller and fainter */
+:root{--ml-lit:.62}
+#minePips i.lit{filter:brightness(var(--ml-lit)) saturate(.8);box-shadow:inset 0 0 0 .75px var(--rim),0 0 0 1px #0009,0 1px 1px #000c,0 0 3px color-mix(in srgb,var(--c) 45%,transparent)}
 /* v144: GLOW-UP - FIRE and HYPER as arcade buttons to match the MINE button: a bezel ring round a dished (concave) button, lit from above.
    The ring is the element's own background; the dish is its ::after. FIRE: deep crimson, darker than MINE so the two reds are told apart.
    HYPER: violet; its ring is still the countdown sweep (--p, filling clockwise), and it glows when Hyperspace is ready.
@@ -904,6 +906,13 @@ const names=(...b)=>b.flatMap(n=>['wav','mp3','m4a','flac','ogg','aiff','aif'].m
 // v142: the user's revised starbuggy_reverse.wav (same 4.36 s; 1.6 dB quieter at its loudest, and it now dies away to silence by itself, so no
 // fade was added). SKID_GAIN left as the owner set it; SKID_MAX_S's cut at 4.0 s now falls in its quiet tail (about -32 dB).
 const SKID_GAIN=3.5;     // volume (the owner's 1.0, raised 1.4 dB for v140's quieter file - same loudness as before). ↑ louder. (The new file's squeal is about as loud, quarter-second by quarter-second, as the previous file's.)
+// v147: the owner's newest starbuggy_reverse.wav: the tire squeal first (about -13 to -21 dB in the file, 0-2.5 s), then the engine rev, which
+// swells to near full scale (about -1 dB, 2.7-3.5 s). At SKID_GAIN 3.5 the rev was driven about 11 dB past full scale: 57% of its samples
+// were clipped and the limiter squashed it by 6 dB - a flattened, distorted roar. So the rev now has its own volume: SKID_GAIN while the
+// squeal plays, easing to SKID_REV_GAIN from SKID_REV_AT_S. At 1.0 the rev reaches full scale cleanly and is still the loudest part.
+const SKID_REV_GAIN=1.0;     // the rev's volume (the second layer). ↑ louder (above about 1.0 it starts to clip again). SKID_GAIN above = the squeal's
+const SKID_REV_AT_S=2.4;     // seconds into the file when the volume changes over to SKID_REV_GAIN (the squeal has died away; the rev is rising)
+const SKID_REV_EASE_S=0.3;   // seconds the change-over takes. ↑ smoother
 const SKID_MAX_S=4.0;     // seconds it may last, counted from the moment you push the stick backwards. 4.1 = longer than the 4.02 s file, so it
                           //   always plays whole. ↓ SMALLER = cut short (with the fade below at the new end): e.g. 3.0 ends it while the engine is
                           //   still loud - raise SKID_FADE_S to 0.25-0.5 then, so the rev dies away instead of stopping
@@ -1681,6 +1690,18 @@ const SPECTAR_BLOOD_SPLAT_LANDING_SHARE=0.875;    // the splats keep arriving th
                                                 //   (not bunched at the start), one at a time (MIN_GAP_MS apart, shortened if needed to fit them all in).
                                                 //   ↑ later arrivals (but their runs get shorter to finish in time). ↓ an earlier, denser shower
 const SPECTAR_BLOOD_MIN_RUN_S=0.5;              // the shortest run down the glass a splat gets, even a late one (seconds)
+// ---- v147 (the owner): the drops fly off the SCREEN, not just off the board; the splats land DURING the burst and wait as dots ----
+// The flying drops are drawn on a layer over the whole page, so the far ones sail on past the edge of the board, over the margins and the header,
+// and off the edges of the device's screen (the drops always flew that far - up to about 370 board pixels - but vanished at the board's edge).
+// The splats now hit the glass only while the burst is flying, at random moments and anywhere on the board - a very fast outbreak of chicken pox.
+// Each one stays a round dot. When the burst is over (and the last splat has landed) they ALL start to run down the glass together, within
+// SPECTAR_BLOOD_DRIP_STAGGER_MS of each other, and must still be gone by the deadline (see GONE_BY_SCREAM_END above).
+const SPECTAR_BLOOD_OFF_SCREEN=true;            // true = the drops fly over the whole screen. false = they stop at the board's edge, as before v147
+const SPECTAR_BLOOD_LAND_DURING_BURST=true;     // true = the v147 timing above. false = v140's (they land over most of the scream, each running soon after)
+const SPECTAR_BLOOD_LAND_SHARE=0.9;             // (v147 timing) the splats land within this share of the burst's time (SPECTAR_BLOOD_TOTAL_MS). ↓ a quicker outbreak
+const SPECTAR_BLOOD_DRIP_STAGGER_MS=200;        // once the dripping starts, each splat starts within this many ms of the others (0 = all at the same instant)
+const SPECTAR_BLOOD_SPLAT_MIN_RADIUS=1.5;       // the smallest splat (radius, board pixels) ...
+const SPECTAR_BLOOD_SPLAT_MAX_RADIUS=2.75;      // ... and the largest; each is a random size between. (Before v147: 1-3.5, some tiny, some huge)
 // The colors, [red, green, blue] 0-255. The cyclops has its own set (CYCLOPS_BLOOD_COLORS, in the CYCLOPS block).
 const SPECTAR_BLOOD_COLORS={
   splash:      [214,4,0],    // the brief splash at the creature
@@ -1701,34 +1722,48 @@ function bloodBurst(x,y){const d=[];
   const n=SPECTAR_BLOOD_SPLAT_MIN_NUMBER+Math.floor(Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_NUMBER-SPECTAR_BLOOD_SPLAT_MIN_NUMBER+1));
   // v140: the deadline - the death scream's length (its file; the board stays frozen until it ends), less the margin
   const scrS=au.has('throes')?au.dur('throes'):au.has('screech')?au.dur('screech'):0,dead=SPECTAR_BLOOD_GONE_BY_SCREAM_END?Math.max(1500,(scrS>1?scrS*1000:SPECTAR_BLOOD_NO_SCREAM_MS)-SPECTAR_BLOOD_GONE_MARGIN_MS):0;
-  const landEnd=dead?Math.max(300,dead*SPECTAR_BLOOD_SPLAT_LANDING_SHARE):0;
+  const landEnd=SPECTAR_BLOOD_LAND_DURING_BURST?Math.max(200,SPECTAR_BLOOD_TOTAL_MS*SPECTAR_BLOOD_LAND_SHARE):dead?Math.max(300,dead*SPECTAR_BLOOD_SPLAT_LANDING_SHARE):0; // v147: during the burst
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=20+70*Math.random(); // where along the spray it hits the glass
     const wx=8+Math.random()*224,wy=26+Math.random()*222; // v140: anywhere on the board (inside the pink border, below the header display)
     splats.push({x:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wx:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wy:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
-      t0:animT+80+(dead?Math.random()*(landEnd-80):Math.pow(Math.random(),1.6)*SPECTAR_BLOOD_SPLAT_LANDING_MS), // v140: evenly random up to landEnd; before v140, bunched early over LANDING_MS
+      t0:animT+80+(landEnd?Math.random()*(landEnd-80):Math.pow(Math.random(),1.6)*SPECTAR_BLOOD_SPLAT_LANDING_MS), // v140: evenly random up to landEnd; before v140, bunched early over LANDING_MS
       die:dead?animT+dead:Infinity,       // v140: gone by then (see drawSplats)
-      r:1+Math.random()*2.5,              // drop size (radius), board pixels: a mix of small and large
+      r:SPECTAR_BLOOD_LAND_DURING_BURST?SPECTAR_BLOOD_SPLAT_MIN_RADIUS+Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_RADIUS-SPECTAR_BLOOD_SPLAT_MIN_RADIUS):1+Math.random()*2.5, // drop size (radius), board pixels
       wait:0.2+Math.random()*0.375,         // sits this long before it starts to run, seconds
       run:2+Math.random()*2.75,            // then runs down for this long
       len:SPECTAR_BLOOD_SPLAT_RUN_DISTANCE*(1+Math.random()*0.8),C});
   // v134: space the arrivals out - in landing order, each new splat lands at least MIN_GAP_MS after the one before (they were all just added, at the end of the list)
-  const mine=splats.slice(splats.length-n).sort((p,q)=>p.t0-q.t0),gap=dead?Math.min(SPECTAR_BLOOD_SPLAT_MIN_GAP_MS,0.8*(landEnd-80)/n):SPECTAR_BLOOD_SPLAT_MIN_GAP_MS; // v140: the gap shrinks if needed so all n fit before landEnd
+  const mine=splats.slice(splats.length-n).sort((p,q)=>p.t0-q.t0),gap=landEnd?Math.min(SPECTAR_BLOOD_SPLAT_MIN_GAP_MS,0.8*(landEnd-80)/n):SPECTAR_BLOOD_SPLAT_MIN_GAP_MS; // v140: the gap shrinks if needed so all n fit before landEnd
   for(let i=1;i<mine.length;i++)mine[i].t0=Math.max(mine[i].t0,mine[i-1].t0+gap);
+  if(SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v147: every splat waits, a round dot, until the burst is over and the last one has landed
+    const drip=Math.max(mine[mine.length-1].t0,animT+SPECTAR_BLOOD_TOTAL_MS);
+    for(const q of mine){q.wait=Math.max(0.05,(drip+Math.random()*SPECTAR_BLOOD_DRIP_STAGGER_MS-q.t0)/1000);q.dot=true;}}
   if(dead)for(const q of mine){ // v140: fit each splat's sit + run + drying (0.375 s) before the deadline: a late one runs a shorter way, for a shorter time
     const left=(q.die-q.t0)/1000-0.375;if(q.wait+q.run>left){const run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,left-q.wait);q.len*=Math.min(1,run/q.run);q.run=run;if(q.wait+q.run>left)q.wait=Math.max(0.08,left-q.run);}}}}
+// v147: the full-screen layer the flying drops are drawn on (SPECTAR_BLOOD_OFF_SCREEN): over the whole page, under the white hit flash
+const bloodFS=document.createElement('canvas');bloodFS.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483000;display:none';
+document.body.appendChild(bloodFS);const bloodFG=bloodFS.getContext('2d');let bloodFSon=false;
+const bloodMainFx=()=>fx; // the board overlay's context (drawBlood's own 'fx' below may be the full-screen layer instead)
+function bloodFSOff(){if(bloodFSon){bloodFG.setTransform(1,0,0,1,0,0);bloodFG.clearRect(0,0,bloodFS.width,bloodFS.height);bloodFS.style.display='none';bloodFSon=false;}}
 function drawBlood(){ // with the overlay scaled to board pixels
-  if(!blood)return;const t=(animT-blood.t0)/1000;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;return;}
+  if(!blood){bloodFSOff();return;}const t=(animT-blood.t0)/1000;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;bloodFSOff();return;}
+  let fx=bloodMainFx(),X0=-2,X1=242,Y0=-2,Y1=258; // where drops are drawn, and the board-pixel box that is visible there
+  if(SPECTAR_BLOOD_OFF_SCREEN){const dpr=window.devicePixelRatio||1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr),R=fxc.getBoundingClientRect(),k=R.width/240;
+    if(bloodFS.width!==W||bloodFS.height!==H){bloodFS.width=W;bloodFS.height=H;}
+    if(!bloodFSon){bloodFS.style.display='block';bloodFSon=true;}
+    fx=bloodFG;fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,W,H);fx.setTransform(k*dpr,0,0,k*dpr,R.left*dpr,R.top*dpr); // board pixels -> the screen
+    X0=-R.left/k-3;X1=(innerWidth-R.left)/k+3;Y0=-R.top/k-3;Y1=(innerHeight-R.top)/k+3;}
   const C=blood.C,fade=Math.min(1,Math.max(0,(SPECTAR_BLOOD_TOTAL_MS/1000-t)/0.5)),go=Math.log(1+t/SPECTAR_BLOOD_SLOWDOWN_SECONDS); // fastest at first, slower the farther out
   if(t<0.15){fx.fillStyle=`rgba(${C.splash[0]},${C.splash[1]},${C.splash[2]},${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // the splash
   const B=C.dropBright,K=C.dropDark,col=age=>`rgba(${Math.round(B[0]+(K[0]-B[0])*age)},${Math.round(B[1]+(K[1]-B[1])*age)},${Math.round(B[2]+(K[2]-B[2])*age)},${fade})`;
   if(SPECTAR_BLOOD_ROUND_DROPS){ // v125: round drops. Grouped into 16 shades (bright -> dark), each shade drawn as one shape, so 3000 circles cost 16 fills
     const N=16,paths=[];for(let k=0;k<N;k++)paths.push(new Path2D());const D=SPECTAR_BLOOD_ROUND_DROP_SIZE/2;
-    for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>242||y<-2||y>258)continue;
+    for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue;
       const age=Math.min(1,t/1.6+p.h*0.2),r=p.s*D,P=paths[Math.min(N-1,Math.floor(age*N))]; // 0 = just left, 1 = fully darkened
       P.moveTo(x+r,y);P.arc(x,y,r,0,Math.PI*2);}
     for(let k=0;k<N;k++){fx.fillStyle=col((k+0.5)/N);fx.fill(paths[k]);}
     return;}
-  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<-2||x>242||y<-2||y>258)continue; // the square drops (SPECTAR_BLOOD_ROUND_DROPS false)
+  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue; // the square drops (SPECTAR_BLOOD_ROUND_DROPS false)
     const age=Math.min(1,t/1.6+p.h*0.2);   // 0 = just left, 1 = fully darkened
     fx.fillStyle=col(age);
     fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
@@ -1744,7 +1779,8 @@ function drawSplats(){ // drops on the "glass", drawn over everything else
     if(dy>0.3){const tw=r*0.55;const gr=fx.createLinearGradient(0,q.y,0,q.y+dy);gr.addColorStop(0,rgba(C.streakTop,0));gr.addColorStop(1,rgba(C.streakBottom,a*0.75));
       fx.fillStyle=gr;fx.fillRect(q.x-tw/2,q.y,tw,dy);}                                       // the streak it leaves, fading toward the top
     // a teardrop, like a raindrop running down glass - a round head at the bottom, tapering to a point above it; longer while it runs
-    const hx=q.x,hy=q.y+dy,rw=r*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH,L=r*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k); // head radius, tail length above the head's center
+    const dt=q.dot?Math.min(1,Math.max(0,(t-q.wait)/0.15)):1; // v147: a round dot until it starts to run, then a teardrop within 0.15 s
+    const hx=q.x,hy=q.y+dy,rw=r*(1-dt+dt*SPECTAR_BLOOD_SPLAT_HEAD_WIDTH),L=r*(1-dt+dt*(SPECTAR_BLOOD_SPLAT_TAIL_LENGTH+SPECTAR_BLOOD_SPLAT_TAIL_STRETCH*k)); // head radius, tail length above the head's center
     fx.fillStyle=rgba(C.splatHead,a);fx.beginPath();fx.moveTo(hx,hy-L);
     fx.bezierCurveTo(hx+rw*0.2,hy-L*0.55,hx+rw,hy-r*0.65,hx+rw,hy);fx.ellipse(hx,hy,rw,r,0,0,Math.PI,false);fx.bezierCurveTo(hx-rw,hy-r*0.65,hx-rw*0.2,hy-L*0.55,hx,hy-L);fx.closePath();fx.fill();
     fx.strokeStyle=rgba(C.splatRim,a);fx.lineWidth=0.5;fx.stroke();                                   // darker rim
@@ -2594,6 +2630,7 @@ function skidCheck(){ // called once per game frame
   else if(!reversing&&skidding){ // braking ended: if the starbuggy never turned round (stick released / dead), cut the squeal short
     if(headX===skidHeadX&&headY===skidHeadY||!alive()){au.stop(skidVoice);skidVoice=null;}}
   skidding=reversing;
+  if(skidVoice){const e=(performance.now()-skidStartMs)/1000-SKID_REV_AT_S,r=SKID_REV_GAIN/Math.max(0.001,SKID_GAIN);skidVoice.amp=e<=0?1:1+(r-1)*Math.min(1,e/Math.max(0.01,SKID_REV_EASE_S));} // v147: the rev's own volume
   if(skidVoice&&performance.now()-skidStartMs>=Math.max(0,SKID_MAX_S-SKID_FADE_S)*1000){au.stop(skidVoice,Math.max(0.01,SKID_FADE_S));skidVoice=null;} // time's up: fade out
 }
 // 
@@ -3487,8 +3524,8 @@ const PILL_STAY_SECONDS=10;                // how long a pill waits on the road,
 const PILL_WARN_SECONDS=2.0;               // the last this-many seconds it flashes white before it vanishes. ↑ an earlier warning
 const PILL_WARN_FLASHES=4;                 // how many white flashes in that time
 const PILL_WARN_COLOR='#FFFFFF';
-const PILL_SIZE=6.5;                       // its diameter in game pixels: bigger than a mine (MINE_SIZE 5), smaller than the starbuggy (8). The road
-                                           //   is 10 wide, so a pill leaves 1.75 of road showing on each side. ↑ bigger (above 8 it would touch the buildings)
+const PILL_SIZE=11;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
+                                           //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
 const PILL_COLOR_FPS=30;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
 const PILL_POP_SECONDS=0.25;               // it grows from nothing to full size in this time as it appears. 0 = it just appears
 const PILL_MIN_DISTANCE=40;                // never closer to the starbuggy than this, game pixels (the board is 240 wide). ↑ farther away
@@ -3585,7 +3622,11 @@ const BOOM=[[8,8],[9,9],[10,8],[11,9],[12,8],[13,30]]; // the game's explosion: 
 // The instant the starbuggy is hit (the frame the collision is detected, before its white blinks), the WHOLE device screen - board, header
 // display, side margins, everything - turns solid HIT_FLASH_COLOR for HIT_FLASH_FRAMES. (Until v142 the white flash came at the explosion,
 // after the blinks, and covered only the board: PLAYER_EXPLOSION_FLASH_FRAMES, now 0. Raise that again to have both.)
-const HIT_FLASH_FRAMES=10;        // frames (60 a second) the screen stays white. 12 = 0.2 s. 0 = no flash. ↑ longer
+const HIT_FLASH_FRAMES=10;        // frames (60 a second) of white IN ALL, shared between the flashes below. 0 = no flash. ↑ longer
+const HIT_FLASH_COUNT=2;          // v147: how many white flashes: 2 = white, board, white (the owner). 1 = one solid flash, as v143-v146
+const HIT_FLASH_GAP_FRAMES=-1;    // v147: frames of the frozen board between the flashes. -1 = the same as one flash (10 frames in 2 flashes:
+                                  //   5 white, 5 board, 5 white). ↑ a longer look at the board between them
+// (The car's white blinks wait until the flashes are over - it is shown as it was in the gaps - and the explosion comes at the same moment as before.)
 const HIT_FLASH_COLOR='#FFFFFF';  // the flash's color: pure white
 const HIT_FLASH_IN_DEMO=true;     // true: the attract-mode demo's crashes flash too (as the explosion's flash did). false: only in a real game
 const DEATH_BLINKS=4;      // white blinks (0 = none: the explosion starts at once, as in v86; v87: 4)
@@ -3606,7 +3647,7 @@ let blankFromAlive=false; // the car went from alive straight to the blank pictu
 // (v90-v92 only looked at $C1 === 1, which in a 2-player game called player 1's last car "the last" while player 2 still had cars.)
 function isLastCar(){const n=m.ram[0xc1];if(m.ram[0xc0]!==2)return n<=1;return m.ram[0xbf]===1?m.ram[0xd7]===0:(n<=1&&m.ram[0xd6]===0);}
 function deathHit(pc){ // the frame the car is hit
-  fireOff();if(HIT_FLASH_FRAMES>0&&(started||HIT_FLASH_IN_DEMO)){hitFlashLeft=HIT_FLASH_FRAMES;hitFlashNew=true;} // v143: the white screen, right now (shown on this very paint)
+  fireOff();if(HIT_FLASH_FRAMES>0&&(started||HIT_FLASH_IN_DEMO)){hitFlashLeft=hitFlashTotal();hitFlashNew=true;} // v143: the white screen, right now (shown on this very paint)
   if(started){const last=realGame&&isLastCar();dbg('deathHit',(last?'last':'car')+' isLastCar='+isLastCar()+' '+LAST_CAR_SOUND+(blankFromAlive?' blankFromAlive':''));if(blankFromAlive)dbg('blankFromAlive');
     if(last){finalCrash=frameNo;realGame=false;}ohmOff();stompEnd();au.deathStart(last);}
   if(DEATH_BLINKS>0)frozen={type:'blink',f:0,dur:DEATH_BLINKS*(DEATH_BLINK_ON+DEATH_BLINK_OFF),pc0:pc,carPc:carPcLast};
@@ -3623,7 +3664,7 @@ function deathScreenCheck(){ // once per step while the frozen death picture is 
   if(!boardUp()||++deathScreen>DEATH_WAIT_MAX){deathScreen=0;if(au.lastDeath)finalCrash=frameNo;au.deathEnd();}
 }
 function drawBlink(){ // the white car, on the overlay, while it blinks
-  if(!frozen||frozen.type!=='blink')return;const z=frozen,per=DEATH_BLINK_ON+DEATH_BLINK_OFF,on=(z.f%per)<DEATH_BLINK_ON;
+  if(!frozen||frozen.type!=='blink')return;const z=frozen,per=DEATH_BLINK_ON+DEATH_BLINK_OFF,on=(z.f%per)<DEATH_BLINK_ON&&!(hitFlashLeft>0); // v147: no white car while the hit flashes are still going
   fx.setTransform(1,0,0,1,0,0);const X=(224-m.s1x)*FXS,Y=(240-m.s1y)*FXS,S=8*FXS;
   if(!on){if(m.hiCar&&carSpr)fx.drawImage(carSpr[z.carPc][Math.floor(carTread)%carN],X,Y);return;} // between blinks: the car as it was
   const w=blinkSprite(z.carPc,S);if(w)fx.drawImage(w,X,Y);
@@ -3846,7 +3887,9 @@ function dbgWatch(){
 let hitFlashLeft=0,hitFlashNew=false,hitFlashOn=false;const hitFlashEl=document.createElement('div');
 hitFlashEl.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;margin:-60px;pointer-events:none;z-index:2147483647;display:none;background:'+HIT_FLASH_COLOR;
 document.body.appendChild(hitFlashEl);
-function hitFlashShow(){const on=hitFlashLeft>0;if(on!==hitFlashOn){hitFlashOn=on;hitFlashEl.style.display=on?'block':'none';}}
+const hitFlashOnF=()=>Math.max(1,Math.round(HIT_FLASH_FRAMES/Math.max(1,HIT_FLASH_COUNT))),hitFlashGapF=()=>HIT_FLASH_GAP_FRAMES>=0?HIT_FLASH_GAP_FRAMES:hitFlashOnF();
+const hitFlashTotal=()=>HIT_FLASH_FRAMES<=0?0:hitFlashOnF()*Math.max(1,HIT_FLASH_COUNT)+hitFlashGapF()*(Math.max(1,HIT_FLASH_COUNT)-1);
+function hitFlashShow(){const T=hitFlashTotal(),p=T-hitFlashLeft,on=hitFlashLeft>0&&(p%(hitFlashOnF()+hitFlashGapF()))<hitFlashOnF();if(on!==hitFlashOn){hitFlashOn=on;hitFlashEl.style.display=on?'block':'none';}}
 function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();if(hitFlashLeft>0&&!hitFlashNew)hitFlashLeft--;hitFlashNew=false;if(warpPreview>=0&&++warpPreview>=HY_DUR)warpPreview=warpLoop?0:-1;acc-=1000/60;} else acc=0; // warpPreview: the ?tune panel's preview runs on the game's clock
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
