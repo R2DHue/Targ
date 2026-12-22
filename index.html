@@ -1421,7 +1421,9 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr;
   for(let j=0;j<list.length;j+=3){const d=list[j],x=list[j+1],y=list[j+2],o=(set[d][fr].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
-    const wo=warpOffset(x+4,y+4);fx.drawImage(set[d][fr],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    const wo=warpOffset(x+4,y+4),hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
+    if(hs!==1){const W=set[d][fr].width*hs;fx.drawImage(set[d][fr],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
+    else fx.drawImage(set[d][fr],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -3662,6 +3664,75 @@ function drawAlienBonus(){ // with the overlay at board pixels
   fx.lineJoin='round';fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.strokeText(String(alienBonus.v),x,y);
   fx.fillStyle=ALIEN_BONUS_COLORS[k]||'#fff';fx.shadowColor=ALIEN_BONUS_COLORS[k]||'#fff';fx.shadowBlur=h*0.5;fx.fillText(String(alienBonus.v),x,y);fx.restore();}
 // ==================== END ALIEN ====================
+//
+// ==================== v149: RED ENEMIES ON PATROL - they chase you only once they have SEEN you ====================
+// Self-contained. Its contacts outside this block: redSightTick() in step(), and one line in drawEnemies() (the surprised hop).
+// THE 1980 RULE (retired here): a red enemy chased you whenever it was within about 7 tiles, and once 3 or fewer were left they ALL chased you
+// all the time, wherever you were; otherwise it steered toward you every few tiles anyway. So the board was a race from the first second.
+// NOW:
+//  - ON PATROL: an enemy wanders the lanes, turning at random at the crossings, at RED_PATROL_TICKS_PER_MOVE (slower than the old pack).
+//  - SEEN: the moment the starbuggy is anywhere in its line of sight - in the same lane, AHEAD of it in the direction it is driving, at ANY
+//    distance, with nothing in between - it has seen you, even if you only flash across the end of its lane at full speed. It gives a little
+//    surprised hop (RED_SEEN_HOP) and starts the chase: heading for you, at RED_CHASE_TICKS_PER_MOVE, with the old quick lunge when close.
+//  - SHAKING IT OFF: once you are out of its sight, it keeps after you. But when it has not seen you for RED_FORGET_SECONDS AND you have made
+//    RED_FORGET_TURNS turns since it last saw you, it has lost you: it drops back to patrol speed at once - no slowing down, an abrupt drop -
+//    and wanders again. There is no other sign: the player learns it by playing.
+//  - Each enemy keeps its own state: one can be chasing you while the others still patrol.
+// The alien (the creature from the nest) is not affected: it has its own rules (see ALIEN).
+const RED_PATROL_ON=true;              // false: the 1980 rules (chase within 7 tiles, everybody chases with 3 or fewer left, ROM speeds)
+const RED_PATROL_TICKS_PER_MOVE=7;     // patrol speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. (The old pack: 5)
+const RED_CHASE_TICKS_PER_MOVE=4;      // chase speed. ↓ SMALLER = faster: 4 is a little faster than the old pack; 3 = the alien's speed; 2 = missile speed
+const RED_CHASE_LUNGE=true;            // true: a chasing enemy gets the old quick extra move when it is within about 7 tiles of you
+const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it is driving). false: it sees both ways along its lane
+const RED_FORGET_SECONDS=2.5;          // shaking it off: out of its sight at least this long ... ↑ harder to lose
+const RED_FORGET_TURNS=2;              // ... and at least this many turns made since it last saw you. ↑ harder to lose. 0 = time alone
+const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
+const RED_SEEN_HOP=true;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
+const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
+const RED_SEEN_HOP_MS=200;             // how long the hop takes, up and down. ↑ slower
+const redChase=new Array(10).fill(false),redSeenAt=new Array(10).fill(-1e9),redTurnsAt=new Array(10).fill(0);
+let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbuggy's turns so far; redHops: [{x, y (board px, its center), t0}]
+const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
+const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
+const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
+function redReset(){redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];}
+function redSightTick(){ // once per game step, after the game has run
+  if(!RED_PATROL_ON)return;
+  if(!started||!alive()){redReset();redCarPrev=null;redHead=null;return;}
+  const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
+  if(redCarPrev){const dx=Math.sign(X-redCarPrev[0]),dy=Math.sign(Y-redCarPrev[1]);
+    if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead)redTurns++;redHead=h;}} // a change of heading = a turn
+  redCarPrev=[X,Y];
+  const v=m.vram,clear=(a0,a1,step)=>{for(let a=a0+step;a!==a1;a+=step){const t=v[a];if(t>=0x80&&t<0xC0)return false;}return true;}; // nothing solid in between
+  for(let i=0;i<10;i++){const b=0x50+7*i,dir=m.ram[b+1],fl=m.ram[b+2];
+    if((fl&0xA0)||(dir&0x80)){redChase[i]=false;continue;}     // not on this screen, removed, or dying
+    const a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,c=a&31,d=(dir>>3)&3; // its cell; d: 0 up, 1 down, 2 right, 3 left
+    let seen=false;
+    if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
+    else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
+    if(seen){if(!redChase[i]){redChase[i]=true;dbg('redSeen','enemy '+i);
+        if(RED_SEEN_HOP)redHops.push({x:d>=2?c*8:c*8-4,y:d>=2?r*8+4:r*8+8,t0:animT});}
+      redSeenAt[i]=frameNo;redTurnsAt[i]=redTurns;}
+    else if(redChase[i]&&frameNo-redSeenAt[i]>=RED_FORGET_SECONDS*60&&redTurns-redTurnsAt[i]>=RED_FORGET_TURNS){redChase[i]=false;dbg('redLost','enemy '+i);}}
+  redHops=redHops.filter(h=>animT-h.t0<RED_SEEN_HOP_MS);}
+function redHopScale(x,y){ // drawEnemies: the size to draw an enemy centered at (x, y) - 1 unless it is in its surprised hop
+  for(const h of redHops)if(Math.abs(h.x-x)<12&&Math.abs(h.y-y)<12){const u=(animT-h.t0)/RED_SEEN_HOP_MS;if(u>=0&&u<1)return 1+(RED_SEEN_HOP_SCALE-1)*Math.sin(u*Math.PI);}
+  return 1;}
+if(RED_PATROL_ON){const H=m.cpu.hooks;
+  // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
+  H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;c.a=Math.max(0,(redChasing(i)?RED_CHASE_TICKS_PER_MOVE:RED_PATROL_TICKS_PER_MOVE)-1);m.ram[0x0E]=0;return 0x2D07;};
+  // TargNearCar, right after it has worked out the distance to the car ($299D): hunt only if this enemy is chasing (the 7-tile box and the
+  // "3 or fewer left" rule are retired); the head-on dodge flags and the lunge as the ROM set them, but only while chasing
+  H[0x299D]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0)return;const R=m.ram;
+    const ab=v=>{v=v<128?v:v-256;return v<0?-v-1:v;},dc=ab(R[0x2D]),dr=ab(R[0x2C]);
+    if(redChasing(i)){R[0x3E]|=0x80;if(dc<2)R[0x30]|=0x10;if(dr<2)R[0x30]|=0x08;if(RED_CHASE_LUNGE&&dc<7&&dr<7)R[0x0F]=1;}
+    else{R[0x3E]&=0x7F;R[0x30]&=0xE7;}
+    return 'rts';};
+  // TargThink, not hunting ($280B): a patrolling enemy never steers toward you - it rolls a random turn (SMOVE = $FF)
+  H[0x280B]=c=>{if(redIsAlien())return;m.ram[0xB2]=0xFF;return 'rts';};
+}
+window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;}};
+// ==================== END RED PATROL ====================
 // 
 // 
 //            ---------- main loop ----------
@@ -3790,7 +3861,8 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
-  mineLiftTick();if(!frozen)pillTick(); // v145: the mine-kill lift's timing; the four-way pill
+  mineLiftTick();if(!frozen){pillTick();redSightTick();} // v149: RED PATROL's sight checks
+  // v145: the mine-kill lift's timing; the four-way pill
   if(!frozen)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
