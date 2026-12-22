@@ -991,6 +991,7 @@ const missImg={};for(const [f] of MISSILE_ART)if(!missImg[f]){const im=new Image
 let missSpr={}; // file -> [up, down, right, left] at the overlay's current size
 m.missArt=i=>i!=null&&missImg[MISSILE_ART[i][0]].ok;
 let mColN=0;const nextMCol=()=>mColN++%MISSILE_ART.length; // index into MISSILE_ART // missile picture for each direction (dx,dy in the game's coordinates), as the game draws them
+let romPaused=false; // v157: true while the 1980 code is in a pause of its own (the alien-kill points display): the page's own moving parts wait
 let ghosts=[],pend=null,prevAct=0,lastMx=0,lastMy=0,gSpeed=2.25,carV=1,headX=0,headY=0,hpx=0,hpy=0,beat=0,lead=null,prevBtnG=0,gameWait=0; // lead: the missile in front ('game' or an extra)
 function moveGhost(g){ // advance one extra missile; returns false when it is spent (hit something / left the board)
   g.acc+=gSpeed;
@@ -3706,6 +3707,10 @@ function alienKilled(how){ // a missile has just hit him (its hit mark is alread
 function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math.max(0,w);let q=Math.random()*tot;
   for(let k=0;k<ALIEN_BONUS_POINTS.length;k++){q-=Math.max(0,ALIEN_BONUS_CHANCES[k]||0);if(q<0)return k;}return 0;}
 {const H=m.cpu.hooks;
+  // v157: the 1980 code's own ~1.07 s pause after the alien dies (SpectarBonus: Pause4 + Pause2 at $1A5A, done at $1A60). Car, enemies and
+  // its missile all stand still then, so everything the page moves by itself waits too (see romPaused) - no more missiles flying on
+  // through the pause and killing an enemy who cannot move
+  H[0x1A5A]=c=>{romPaused=true;};H[0x1A60]=c=>{romPaused=false;};
   H[0x2DEC]=c=>{alienKilled('game missile');return 'rts';}; // MissileTick's "Spectar killed" tail: ours now (retired)
   // v156: MissileTick about to stamp its hit mark ($2DD0): on the alien and not his last hit -> the missile is spent, no mark, he is jolted
   H[0x2DD0]=c=>{if(m.ram[0x03]<0xC0)return;const dx=m.ram[0x24],dy=m.ram[0x25],sx=Math.sign(dx<128?dx:dx-256),sy=Math.sign(dy<128?dy:dy-256);
@@ -3935,7 +3940,7 @@ function step(){
   // not during a death or any other hold - and it is ready again the moment a starbuggy starts on a board: a new screen, or the same
   // screen again after one is lost.
   {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();}runLive=live;}
-  if(cd>0&&started&&alive()&&!frozen)cd--;
+  if(cd>0&&started&&alive()&&!frozen&&!romPaused)cd--;
   freeDuck();ohmCheck();locoCheck();
   if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
     else if(frozen.type==='death'){const z=frozen; 
@@ -3968,16 +3973,17 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
-  mineLiftTick();if(!frozen){pillTick();redSightTick();alienTick();} // v149: RED PATROL's sight checks
+  mineLiftTick();if(!frozen&&!romPaused){pillTick();redSightTick();alienTick();} // v149: RED PATROL's sight checks
   // v145: the mine-kill lift's timing; the four-way pill
-  if(!frozen)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
+  if(!frozen&&!romPaused)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
   // after the freeze the game runs its explosion (8-13) once more: the car stays hidden until it has, so it is only seen once
   if(m.hideBoom&&(!boardUp()||(m.mol&15)<8||(m.mol&15)>13))m.hideBoom=false;
   au.frame(sev,FCYC);sev.length=0;
   carRoll();
-  if(ghostStep()===2&&!au.has('fire'))au.play('shoot');turnStep();skidCheck();fireCheck();
+  if(romPaused){prevBtnG=!!m.inp.fire;} // v157: extra missiles (and four-way streams) hang still while the game itself is paused
+  else if(ghostStep()===2&&!au.has('fire'))au.play('shoot');turnStep();skidCheck();fireCheck();
   if(fireV&&m.ram[0xb1]===0)fireOff();
   clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();deathScreenCheck();
   dbgWatch();
