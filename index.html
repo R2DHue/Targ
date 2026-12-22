@@ -1416,14 +1416,14 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
     if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
     const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key); // both cells of a pair give the same position: draw once
-    list.push(d,x,y);}
+    list.push(d,x,y,i);}
   updateRedMode();
-  const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr;
-  for(let j=0;j<list.length;j+=3){const d=list[j],x=list[j+1],y=list[j+2],o=(set[d][fr].width-8*FXS)/2;
+  const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(); // v153: RED PATROL - only a pursuing enemy's beacon is lit
+  for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],f=!lit||lit.has(list[j+3])?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(set[d][f].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
     const wo=warpOffset(x+4,y+4),hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
-    if(hs!==1){const W=set[d][fr].width*hs;fx.drawImage(set[d][fr],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
-    else fx.drawImage(set[d][fr],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    if(hs!==1){const W=set[d][f].width*hs;fx.drawImage(set[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
+    else fx.drawImage(set[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -3708,6 +3708,10 @@ const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it i
 const RED_FORGET_SECONDS=2.5;          // shaking it off: out of its sight at least this long ... ↑ harder to lose
 const RED_FORGET_TURNS=2;              // ... and at least this many turns made since it last saw you. ↑ harder to lose. 0 = time alone
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
+const RED_BEACON_SHOWS_CHASE=true;     // v153 (the owner's idea): true = only an enemy that has seen you and is after you has its beacon flashing;
+                                       //   one on patrol shows its beacon OFF (the black circle), and it goes off again when you shake it off.
+                                       //   false = every enemy flashes all the time, as before. (The attract-mode demo always flashes.)
+const RED_BEACON_OFF_FRAME=0;          // the picture of enemy.png shown for "off": 0 = the first, the black circle
 const RED_SEEN_HOP=true;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
 const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
 const RED_SEEN_HOP_MS=200;             // how long the hop takes, up and down. ↑ slower
@@ -3736,6 +3740,10 @@ function redSightTick(){ // once per game step, after the game has run
       redSeenAt[i]=frameNo;redTurnsAt[i]=redTurns;}
     else if(redChase[i]&&frameNo-redSeenAt[i]>=RED_FORGET_SECONDS*60&&redTurns-redTurnsAt[i]>=RED_FORGET_TURNS){redChase[i]=false;dbg('redLost','enemy '+i);}}
   redHops=redHops.filter(h=>animT-h.t0<RED_SEEN_HOP_MS);}
+function redBeaconCells(){ // drawEnemies: the cells of every enemy whose beacon is lit, or null = all lit
+  if(!RED_PATROL_ON||!RED_BEACON_SHOWS_CHASE||!started)return null;const S=new Set();
+  for(let i=0;i<10;i++){if(!redChasing(i))continue;const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;for(const q of [a,a+1,a-1,a+32,a-32])S.add(q&1023);}
+  return S;}
 function redHopScale(x,y){ // drawEnemies: the size to draw an enemy centered at (x, y) - 1 unless it is in its surprised hop
   for(const h of redHops)if(Math.abs(h.x-x)<12&&Math.abs(h.y-y)<12){const u=(animT-h.t0)/RED_SEEN_HOP_MS;if(u>=0&&u<1)return 1+(RED_SEEN_HOP_SCALE-1)*Math.sin(u*Math.PI);}
   return 1;}
