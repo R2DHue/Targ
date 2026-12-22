@@ -1354,7 +1354,8 @@ let animT=0,animLast=0;     // animation clock shared by the enemies and the car
 //  3. a cached copy of the page (the service worker is network-first, so only when offline).
 // Measured in v101 with the bot: the lights DID turn red at 3 left and were white at 4. v102 makes the rule depend on ONE number, the ROM's enemies-left counter.
 const BEACON_RED_AT_ENEMIES_LEFT=3; // enemies left on the screen (the ROM's ACTIVE, $B1: 10 at the start of a screen) at or below which every enemy's flashing light is red; above it, white. Safe: 1-9
-const enemyPatrolImg=new Image();let enemyPatrolSpr=null; // v154: RED PATROL's look for an enemy on patrol (RED_PATROL_LOOK)
+const enemyPatrolImg=new Image();let enemyPatrolSpr=null;const enemyBlindBeacon=[];let enemyBlindOK=false; // v157: the blind enemy's spiral frames (RED PATROL)
+ // v154: RED PATROL's look for an enemy on patrol (RED_PATROL_LOOK)
 enemyPatrolImg.onload=()=>{enemyPatrolImg.ok=true;enemySpr=null;};enemyPatrolImg.onerror=()=>{enemyPatrolImg.ok=false;};
 const enemyImg=new Image(),enemyRedImg=new Image();let enemySpr=null,enemyOK=false,enemySrc=[],enemyN=0,enemyPad=0;
 let enemyBox=null,enemyRedLoaded=false,enemyRedSrc=null,enemyRedSpr=null,redMode=false;
@@ -1394,7 +1395,10 @@ function buildEnemySprites(){ // [direction: up, down, right, left][frame]: the 
   enemySpr=make(enemySrc);enemyRedSpr=enemyRedSrc?make(enemyRedSrc):null;
   enemyPatrolSpr=null;if(enemyPatrolImg.ok){ // v154: the patrol picture, drawn from its SVG into the same box enemy.png's first frame fills
     const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),inner=512/(1+2*enemyPad),off=enemyPad*inner;
-    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(enemyPatrolImg,off,off,inner,inner);enemyPatrolSpr=make([c]);}
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+    const beacon=enemyBlindOK?enemyBlindBeacon:[null];enemyPatrolSpr=[[],[],[],[]]; // v157: one picture per spiral frame (one frame without it)
+    for(const b of beacon){g.clearRect(0,0,512,512);g.drawImage(enemyPatrolImg,off,off,inner,inner);if(b)g.drawImage(b,off,off,inner,inner);
+      const one=make([c]);for(let d=0;d<4;d++)enemyPatrolSpr[d].push(one[d][0]);}}
 }
 let fitTick=0;
 function fitFx(){ // keep the overlay at (about) one canvas pixel per real screen pixel, so the artwork is as sharp as the display allows
@@ -1426,7 +1430,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   updateRedMode();
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(); // v153: RED PATROL - only a pursuing enemy's beacon is lit
   for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],on=!lit||lit.has(list[j+3]),pat=!on&&enemyPatrolSpr; // v154: patrol = the white picture
-    const sd=pat?enemyPatrolSpr:set,f=pat?0:on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
+    const sd=pat?enemyPatrolSpr:set,f=pat?((animT/BLIND_BEACON_FRAME_MS)|0)%enemyPatrolSpr[0].length:on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
     const wo=warpOffset(x+4,y+4),hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
     if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
@@ -3779,13 +3783,17 @@ const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = a
                                        //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
                                        //   it sees you, and back when it loses you. false = every enemy red and flashing, as before v153.
                                        //   (The attract-mode demo always shows them red and flashing.)
-const RED_PATROL_LOOK='svg/enemy_patrol_E_white_body_black_eye.svg'; // v156 (the owner: the red-rimmed ones looked terrible in play): plain white body,
-                                       //   red ring, white ring, black eye - no red outline. Also: svg/enemy_patrol_F_white_body_red_center.svg (red eye).
-                                       //   v154-v155's red-rimmed looks:
-                                       //   only, so the outline's outer edge is unchanged; as drawn it was about 1 pixel on an iPad and vanished on small screens).
-                                       //   The patrol picture (an SVG, drawn sharp at any size). The owner's four, as drawn:
-                                       //   svg/enemy_patrol_A_slightly_thicker_red_ring.svg, svg/enemy_patrol_B_thicker_red_ring.svg,
-                                       //   svg/enemy_patrol_C_white_ring_black_center.svg, svg/enemy_patrol_D_white_ring_red_center.svg
+const RED_PATROL_LOOK='svg/enemy_blind.svg'; // v157: the patrol ("blind") enemy - the owner's plain, solid white vehicle (an SVG, drawn sharp at any size).
+                                       //   Earlier looks, all in svg/: enemy_patrol_E_white_body_black_eye.svg (v156), enemy_patrol_F_white_body_red_center.svg,
+                                       //   enemy_patrol_B_thicker_red_ring_outline2x.svg (v155), enemy_patrol_A/B/C/D_*.svg (v154). With one of those, set BLIND_BEACON_ON false.
+// v157: the blind enemy's beacon - the owner's swirling blue spiral, 60 frames drawn in the vehicle's own 6000 x 6000 space (centered about
+// x 3023.77, y 2765.28 on it), so it sits in the same spot on the vehicle and turns with it whichever way the enemy is heading.
+// (Frames 30-59 repeat 0-29: the two-armed spiral looks the same after half a turn, so the loop is seamless.)
+const BLIND_BEACON_ON=true;            // false = the plain white vehicle, no spiral
+const BLIND_BEACON_FRAMES='svg/blue_spiral/blue_spiral_##.svg'; // the frames: ## = 00, 01, ... (BLIND_BEACON_COUNT of them, in order)
+const BLIND_BEACON_COUNT=60;           // how many frames
+const BLIND_BEACON_FRAME_MS=1000/60;   // how long each frame shows, ms (1000/60 = one frame per screen refresh: all 60 in a second, a half turn
+                                       //   every half second). ↑ a slower swirl
 const RED_BEACON_OFF_FRAME=0;          // only if the patrol picture cannot load: the frame of enemy.png shown instead (0 = the black circle, v153)
 const RED_SEEN_HOP=true;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
 const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
@@ -3843,6 +3851,9 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
     m.ram[0xB2]=0xFF;return 'rts';};
 }
 enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
+if(BLIND_BEACON_ON){let n=0;for(let k=0;k<BLIND_BEACON_COUNT;k++){const im=new Image();enemyBlindBeacon.push(im); // v157: the spiral's frames
+  im.onload=()=>{if(++n===BLIND_BEACON_COUNT){enemyBlindOK=true;enemySpr=null;}}; // all in: the patrol pictures are made again, now with the spiral
+  im.src=BLIND_BEACON_FRAMES.replace('##',String(k).padStart(2,'0'));}} // (any frame missing: the plain vehicle stays)
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;}};
 // ==================== END RED PATROL ====================
 // 
