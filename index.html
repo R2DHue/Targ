@@ -3719,7 +3719,9 @@ const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = a
                                        //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
                                        //   it sees you, and back when it loses you. false = every enemy red and flashing, as before v153.
                                        //   (The attract-mode demo always shows them red and flashing.)
-const RED_PATROL_LOOK='svg/enemy_patrol_B_thicker_red_ring.svg'; // v154: the patrol picture (an SVG, drawn sharp at any size). The owner's four:
+const RED_PATROL_LOOK='svg/enemy_patrol_B_thicker_red_ring_outline2x.svg'; // v155: B with its red outline about twice as thick (thickened inward
+                                       //   only, so the outline's outer edge is unchanged; as drawn it was about 1 pixel on an iPad and vanished on small screens).
+                                       //   The patrol picture (an SVG, drawn sharp at any size). The owner's four, as drawn:
                                        //   svg/enemy_patrol_A_slightly_thicker_red_ring.svg, svg/enemy_patrol_B_thicker_red_ring.svg,
                                        //   svg/enemy_patrol_C_white_ring_black_center.svg, svg/enemy_patrol_D_white_ring_red_center.svg
 const RED_BEACON_OFF_FRAME=0;          // only if the patrol picture cannot load: the frame of enemy.png shown instead (0 = the black circle, v153)
