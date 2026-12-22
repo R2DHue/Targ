@@ -3615,15 +3615,25 @@ window.__pill={get pill(){return pill;},get fourLeft(){return fourLeft;},get due
 // What happens now:
 //  - Every missile can kill him: the game's own AND every extra missile (the stream, the four-way shots). The kill itself is ours now: the ROM's
 //    kill code ($2DEC: nest reset, a new nest building, his points, his speed-up) is retired and done here, for both kinds of missile.
-//  - "Beast mode" from screen one: ALIEN_TICKS_PER_MOVE sets his speed for the whole game (3 = the ROM's top speed, which it only reached after
-//    three kills on one screen; the red pack moves every 5), and with ALIEN_ALWAYS_HUNTS he chases you wherever you are, from the moment he is out.
+//  - "Beast mode" (v150: built up gradually, see ALIEN_RAMP_SECONDS): from the 1980 speed and chasing as he comes out, up to a move every 3 ticks
+//    (the ROM's top speed; the red pack moves every 5) and chasing you wherever you are.
 //  - His points: 500, 1000 or 2000 at random (ALIEN_BONUS_...), the bigger the rarer, shown big where he died (our own drawing, not the ROM's
 //    digits). 2000 stands in for "a free starbuggy" until the owner decides how winning one should look.
 const ALIEN_EXTRA_MISSILES_HIT=true;  // true: every missile can kill him. false: only the game's own single missile, as in 1980
-const ALIEN_BEAST_MODE=true;          // true: the two settings below apply from the first screen. false: the ROM's own speed and chasing rules
-const ALIEN_TICKS_PER_MOVE=3;         // (beast mode) one 2-pixel move every this many ticks (145 a second). ↓ SMALLER = faster: 3 = the ROM's
-                                      //   fastest (the red pack is 5); 2 = as fast as a missile (very hard to hit). ROM start: 6
-const ALIEN_ALWAYS_HUNTS=true;        // (beast mode) true: he heads for you all the time. false: only near you / with 3 or fewer enemies left (ROM)
+// v150 (the owner, after playing v148's beast mode from the start: "fast and aggressive!"): beast mode now BUILDS UP. Each alien comes out of
+// its nest with the 1980 speed and chasing, and grows faster and more aggressive the longer it stays out - smoothly, with no jumps - until it
+// reaches v148's beast mode (the ceiling) after ALIEN_RAMP_SECONDS. Its clock runs only while the board is in play, and starts again with
+// every new alien. In between, its speed is an in-between number of ticks a move (say 4.6): the ROM only counts whole ticks, so its moves are
+// spaced 4 and 5 ticks apart in the right mix to average exactly that. Its aggression: the chance that it chases you even when it is far away
+// (the 1980 rule chases only within about 7 tiles, or with 3 or fewer red enemies left), rising from 0 to 1.
+const ALIEN_BEAST_MODE=true;          // true: the build-up below. false: the ROM's own speed and chasing rules all the time (v147 and before)
+const ALIEN_START_TICKS_PER_MOVE=6;   // its speed as it comes out: one 2-pixel move every this many ticks (145 a second). 6 = the 1980 start
+const ALIEN_TOP_TICKS_PER_MOVE=3;     // its speed at the end of the build-up. ↓ SMALLER = faster: 3 = v148's beast mode (the red pack: 5); 2 = missile speed
+const ALIEN_START_CHASE=0;            // its aggression as it comes out: 0 = the 1980 rule only ... 1 = chasing you all the time wherever you are
+const ALIEN_TOP_CHASE=1;              // its aggression at the end of the build-up (1 = v148's: always after you)
+const ALIEN_RAMP_SECONDS=30;          // seconds out of its nest (in play) to go from the start to the top. ↑ a slower build-up
+const ALIEN_RAMP_CURVE=1;             // 1 = a steady build-up. ↑ ABOVE 1 (1.5-3) = it stays mild longer, then turns fierce near the end.
+                                      //   ↓ BELOW 1 (0.4-0.8) = it gets dangerous quickly, then creeps up to the top
 const ALIEN_BONUS_POINTS=[500,1000,2000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
 const ALIEN_BONUS_CHANCES=[70,25,5];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
 const ALIEN_BONUS_COLORS=['#FFFFFF','#FFD21A','#FF4DF0']; // the shown number's color for each
@@ -3653,9 +3663,15 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
     const sp=specPos||(specDead&&specDead.x!=null?specDead:null);
     alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT};dbg('alienBonus',v+' points');return 0x1A58;};
   if(ALIEN_BEAST_MODE){
-    H[0x3315]=c=>{c.a=Math.max(0,ALIEN_TICKS_PER_MOVE-1);return 0x3328;}; // SpectarTick: his move delay - fixed, not from NSFIR
-    H[0x29D7]=c=>{if(ALIEN_ALWAYS_HUNTS&&(m.ram[0x0D]&0x40)){m.ram[0x3E]|=0x80;return 'rts';}}; // TargNearCar, "far away": he hunts anyway (OB_FLAG b6 = the alien)
+    // SpectarTick: his move delay from the build-up (not from NSFIR). alienAcc carries the fraction, so the spacing averages the exact speed
+    H[0x3315]=c=>{const T=Math.max(1,alienRamp(ALIEN_START_TICKS_PER_MOVE,ALIEN_TOP_TICKS_PER_MOVE));alienAcc+=T;const n=Math.max(1,Math.floor(alienAcc));alienAcc-=n;c.a=n-1;return 0x3328;};
+    // TargNearCar, "far away" (OB_FLAG b6 = the alien): he hunts anyway with the build-up's chance; otherwise the 1980 rule carries on
+    H[0x29D7]=c=>{if((m.ram[0x0D]&0x40)&&Math.random()<alienRamp(ALIEN_START_CHASE,ALIEN_TOP_CHASE)){m.ram[0x3E]|=0x80;return 'rts';}};
   }}
+let alienAge=0,alienAcc=0,alienWasOut=false; // alienAge: frames this alien has been out, in play
+function alienRamp(a,b){const u=Math.min(1,alienAge/Math.max(1,ALIEN_RAMP_SECONDS*60));return a+(b-a)*Math.pow(u,Math.max(0.05,ALIEN_RAMP_CURVE));}
+function alienTick(){ // once per game step while the board is not held still
+  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;}alienWasOut=out;if(out)alienAge++;}
 function drawAlienBonus(){ // with the overlay at board pixels
   if(!alienBonus)return;const t=(animT-alienBonus.t0)/1000;if(t>ALIEN_BONUS_SHOW_SECONDS){alienBonus=null;return;}
   const k=alienBonus.k,pop=Math.min(1,t/0.12),sc=0.6+0.4*pop+0.08*Math.sin(Math.min(1,t/0.35)*Math.PI),fade=Math.min(1,(ALIEN_BONUS_SHOW_SECONDS-t)/0.3);
@@ -3861,7 +3877,7 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
-  mineLiftTick();if(!frozen){pillTick();redSightTick();} // v149: RED PATROL's sight checks
+  mineLiftTick();if(!frozen){pillTick();redSightTick();alienTick();} // v149: RED PATROL's sight checks
   // v145: the mine-kill lift's timing; the four-way pill
   if(!frozen)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
