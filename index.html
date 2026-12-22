@@ -3522,9 +3522,9 @@ const PILL_CHANCE_PER_RUN=0.5;             // the share of runs that get a pill 
 const PILL_GAP_SECONDS=20;                 // after a pill, at least this long before another in the same run. ↑ a longer gap
 const PILL_GAP_SPREAD_SECONDS=15;          // ... plus a random 0 to this many seconds
 const PILL_MAX_PER_RUN=2;                  // at most this many pills in one run. 0 = no limit
-const PILL_STAY_SECONDS=10;                // how long a pill waits on the road, its white warning flashes included. ↑ more time to reach it
-const PILL_WARN_SECONDS=2.0;               // the last this-many seconds it flashes white before it vanishes. ↑ an earlier warning
-const PILL_WARN_FLASHES=4;                 // how many white flashes in that time
+const PILL_STAY_SECONDS=30;                // how long a pill waits on the road, its white warning flashes included. v152: 30 (was 10 - far too short in testing). ↑ more time to reach it
+const PILL_WARN_SECONDS=3.0;               // the last this-many seconds it flashes white before it vanishes (v152: 3, was 2). ↑ an earlier warning
+const PILL_WARN_FLASHES=6;                 // how many white flashes in that time (v152: 6, was 4 - same pace over the longer warning)
 const PILL_WARN_COLOR='#FFFFFF';
 const PILL_SIZE=11;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
                                            //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
