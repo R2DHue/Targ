@@ -3160,6 +3160,13 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.75,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
 };
 const RED_ENEMY_EXPLOSION_RED_RGB=[255,60,60],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
+// ---- v161: THE WHITE ENEMY EXPLOSION - for a white (patrol) enemy destroyed before it has seen you and turned red ----
+// Exactly the red enemy explosion above - every setting, the shatter frames, the blocks, the sparks, the big blocks - with two colors swapped:
+// its red becomes WHITE_ENEMY_EXPLOSION_MAIN_RGB and its white becomes WHITE_ENEMY_EXPLOSION_ACCENT_RGB. A red (pursuing) enemy still gets the red one.
+// (A white enemy killed by a mine also rises as the white vehicle, its beacon still turning, then bursts in white.)
+const WHITE_ENEMY_EXPLOSION_ON=true;                  // false = white enemies get the red explosion too (as before v161)
+const WHITE_ENEMY_EXPLOSION_MAIN_RGB=[255,255,255];   // in place of the red blocks: the owner's pure white #FFFFFF
+const WHITE_ENEMY_EXPLOSION_ACCENT_RGB=[0x5F,0xE0,0xFF]; // in place of the white blocks: the beacon's swirl, #5FE0FF (the first blue spiral's was #008EF0 = [0x00,0x8E,0xF0])
 // ---- the workings (no settings below, apart from the RED_ENEMY_SHATTER_ ones) ----
 const REX=RED_ENEMY_EXPLOSION; // short name inside this section only
 const eexSize=()=>(BORDER.R-BORDER.L)*REX.RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD; // game pixels: width of the burst at its largest
@@ -3179,7 +3186,7 @@ const RED_ENEMY_SHATTER_ON=true;      // false: no shatter frames, the burst of 
 const RED_ENEMY_SHATTER_CONTINUE=true; // the burst picks up where the last frame (frame 3) leaves off: it starts already spread as wide as its pieces, so the explosion never shrinks back (false: it starts from the center)
 const RED_ENEMY_SHATTER_LAST_FRAME_REACH=1.0;  // (fixed by the art, not a setting) how far the last frame's outermost pieces reach from the center, as a multiple of the enemy's half-size
 const RED_ENEMY_SHATTER_SPAN=1.0;    // (fixed by the art, not a setting) each frame of enemy_shatter.png is this many times the enemy's 8x8 square: frames 1 and 2 fill the square, frame 3 reaches past it
-const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null;const shatters=[]; // shatters: {x,y,d,t0} - center (overlay game px), direction, start time
+const shatterImg=new Image();shatterImg.src='enemy_shatter.png';let shatterSpr=null,shatterSprW=null;const shatters=[]; // shatters: {x,y,d,t0,w} - center (overlay game px), direction, start time, w: white enemy (v161)
 function shatterSkipS(){const ext=(eexSize()-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE)/2,want=4*RED_ENEMY_SHATTER_LAST_FRAME_REACH-REX.RED_ENEMY_EXPLOSION_BLOCK_SIZE/2;let lo=0,hi=REX.RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS; // v118: worked out for each burst (the ?tune panel can change the burst)
   if(eexReach(hi)*ext<=want)return hi;for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(eexReach(mid)*ext<want)lo=mid;else hi=mid;}return lo;}
 const shatterDelay=()=>RED_ENEMY_SHATTER_ON&&shatterImg.complete&&shatterImg.naturalWidth?Math.max(0,shatterTotal()-RED_ENEMY_SHATTER_OVERLAP_MS):0;
@@ -3187,16 +3194,23 @@ function shatterTotal(){let n=0;for(const ms of RED_ENEMY_SHATTER_FRAME_MS)n+=ms
 function shatterFrame(t){let e=0;for(let f=0;f<RED_ENEMY_SHATTER_FRAME_MS.length;f++){e+=RED_ENEMY_SHATTER_FRAME_MS[f];if(t<e)return f;}return RED_ENEMY_SHATTER_FRAME_MS.length-1;} // v112: which frame shows t ms after the hit
 function buildShatter(){ // [direction: up, down, right, left][frame], like the enemies (the art points down, as enemy.png does)
   const S=Math.round(8*FXS*RED_ENEMY_SHATTER_SPAN),H=shatterImg.naturalHeight,N=Math.max(1,Math.round(shatterImg.naturalWidth/H));
-  const frames=[];for(let f=0;f<N;f++){let c=document.createElement('canvas');c.width=c.height=H;c.getContext('2d').drawImage(shatterImg,f*H,0,H,H,0,0,H,H);let w=H;
+  const frames=[],framesW=[];for(let f=0;f<N;f++){let c=document.createElement('canvas');c.width=c.height=H;c.getContext('2d').drawImage(shatterImg,f*H,0,H,H,0,0,H,H);let w=H;
+    { // v161: the white enemy's copy - the art's red becomes MAIN, its white ACCENT (the art's edges, part red, part white, blend between the two)
+      const cw=document.createElement('canvas');cw.width=cw.height=H;const gw=cw.getContext('2d');gw.drawImage(c,0,0);const D=gw.getImageData(0,0,H,H),d=D.data,M=WHITE_ENEMY_EXPLOSION_MAIN_RGB,A=WHITE_ENEMY_EXPLOSION_ACCENT_RGB;
+      for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const u=Math.max(0,Math.min(1,(d[i+1]-57)/198)); // 0 = the art's red (green ~57), 1 = its white
+        d[i]=M[0]+(A[0]-M[0])*u;d[i+1]=M[1]+(A[1]-M[1])*u;d[i+2]=M[2]+(A[2]-M[2])*u;}
+      gw.putImageData(D,0,0);let cc=cw,ww=H;while(ww>=S*2){const h=document.createElement('canvas');h.width=h.height=ww>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(cc,0,0,ww>>1,ww>>1);cc=h;ww>>=1;}framesW.push(cc);}
     while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(c,0,0,w>>1,w>>1);c=h;w>>=1;}frames.push(c);}
-  shatterSpr=[Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>frames.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
-    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));}
+  const turn=fr=>[Math.PI,0,-Math.PI/2,Math.PI/2].map(a=>fr.map(src=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(S/2,S/2);g.rotate(a);g.drawImage(src,-S/2,-S/2,S,S);return c;}));
+  shatterSpr=turn(frames);shatterSprW=turn(framesW);}
 function drawShatters(){ // with the overlay at 1:1 canvas pixels
   if(!shatters.length)return;if(!shatterImg.complete||!shatterImg.naturalWidth){shatters.length=0;return;}
   if(!shatterSpr||shatterSpr[0][0].width!==Math.round(8*FXS*RED_ENEMY_SHATTER_SPAN))buildShatter();
   fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;
   for(let i=shatters.length-1;i>=0;i--){const q=shatters[i],t=animT-q.t0;if(t>=shatterTotal()){shatters.splice(i,1);continue;}
-    const spr=shatterSpr[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)];fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
+    const spr=(q.w?shatterSprW:shatterSpr)[q.d&3][Math.min(shatterFrame(t),shatterSpr[0].length-1)]; // v161: (q.w) the white enemy's own colors
+    fx.drawImage(spr,Math.round(q.x*FXS-spr.width/2),Math.round(q.y*FXS-spr.height/2));}}
 const eexX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE),eexF=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1);
 const EEX_SPARK_MAX=32,eexSX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*EEX_SPARK_MAX),eexSN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v126: the white sparks of each burst
 const eexN=new Int32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // blocks in each live burst (EEX = Enemy EXplosion: the working names in here)
@@ -3205,7 +3219,10 @@ const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT
 const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexD=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // v140: each block's distance share, out of 1 (for the edge fade; was max(|x|,|y|), a square measure)
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
-const eexCol=[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB].map(c=>`rgb(${c[0]},${c[1]},${c[2]})`);
+const eexCols=[[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB],[WHITE_ENEMY_EXPLOSION_MAIN_RGB,WHITE_ENEMY_EXPLOSION_ACCENT_RGB]].map(p=>p.map(c=>`rgb(${c[0]},${c[1]},${c[2]})`));
+const eexKind=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v161: each burst's colors - 0 = red enemy, 1 = white enemy (eexCols[kind][0] in place of the red, [1] of the white)
+let eexLitPrev=null; // v161: the cells of pursuing (red) enemies as of the last scan - a hit on any other enemy cell was on a white one (null = all count as red)
+const eexWhiteAt=i=>WHITE_ENEMY_EXPLOSION_ON&&!!eexLitPrev&&!eexLitPrev.has(i);
 function enemyPos(i,t){ // center (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
   const r=i>>5,c=i&31,d=t>>3,k=(t>>1)&3,odd=t&1;let x=c*8,y=r*8;
   if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
@@ -3222,10 +3239,11 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     if(same)continue;
     let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;} // a free one, or the oldest
     const mk=mineLiftMatch(x,y); // v145: set off by a mine - no shatter; it bursts after the lift, faster (MINE KILL)
-    const dl=mk?0:shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT}); // v107: the enemy breaks apart first
+    const wh=eexWhiteAt(src);eexKind[slot]=wh?1:0; // v161: a white enemy's burst
+    const dl=mk?0:shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT,w:wh}); // v107: the enemy breaks apart first
     eexSp[slot]=mk?mineBurstSpeed():1;
     eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=mk?animT+MINE_KILL_LIFT_MS:animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
-  eexPrev.set(v);eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
+  eexPrev.set(v);eexLitPrev=redBeaconCells();eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
 }
 function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000*eexSp[k]:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
 function enemyBoomTick(){if(frozen&&frozen.type==='blink')return;const life=eexLifeS(),L=Math.round(life*60);
@@ -3267,9 +3285,9 @@ function drawEnemyBooms(){
       const myFade=B.RED_ENEMY_EXPLOSION_FADE_SECONDS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
       let a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE); // the random time fade
       a*=eexEdgeFade(eexD[o+i]*reachNow/edgeAt,B.RED_ENEMY_EXPLOSION_EDGE_FADE_START,1,B.RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE);if(a<=0.004)continue; // v126: x the edge fade
-      const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCol[c];col=c;}fx.globalAlpha=Math.min(1,a);
+      const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCols[eexKind[k]][c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
-    drawWhiteBlocks(X,Y,t,ext);drawWhiteSparks(k,X,Y,t,ext);col=-1;} // v140: col=-1 - the white pieces just set the color to white behind col's back; without this reset the NEXT live burst's red blocks were drawn white (the user's "too many white blocks" bursts: only when two bursts were alive at once, so it looked random)
+    drawWhiteBlocks(X,Y,t,ext,k);drawWhiteSparks(k,X,Y,t,ext);col=-1;} // v140: col=-1 - the white pieces just set the color to white behind col's back; without this reset the NEXT live burst's red blocks were drawn white (the user's "too many white blocks" bursts: only when two bursts were alive at once, so it looked random)
   if(any)fx.globalAlpha=1;
 }
 // v126: 1 below `start` (a share of the way to the edge), then down to 0 at `end`, faster and faster (curve 2 = constant acceleration)
@@ -3279,7 +3297,7 @@ function drawWhiteSparks(k,X,Y,t,ext){ // v126: the white sparks of burst k
   const B=REX,n=eexSN[k];if(!n)return;
   const fly=Math.max(0.02,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS),sl=Math.max(0.05,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN);
   const go=Math.min(1,Math.log(1+sl*t/fly)/Math.log(1+sl)),g=B.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT,fs=Math.min(g,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START),ea=eexEdgeAt();
-  const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*FXS)),h=sz/2,o=k*EEX_SPARK_MAX;fx.fillStyle=eexCol[1];
+  const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*FXS)),h=sz/2,o=k*EEX_SPARK_MAX;fx.fillStyle=eexCols[eexKind[k]][1];
   for(let i=0;i<n;i++){const x=eexSX[o+i]*go,y=eexSY[o+i]*go,a=eexEdgeFade(Math.max(Math.abs(x),Math.abs(y))/ea,fs,g,2);if(a<=0.004)continue; // shares of the way to the edge
     fx.globalAlpha=a;fx.fillRect(Math.round((X+x*ext)*FXS-h),Math.round((Y+y*ext)*FXS-h),sz,sz);}}
 TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,block:'RED_ENEMY_EXPLOSION',prefix:'RED_ENEMY_EXPLOSION_',
@@ -3291,15 +3309,15 @@ TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,b
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:[0,1,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:[0,1.5,0.01],
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:[0.05,4,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:[0,3,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS:[0.05,6,0.01]},
   preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexKind[slot]=0;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
   busy:()=>{for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0)return true;return false;}};
 // the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the center and spread to the corners of a square as they fly out
 const EEX_BIG_WHITE_PLACES=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER of them (4 = the four corners)
-function drawWhiteBlocks(X,Y,t,ext){
+function drawWhiteBlocks(X,Y,t,ext,k){
   const B=REX;if(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER<=0)return;
   const a=t<B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS?1:Math.max(0,1-(t-B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS)/Math.max(0.001,B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS));if(a<=0.004)return;
   const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE*FXS)),h=sz/2,d=eexReach(t,B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS)*ext*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH;
-  fx.fillStyle=eexCol[1];fx.globalAlpha=a;
+  fx.fillStyle=eexCols[eexKind[k]|0][1];fx.globalAlpha=a;
   for(let i=0;i<Math.min(Math.ceil(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER),EEX_BIG_WHITE_PLACES.length);i++){const [cx,cy]=EEX_BIG_WHITE_PLACES[i];
     fx.fillRect(Math.round((X+cx*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),Math.round((Y+cy*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),sz,sz);}
 }
@@ -3495,7 +3513,9 @@ let mineLifts=[],mineLiftN=0; // {x, y: center (overlay game pixels), d: the way
 function mineLiftStart(e){
   const own=au.has('mineKill');au.swallowHit(); // the usual hit sound, which the game and the burst scan are about to ask for on this frame, is skipped
   if(own)au.sample('mineKill');
-  mineLifts.push({x:e.x+4,y:e.y+4,d:e.d,t0:animT,id:++mineLiftN,matched:false,owe:!own});dbg('mineLift',(own?'mine_kill sound':'hit sound after the lift'));}
+  let w=false;{const L=WHITE_ENEMY_EXPLOSION_ON?redBeaconCells():null;if(L){const c=Math.round((e.x+8)/8),r=Math.round(e.y/8);w=true; // v161: a white enemy? (no pursuing enemy's cell near it)
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)if(L.has(((r+dr)*32+c+dc)&1023))w=false;}}
+  mineLifts.push({x:e.x+4,y:e.y+4,d:e.d,t0:animT,id:++mineLiftN,matched:false,owe:!own,w});dbg('mineLift',(own?'mine_kill sound':'hit sound after the lift'));}
 function mineLiftMatch(x,y){for(const q of mineLifts)if(!q.matched&&Math.abs(q.x-x)<6&&Math.abs(q.y-y)<6){q.matched=true;return true;}return false;} // enemyBoomScan: is this burst a mine kill?
 const mineBurstSpeed=()=>Math.max(1,eexLifeS()/Math.max(0.1,(MINE_KILL_TOTAL_MS-MINE_KILL_LIFT_MS)/1000));
 function mineLiftTick(){ // once per game step
@@ -3521,7 +3541,11 @@ function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everyth
     const u=ms/MINE_KILL_LIFT_MS,e=1-(1-u)*(1-u),sc=1+(MINE_KILL_LIFT_SCALE-1)*e;
     const S=8*FXS*(1+2*enemyPad)*sc,fr=((animT/ENEMY_FRAME_MS)|0)%src.length;
     fx.setTransform(1,0,0,1,q.x*FXS,q.y*FXS);fx.rotate([Math.PI,0,-Math.PI/2,Math.PI/2][q.d]+MINE_KILL_LIFT_SPIN*Math.PI*2*e);
-    fx.drawImage(src[fr],-S/2,-S/2,S,S);}
+    if(q.w&&enemyPatrolImg.ok){ // v161: a white enemy rises as the white vehicle (its vector art, sharp at any size), its beacon still turning
+      const inner=S/(1+2*enemyPad),k6=inner/6000;fx.drawImage(enemyPatrolImg,-inner/2,-inner/2,inner,inner);
+      if(enemyBlindOK){const bx=BLIND_BEACON_CENTER[0]*k6-inner/2,by=BLIND_BEACON_CENTER[1]*k6-inner/2;fx.save();fx.translate(bx,by);
+        fx.rotate(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*Math.PI*2);fx.drawImage(enemyBlindBeacon[0],-BLIND_BEACON_CENTER[0]*k6,-BLIND_BEACON_CENTER[1]*k6,inner,inner);fx.restore();}}
+    else fx.drawImage(src[fr],-S/2,-S/2,S,S);}
   fx.restore();}
 window.__mines={get mines(){return mines;},get lifts(){return mineLifts;},get stuck(){return mineStuck;},mineLay,minesClear};
 // ==================== END MINES ====================
