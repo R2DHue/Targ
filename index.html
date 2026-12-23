@@ -2007,7 +2007,7 @@ function drawFx(){
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();drawAlienBonus();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();drawAlienBonus();drawPillPoints();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -3476,10 +3476,10 @@ function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none
 // (No shatter frames: the lift takes their place.) Missile kills are not touched.
 // Its own sound: sounds/mine_kill.wav (or .m4a / .mp3), played the instant the mine goes off, in place of the usual enemy-hit sound.
 // Until that file exists, the usual enemy-hit sound plays instead - at the moment it bursts, after the lift.
-const MINE_KILL_LIFT_MS=550;               // how long the enemy rises before it bursts. v156: 550 (was 300). ↑ a slower, higher-seeming lift
-const MINE_KILL_LIFT_SCALE=3.2;            // how big it has grown when it bursts (1 = not lifted at all). v156: 3.2 (was 2). ↑ higher in the air
-const MINE_KILL_LIFT_SPIN=0.6;             // turns it makes while rising (0 = none, 1 = a full turn). v156: 0.6 (was 0.15). ↑ more of a tumble
-const MINE_KILL_TOTAL_MS=1600;             // the whole kill - lift and burst, to the last block faded - within this; the burst is sped up to fit
+const MINE_KILL_LIFT_MS=700;               // how long the enemy rises before it bursts. v158: 700 (v156: 550, v145: 300). ↑ a slower, higher-seeming lift
+const MINE_KILL_LIFT_SCALE=5.0;            // how big it has grown when it bursts (1 = not lifted at all). v158: 5 (v156: 3.2, v145: 2). ↑ higher in the air
+const MINE_KILL_LIFT_SPIN=1.25;            // turns it makes while rising (0 = none, 1 = a full turn). v158: 1.25 (v156: 0.6, v145: 0.15). ↑ more of a tumble
+const MINE_KILL_TOTAL_MS=1900;             // the whole kill - lift and burst, to the last block faded - within this; the burst is sped up to fit. v158: 1900 (v156: 1600)
                                            //   (the usual burst takes about 1.9 s to fade: v156's 1600 runs it about 1.8 times as fast; v145's 950, 2.9). ↑ a slower burst
 const MINE_KILL_FLASH_SIZE=16;             // the flash's widest reach, game pixels (an enemy is 8, a mine 5). ↑ a bigger blast
 const MINE_KILL_FLASH_POINTS=11;           // its spikes. ↑ more, finer jags
@@ -3525,7 +3525,7 @@ window.__mines={get mines(){return mines;},get lifts(){return mineLifts;},get st
 // ==================== END MINES ====================
 //
 // ==================== v145: THE FOUR-WAY PILL ====================
-// Self-contained, like MINES. (Outside this block: pillRunStart() / pillTick() / mineLiftTick() in step(), drawPill() and drawFourWayBlink() in
+// Self-contained, like MINES. (Outside this block: pillRunStart() / pillTick() / mineLiftTick() in step(), drawPill(), drawPillPoints() and drawFourWayBlink() in
 // drawFx(), one line in ghostStep() that fires the extra directions, and runLive with the Hyperspace wait.)
 // A color-cycling smiley "pill" (pill_sheet.png: the owner's 2576 x 2576 sheet of 8 x 8 = 64 frames, each cropped to the pill and made 96 x 96)
 // now and then appears on the road. Drive over it and for FOUR_WAY_SECONDS every shot the starbuggy fires goes out four ways at once - ahead,
@@ -3558,7 +3558,19 @@ const PILL_WARN_COLOR='#FFFFFF';
 const PILL_SIZE=11;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
                                            //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
 const PILL_COLOR_FPS=30;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
-const PILL_POP_SECONDS=0.25;               // it grows from nothing to full size in this time as it appears. 0 = it just appears
+const PILL_POP_SECONDS=0;                  // (v145-v157: it grew from nothing to full size in this time; v158 drops it from the sky instead - PILL_DROP_*)
+// v158: a new pill DROPS FROM THE SKY: seen from above, it starts out of frame big (close to you) and falls - faster and faster, as things fall -
+// shrinking to its size on the road as it lands. It can't be picked up until it has landed.
+const PILL_DROP_SECONDS=0.35;              // how long the fall takes. 0 = it just appears. ↑ a slower fall
+const PILL_DROP_START_SCALE=9;             // how big it starts, times its size on the road (9 x 11 = 99 game pixels, wider than 1/3 of the board). ↑ from higher up
+const PILL_APPEAR_SOUND_AT_LANDING=false;  // false: its "appear" sound (sounds/pill_appear.*) starts as it begins to fall; true: as it lands
+// v158: taking a pill scores PILL_TAKE_POINTS, shown where it was: each digit runs white -> bright colors -> white, one after another, then it fades.
+const PILL_TAKE_POINTS=500;                // points for driving over a pill. 0 = none (and no number shown)
+const PILL_POINTS_SIZE=10;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
+const PILL_POINTS_SHOW_SECONDS=1.5;        // how long it stays on screen, its fade included. ↑ longer
+const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last
+const PILL_POINTS_COLOR_MS=110;            // how long each color shows. ↑ slower
+const PILL_POINTS_DIGIT_DELAY_MS=90;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple
 const PILL_MIN_DISTANCE=40;                // never closer to the starbuggy than this, game pixels (the board is 240 wide). ↑ farther away
 const FOUR_WAY_SECONDS=15;                 // how long four-way fire lasts, its white blinks included. ↑ longer
 const FOUR_WAY_WARN_SECONDS=2.0;           // in its last this-many seconds the starbuggy blinks white. ↑ an earlier warning
@@ -3572,12 +3584,13 @@ const PILL_FRAMES=64,PILL_COLS=8,PILL_CELL=96;
 const pillImg=new Image();pillImg.onload=()=>{pillImg.ok=true;};pillImg.src='pill_sheet.png';
 for(const k in PILL_SOUNDS)au.loadAny(k,PILL_SOUNDS[k],PILL_GAIN);
 const pillSnd=k=>{if(au.has(k))au.sample(k);};
+let pillPts=null; // v158: the points shown where a pill was taken: {v, x, y, t0}
 let pill=null,fourLeft=0,pillPlay=0,pillDue=-1,pillCount=0; // pill: {x, y (center, overlay game pixels), age, t0, f0}. pillPlay: frames in play this run
 const pillLifeF=()=>Math.round(PILL_STAY_SECONDS*60),pillWarnF=()=>Math.round(Math.min(PILL_WARN_SECONDS,PILL_STAY_SECONDS)*60);
 const fourLifeF=()=>Math.round(FOUR_WAY_SECONDS*60),fourWarnF=()=>Math.round(Math.min(FOUR_WAY_WARN_SECONDS,FOUR_WAY_SECONDS)*60);
 const pillSchedule=(base,spread)=>pillPlay+Math.round((base+Math.random()*spread)*60);
 function pillRunStart(){ // a starbuggy starts on a board: a fresh run, nothing carried over
-  pill=null;fourLeft=0;pillCount=0;pillPlay=0;
+  pill=null;pillPts=null;fourLeft=0;pillCount=0;pillPlay=0;
   pillDue=PILL_ON&&Math.random()<PILL_CHANCE_PER_RUN?pillSchedule(PILL_FIRST_AFTER_SECONDS,PILL_FIRST_SPREAD_SECONDS):-1;
   dbg('pillRun',pillDue<0?'no pill this run':'first pill due at '+(pillDue/60).toFixed(1)+' s');}
 function pillSpot(){ // a random open-road spot: on a lane's center line, away from the starbuggy, the mines and the enemies
@@ -3601,20 +3614,28 @@ function pillTick(){ // once per game step while the board is not held still
   if(fourLeft>0&&--fourLeft===0){pillSnd('fourWayEnd');dbg('fourWayEnd');}
   if(pill){pill.age++;
     const [cx,cy]=mineCarCenter(),R=PILL_SIZE/2,nx=Math.max(cx-4,Math.min(pill.x,cx+4)),ny=Math.max(cy-4,Math.min(pill.y,cy+4)); // the starbuggy's square
-    if(Math.hypot(nx-pill.x,ny-pill.y)<=R){pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
+    const landed=animT-pill.t0>=PILL_DROP_SECONDS*1000; // v158: still falling - not on the road yet
+    if(landed&&!pill.landSnd){pill.landSnd=true;if(PILL_APPEAR_SOUND_AT_LANDING)pillSnd('pillAppear');}
+    if(landed&&Math.hypot(nx-pill.x,ny-pill.y)<=R){
+      if(PILL_TAKE_POINTS>0){scoreCredit(activeIdx(),PILL_TAKE_POINTS,'pill');pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT};} // v158
+      pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
     else if(pill.age>=pillLifeF()){pill=null;pillSnd('pillGone');dbg('pillGone');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
     return;}
   if(pillDue>=0&&pillPlay>=pillDue&&!fourLeft){const sp=pillSpot();
-    if(sp){pill={x:sp[0],y:sp[1],age:0,t0:animT,f0:Math.floor(Math.random()*PILL_FRAMES)};pillCount++;pillDue=-1;pillSnd('pillAppear');dbg('pillAppear',sp.join(','));}
+    if(sp){pill={x:sp[0],y:sp[1],age:0,t0:animT,f0:Math.floor(Math.random()*PILL_FRAMES)};pillCount++;pillDue=-1;if(!PILL_APPEAR_SOUND_AT_LANDING||PILL_DROP_SECONDS<=0)pillSnd('pillAppear');dbg('pillAppear',sp.join(','));}
     else pillDue=pillPlay+30;}} // nowhere suitable just now: try again in half a second
 function fourWayStreams(px,py){ // v156: each other way the road is open gets its own stream, spaced exactly like the forward one
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(dx===headX&&dy===headY)continue;
     const x=px+dx*8,y=py+dy*8,col=((255-x)>>3)-2,row=((255-y)>>3)-1;if(row<0||row>31||col<0||col>31)continue;
     const t=m.vram[row*32+col];if(!(t===0x20||t===0x21||isEnemy(t)))continue; // a building that way: no shot
-    let near=Infinity;for(const g of ghosts)if(g.four&&g.dx===dx&&g.dy===dy&&!g.dead&&g.trav<near)near=g.trav; // how far the newest shot that way has flown
-    if(near<MISSILE_SPACING)continue; // not far enough out yet (measured along its own flight, so the car's driving does not bunch them)
+    // how far out the newest shot that way is. v158: behind the car (the same line it drives along) it is measured from the CAR, exactly as forward
+    // fire is - measured along the shot's own flight (v156-v157) the car driving away from them spread the shots behind it up to twice as far apart.
+    // To the sides the car moves across their line, so there it is still measured along each shot's own flight.
+    const along=(dx&&headX)||(dy&&headY);let near=Infinity;
+    for(const g of ghosts)if(g.four&&g.dx===dx&&g.dy===dy&&!g.dead){const d=along?(g.x-px)*dx+(g.y-py)*dy:g.trav;if(d<near)near=d;}
+    if(near<MISSILE_SPACING)continue; // not far enough out yet
     const g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol(),four:true};g.col=MCOL[g.art];ghosts.push(g);}}
 function fourWayVolley(px,py){ // (v145-v155: one shot each way per forward shot - retired by fourWayStreams) // ghostStep: a shot has just gone out ahead - send one each other way the road is open
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){if(dx===headX&&dy===headY)continue;
@@ -3623,13 +3644,25 @@ function fourWayVolley(px,py){ // (v145-v155: one shot each way per forward shot
     const g={x:px+dx,y:py+dy,dx,dy,acc:0,trav:0,code:MPIC[dx+','+dy],art:nextMCol(),four:true};g.col=MCOL[g.art];ghosts.push(g);}}
 function drawPill(){ // with the overlay at 1:1 canvas pixels, on the road (under everything that moves)
   if(!pill)return;let x=pill.x,y=pill.y;if(warpFrameNow()>=0){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];}
-  const pop=PILL_POP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_POP_SECONDS):1,D=PILL_SIZE*FXS*(1-(1-pop)*(1-pop)),X=x*FXS,Y=y*FXS;
+  const pop=PILL_POP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_POP_SECONDS):1;
+  const fall=PILL_DROP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_DROP_SECONDS):1,drop=1+(PILL_DROP_START_SCALE-1)*(1-fall*fall); // v158: falling (t^2: speeding up)
+  const D=PILL_SIZE*FXS*(1-(1-pop)*(1-pop))*drop,X=x*FXS,Y=y*FXS;
   const left=pillLifeF()-pill.age,warnF=pillWarnF();
   if(left<=warnF&&warnF>0){const per=warnF/Math.max(1,PILL_WARN_FLASHES);if(((warnF-left)%per)<per/2){fx.fillStyle=PILL_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}}
   if(!pillImg.ok){fx.fillStyle='#ffe040';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}
   const f=(pill.f0+Math.floor(animT/1000*PILL_COLOR_FPS))%PILL_FRAMES;
   fx.save();fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
   fx.drawImage(pillImg,(f%PILL_COLS)*PILL_CELL,Math.floor(f/PILL_COLS)*PILL_CELL,PILL_CELL,PILL_CELL,X-D/2,Y-D/2,D,D);fx.restore();}
+function drawPillPoints(){ // v158: with the overlay at board pixels - the points for a pill, each digit running through its colors in turn
+  if(!pillPts)return;const ms=animT-pillPts.t0,T=PILL_POINTS_SHOW_SECONDS*1000;if(ms>T){pillPts=null;return;}
+  const str=String(pillPts.v),pop=Math.min(1,ms/120),h=PILL_POINTS_SIZE*(0.6+0.4*pop),fade=Math.max(0,Math.min(1,(T-ms)/300));
+  const x=Math.min(232,Math.max(8,pillPts.x)),y=Math.min(246,Math.max(30,pillPts.y)),C=PILL_POINTS_COLORS,n=C.length;
+  fx.save();fx.globalAlpha=fade;fx.font=`900 ${h}px "Helvetica Neue",Arial,sans-serif`;fx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
+  const W=fx.measureText(str).width;let cx=Math.min(232-W,Math.max(8,x-W/2)); // kept whole on the board, even taken at its edge
+  for(let i=0;i<str.length;i++){const ch=str[i],w=fx.measureText(ch).width,k=Math.floor((ms-i*PILL_POINTS_DIGIT_DELAY_MS)/PILL_POINTS_COLOR_MS),col=C[Math.max(0,Math.min(n-1,k))];
+    fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.shadowBlur=0;fx.strokeText(ch,cx,y);
+    fx.fillStyle=col;fx.shadowColor=col;fx.shadowBlur=h*0.5;fx.fillText(ch,cx,y);cx+=w;}
+  fx.restore();}
 function drawFourWayBlink(){ // the starbuggy blinks white as four-way fire runs out
   if(fourLeft<=0||!alive()||frozen||m.hideP)return;const warnF=fourWarnF();if(fourLeft>warnF||warnF<=0)return;
   const per=warnF/Math.max(1,FOUR_WAY_WARN_BLINKS);if(((warnF-fourLeft)%per)>=per/2)return;
