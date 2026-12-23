@@ -2009,7 +2009,7 @@ function drawFx(){
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();drawAlienBonus();drawPillPoints();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -3741,12 +3741,49 @@ const ALIEN_HITS_TO_KILL=25;         // missiles it takes to kill him. 1 = the f
 const ALIEN_KNOCK_PX=2;              // how far each hit knocks him back, in game pixels (2 = one "click", one step of his walk). ↑ a bigger jolt
 const ALIEN_KNOCK_MS=50;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
 const ALIEN_HOLD_MS=180;             // he stays stopped this long after the last hit, then runs on. ↑ he stays pinned longer by a stream
-const ALIEN_HEAL_AFTER_SECONDS=0;    // 0 = his hits never wear off. Otherwise: after this long without a hit, he loses one hit a second
-let alienHits=0,alienHitT=-1e9,alienKnock=null; // alienKnock: {dx, dy, t0} - the direction he was knocked
+const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second after this long. v162: the HEALTH METER's regaining, below, does this job - keep 0)
+// ---- v162: HIS HEALTH METER - the owner's design (svg/alien_health_meter.svg): 21 slanted segments, 7 green, 7 yellow, 7 red, on a black plate ----
+// Hidden until a missile first hits him; then it rides above his head (an overlay, over buildings and everything else), all 21 lit.
+// It shows his health in proportion: lit = 21 x (hits he can still take) / ALIEN_HITS_TO_KILL, rounded UP - so with 25 to kill,
+// after the 1st hit all 21 are lit, after the 24th just the last red one, and the 25th kills him: that last red segment never goes out,
+// it goes straight to his death. Segments go dark from the left (green first). A dark segment can leave a faint gray ghost, like the
+// unlit segments of the score display. Left alone, he regains one segment every ALIEN_REGAIN_SECONDS (right to left: red, then yellow,
+// then green, up to full), counted only while the game is running; any hit starts that wait over.
+const ALIEN_METER_ON=true;               // false = no meter (his hits still count the same)
+const ALIEN_METER_WIDTH=32;              // its width, in game pixels (he is 29 across; a lane is 10). ↑ bigger
+const ALIEN_METER_CLEARANCE=3;           // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
+const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
+const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.22; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
+const ALIEN_METER_COLORS=['#B4FC7B','#FFFD70','#C33E27']; // green, yellow, red: the owner's three (7 segments of each, left to right)
+const ALIEN_METER_POP_MS=140;            // it pops up to full size this fast when it first appears. 0 = it just appears
+const ALIEN_REGAIN_SECONDS=15;           // left alone this long, he regains one segment; a hit starts the wait over. 0 = he never heals
+let alienHits=0,alienHitT=-1e9,alienKnock=null,alienMeterT0=0,alienRegain=0; // v162: alienMeterT0 when his meter appeared, alienRegain frames left alone
+ // alienKnock: {dx, dy, t0} - the direction he was knocked
 function alienHit(how,dx,dy){ // a missile has hit him: true = this one kills him
-  alienHits++;alienHitT=animT;alienKnock={dx:dx||0,dy:dy||0,t0:animT};dbg('alienHit',alienHits+' of '+ALIEN_HITS_TO_KILL+' ('+how+')');
+  if(!alienHits)alienMeterT0=animT;alienRegain=0;alienHits++; // v162: the first hit brings up his health meter; every hit restarts his healing wait
+ alienHitT=animT;alienKnock={dx:dx||0,dy:dy||0,t0:animT};dbg('alienHit',alienHits+' of '+ALIEN_HITS_TO_KILL+' ('+how+')');
   return alienHits>=Math.max(1,ALIEN_HITS_TO_KILL);}
 const alienHeld=()=>animT-alienHitT<ALIEN_HOLD_MS;
+const alienLit=h=>{const N=Math.max(1,ALIEN_HITS_TO_KILL);return Math.max(0,Math.min(21,Math.ceil(21*(N-h)/N)));}; // v162: segments lit after h hits
+// v162: the meter's geometry - the owner's SVG (2848 x 455, black plate x 12-2802, y 30-409), segments left to right, each four corners
+const AMETER_PLATE=[12,30,2790,379];
+const AMETER_SEGS=Array.from({length:21},(_,j)=>{const X=2848-(209+125*(20-j));return [[X,96],[X-77,96],[X-77+113,328],[X+113,328]];});
+function drawAlienMeter(){ // with the overlay at board pixels: his health meter, above his head
+  if(!ALIEN_METER_ON||alienHits<1||!specPos||specDead||!specOut())return;
+  const lit=alienLit(alienHits),k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
+  const cyc_=typeof cyc!=='undefined'&&cyc.on&&cyc.ok&&cyc.isThisOne,size=cyc_?CYCLOPS_SIZE:CREATURE_SIZE;
+  let cx=specPos.x-4,cy=specPos.y+4;
+  if(warpFrameNow()>=0){const w=warpOffset(specPos.x+4,specPos.y+4);cx+=w[0];cy+=w[1];} // rides along in Hyperspace, as he does
+  let y=cy-size/2-ALIEN_METER_CLEARANCE-h/2;if(y-h/2<1)y=cy+size/2+ALIEN_METER_CLEARANCE+h/2; // no room above (the top lane): it goes below him
+  const x=Math.min(240-ALIEN_METER_WIDTH/2-1,Math.max(ALIEN_METER_WIDTH/2+1,cx));
+  const pop=ALIEN_METER_POP_MS>0?Math.min(1,(animT-alienMeterT0)/ALIEN_METER_POP_MS):1,sc=0.6+0.4*pop;
+  fx.save();fx.translate(x,y);fx.scale(sc*k,sc*k);fx.translate(-(AMETER_PLATE[0]+AMETER_PLATE[2]/2),-(AMETER_PLATE[1]+AMETER_PLATE[3]/2));
+  fx.globalAlpha=Math.min(1,0.3+pop);fx.fillStyle='#000000';fx.fillRect(...AMETER_PLATE);
+  for(let j=0;j<21;j++){const on=j>=21-lit;if(!on&&!ALIEN_METER_GHOSTS)continue;const q=AMETER_SEGS[j];
+    fx.beginPath();fx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)fx.lineTo(q[i][0],q[i][1]);fx.closePath();
+    if(on){fx.globalAlpha=1;fx.fillStyle=ALIEN_METER_COLORS[Math.min(2,(j/7)|0)];}else{fx.globalAlpha=ALIEN_METER_GHOST_BRIGHTNESS;fx.fillStyle=ALIEN_METER_GHOST_COLOR;}
+    fx.fill();}
+  fx.restore();}
 function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
   if(!alienKnock||animT-alienKnock.t0>=ALIEN_KNOCK_MS||!(alienKnock.dx||alienKnock.dy)){draw();return;}
   fx.save();fx.translate(alienKnock.dx*ALIEN_KNOCK_PX*FXS,alienKnock.dy*ALIEN_KNOCK_PX*FXS);draw();fx.restore();}
@@ -3799,8 +3836,10 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
 let alienAge=0,alienAcc=0,alienWasOut=false; // alienAge: frames this alien has been out, in play
 function alienRamp(a,b){const u=Math.min(1,alienAge/Math.max(1,ALIEN_RAMP_SECONDS*60));return a+(b-a)*Math.pow(u,Math.max(0.05,ALIEN_RAMP_CURVE));}
 function alienTick(){ // once per game step while the board is not held still
-  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;alienHits=0;alienKnock=null;alienHitT=-1e9;}alienWasOut=out;if(out)alienAge++;
-  if(out&&ALIEN_HEAL_AFTER_SECONDS>0&&alienHits>0&&animT-alienHitT>ALIEN_HEAL_AFTER_SECONDS*1000&&alienAge%60===0)alienHits--;} // v156: his hits wear off
+  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;alienHits=0;alienKnock=null;alienHitT=-1e9;alienRegain=0;}alienWasOut=out;if(out)alienAge++;
+  if(out&&ALIEN_HEAL_AFTER_SECONDS>0&&alienHits>0&&animT-alienHitT>ALIEN_HEAL_AFTER_SECONDS*1000&&alienAge%60===0)alienHits--; // v156: his hits wear off
+  if(out&&ALIEN_REGAIN_SECONDS>0&&alienHits>1&&++alienRegain>=ALIEN_REGAIN_SECONDS*60){alienRegain=0; // v162: left alone long enough - one segment back
+    const want=alienLit(alienHits)+1;let h=alienHits;while(h>1&&alienLit(h)<want)h--;alienHits=h;dbg('alienRegain',alienLit(h)+' lit, '+h+' hits');}}
 function drawAlienBonus(){ // with the overlay at board pixels
   if(!alienBonus)return;const t=(animT-alienBonus.t0)/1000;if(t>ALIEN_BONUS_SHOW_SECONDS){alienBonus=null;return;}
   const k=alienBonus.k,pop=Math.min(1,t/0.12),sc=0.6+0.4*pop+0.08*Math.sin(Math.min(1,t/0.35)*Math.PI),fade=Math.min(1,(ALIEN_BONUS_SHOW_SECONDS-t)/0.3);
