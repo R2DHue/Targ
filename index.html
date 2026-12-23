@@ -3862,9 +3862,12 @@ function drawAlienBonus(){ // with the overlay at board pixels
 //    (v149-v150 made a seen enemy hunt you everywhere, every tile, faster than the pack - the frenzy of a screen's last enemy - for every
 //    enemy that saw you: "a hornet's nest". RED_CHASE_FRENZY brings that back, if ever wanted.)
 //    The 1980 rule that sends EVERY enemy after you once 3 or fewer are left stays retired (see RED_LAST_ALWAYS_CHASE).
-//  - SHAKING IT OFF: once you are out of its sight, it keeps after you. But when it has not seen you for RED_FORGET_SECONDS AND you have made
-//    RED_FORGET_TURNS turns since it last saw you, it has lost you: it drops back to patrol speed at once - no slowing down, an abrupt drop -
-//    and wanders again. There is no other sign: the player learns it by playing.
+//  - SHAKING IT OFF (v163, the owner: like losing a tail, not a timer): once you are out of its sight it keeps after you, for as long as it
+//    takes - no clock. It has your trail: every turn you make while it cannot see you leaves a BREADCRUMB - where you turned and which way.
+//    When it turns where you turned, the same way, it is on your scent and has picked up that crumb. When it turns anywhere else, or the
+//    other way, it has guessed wrong. You have shaken it off when you are RED_LOSE_FORKS_AHEAD turns ahead of it (crumbs it has not reached),
+//    or when it has made RED_LOSE_WRONG_TURNS wrong turns. Seeing you again wipes both. Then it drops back to patrol speed at once - an
+//    abrupt drop - turns white and wanders again. Driving straight never shakes it; turning does. (v149-v162: RED_FORGET_SECONDS + _TURNS.)
 //  - Each enemy keeps its own state: one can be chasing you while the others still patrol.
 // The alien (the creature from the nest) is not affected: it has its own rules (see ALIEN).
 const RED_PATROL_ON=true;              // false: the 1980 rules (chase within 7 tiles, everybody chases with 3 or fewer left, ROM speeds)
@@ -3873,8 +3876,9 @@ const RED_CHASE_TICKS_PER_MOVE=5;      // chase speed. 5 = the old pack's speed 
 const RED_CHASE_FRENZY=false;          // false: a seen enemy pursues the 1980 way (above). true: it hunts you everywhere, every tile (v149-v150's hornets)
 const RED_CHASE_LUNGE=true;            // true: a chasing enemy gets the old quick extra move when it is within about 7 tiles of you (as in 1980)
 const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it is driving). false: it sees both ways along its lane
-const RED_FORGET_SECONDS=2.5;          // shaking it off: out of its sight at least this long ... ↑ harder to lose
-const RED_FORGET_TURNS=2;              // ... and at least this many turns made since it last saw you. ↑ harder to lose. 0 = time alone
+const RED_FORGET_SECONDS=2.5,RED_FORGET_TURNS=2; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
+const RED_LOSE_FORKS_AHEAD=4;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
+const RED_LOSE_WRONG_TURNS=3;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
 const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
@@ -3898,29 +3902,38 @@ const RED_SEEN_HOP=true;               // the little surprised hop when it sees 
 const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
 const RED_SEEN_HOP_MS=200;             // how long the hop takes, up and down. ↑ slower
 const redChase=new Array(10).fill(false),redSeenAt=new Array(10).fill(-1e9),redTurnsAt=new Array(10).fill(0);
+const redCrumbs=Array.from({length:10},()=>[]),redWrong=new Array(10).fill(0),redDir=new Array(10).fill(-1); // v163: its trail of you, wrong guesses, last heading
+const RED_HEAD=['0,-1','0,1','1,0','-1,0']; // an enemy's heading (0 up, 1 down, 2 right, 3 left) in the starbuggy's terms
 let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbuggy's turns so far; redHops: [{x, y (board px, its center), t0}]
 const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
-function redReset(){redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];}
+function redReset(){redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 function redSightTick(){ // once per game step, after the game has run
-  if(!RED_PATROL_ON)return;
+  if(!RED_PATROL_ON)return;let carTurn=null; // v163: the turn the starbuggy made this step, if any: {c, r, h}
   if(!started||!alive()){redReset();redCarPrev=null;redHead=null;return;}
   const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
   if(redCarPrev){const dx=Math.sign(X-redCarPrev[0]),dy=Math.sign(Y-redCarPrev[1]);
-    if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead)redTurns++;redHead=h;}} // a change of heading = a turn
+    if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead){redTurns++;carTurn={c:Math.floor((X+8)/8),r:Math.floor(Y/8),h};}redHead=h;}} // a change of heading = a turn
   redCarPrev=[X,Y];
   const v=m.vram,clear=(a0,a1,step)=>{for(let a=a0+step;a!==a1;a+=step){const t=v[a];if(t>=0x80&&t<0xC0)return false;}return true;}; // nothing solid in between
   for(let i=0;i<10;i++){const b=0x50+7*i,dir=m.ram[b+1],fl=m.ram[b+2];
-    if((fl&0xA0)||(dir&0x80)){redChase[i]=false;continue;}     // not on this screen, removed, or dying
+    if((fl&0xA0)||(dir&0x80)){redChase[i]=false;redCrumbs[i].length=0;redWrong[i]=0;redDir[i]=-1;continue;} // not on this screen, removed, or dying
     const a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,c=a&31,d=(dir>>3)&3; // its cell; d: 0 up, 1 down, 2 right, 3 left
     let seen=false;
     if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
     else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
     if(seen){if(!redChase[i]){redChase[i]=true;dbg('redSeen','enemy '+i);
         if(RED_SEEN_HOP)redHops.push({x:d>=2?c*8:c*8-4,y:d>=2?r*8+4:r*8+8,t0:animT});}
-      redSeenAt[i]=frameNo;redTurnsAt[i]=redTurns;}
-    else if(redChase[i]&&frameNo-redSeenAt[i]>=RED_FORGET_SECONDS*60&&redTurns-redTurnsAt[i]>=RED_FORGET_TURNS){redChase[i]=false;dbg('redLost','enemy '+i);}}
+      redSeenAt[i]=frameNo;redTurnsAt[i]=redTurns;redCrumbs[i].length=0;redWrong[i]=0;}
+    else if(redChase[i]){ // v163: on your trail, out of sight
+      const T=redCrumbs[i];if(carTurn)T.push(carTurn);                // your turn out of its sight: a breadcrumb
+      if(redDir[i]>=0&&d!==redDir[i]){const h=RED_HEAD[d],k=T.findIndex(q=>Math.abs(q.r-r)<=1&&Math.abs(q.c-c)<=1); // it turned: where you did?
+        if(k>=0&&T[k].h===h)T.splice(0,k+1);                           // on your scent: it has picked up that crumb (and any it cut past)
+        else redWrong[i]++;}                                           // a wrong guess
+      if(T.length>=RED_LOSE_FORKS_AHEAD||redWrong[i]>=RED_LOSE_WRONG_TURNS){
+        dbg('redLost','enemy '+i+(T.length>=RED_LOSE_FORKS_AHEAD?': '+T.length+' turns ahead':': '+redWrong[i]+' wrong turns'));redChase[i]=false;T.length=0;redWrong[i]=0;}}
+    redDir[i]=d;}
   redHops=redHops.filter(h=>animT-h.t0<RED_SEEN_HOP_MS);}
 function redBeaconCells(){ // drawEnemies: the cells of every enemy whose beacon is lit, or null = all lit
   if(!RED_PATROL_ON||!RED_BEACON_SHOWS_CHASE||!started)return null;const S=new Set();
@@ -3952,7 +3965,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
 enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
 if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the beacon, one picture (it is turned, not swapped)
   im.onload=()=>{enemyBlindOK=true;enemySpr=null;};im.src=BLIND_BEACON_SVG;} // loaded: the patrol pictures are made again, now with it. (Missing: the plain vehicle)
-window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;}};
+window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
 // 
 // 
