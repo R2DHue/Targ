@@ -4334,7 +4334,7 @@ function dbgWatch(){
 // Self-contained: its own layer over the whole page (touches go through it) and its own clock, so it never holds up the game. Its only
 // contact outside this block: quarterCheck() in the once-per-step checks. Art: quarter_front.jpg, quarter_back.jpg (from the owner's photos).
 const QUARTER_ON=true;               // false = no falling quarter
-const QUARTER_FALL_MS=500;           // how long the fall takes, top to bottom (the owner's 500). ↑ slower, easier to see each side
+const QUARTER_FALL_MS=1000;          // how long the fall takes, top to bottom, in ms (v166's 500 was too quick to tell what coin it was). ↑ slower, easier to see each side
 const QUARTER_SIZE=42;               // its diameter in game pixels (the board is 240 wide). ↑ bigger
 const QUARTER_TURNS=1.5;             // how many times it flips over on the way down (1 = front, edge, back, edge, front). ↑ wilder
 const QUARTER_TURNS_VARY=0.25;       // ... give or take this much, at random, on each drop. 0 = always the same
