@@ -4478,7 +4478,7 @@ function drawTextScreens(){ // over the original text, under the score display
     if((animT%TEXT_BLINK_MS)/TEXT_BLINK_MS<TEXT_BLINK_ON)typeDraw(m.ram[0xA1]?'PRESS START':'INSERT COIN',99,{u:1.75,color:TEXT_WHITE});
     typeDraw('1 PLAYER 1 COIN',137,{u:1.25,color:TEXT_CYAN});typeDraw('2 PLAYERS 2 COINS',137+TEXT_PLAYER_LINE_GAP,{u:1.25,color:TEXT_CYAN});
     typeDraw('BEAT HIGH SCORE FOR FREE CREDIT',192,{u:1,color:TEXT_PINK});textEnemyPoints(219,ENEMY_VALUE_FIRST);}
-  else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),94,3);typeDraw('START YOUR ENGINE!',154,{u:1.25,color:TEXT_WHITE});}
+  else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),94,3);typeDraw('GET READY',154,{u:1.75,color:TEXT_WHITE});}
   else if(/EXTRA POINTS/.test(r10)){const p=activeIdx();
     typeDraw('CLEAR BONUS',52,{u:1.75,color:TEXT_WHITE});textBig(PL[p].bonus.toLocaleString('en-US'),86,4);
     typeDraw('NEXT SCREEN',158,{u:1.25,color:TEXT_CYAN});textEnemyPoints(182,enemyValue(p));}
