@@ -4334,9 +4334,9 @@ function dbgWatch(){
 // Self-contained: its own layer over the whole page (touches go through it) and its own clock, so it never holds up the game. Its only
 // contact outside this block: quarterCheck() in the once-per-step checks. Art: quarter_front.jpg, quarter_back.jpg (from the owner's photos).
 const QUARTER_ON=true;               // false = no falling quarter
-const QUARTER_FALL_MS=1000;          // how long the fall takes, top to bottom, in ms (v166's 500 was too quick to tell what coin it was). ↑ slower, easier to see each side
+const QUARTER_FALL_MS=900;          // how long the fall takes, top to bottom, in ms (v166's 500 was too quick to tell what coin it was). ↑ slower, easier to see each side
 const QUARTER_SIZE=42;               // its diameter in game pixels (the board is 240 wide). ↑ bigger
-const QUARTER_TURNS=1.5;             // how many times it flips over on the way down (1 = front, edge, back, edge, front). ↑ wilder
+const QUARTER_TURNS=1.325;             // how many times it flips over on the way down (1 = front, edge, back, edge, front). ↑ wilder
 const QUARTER_TURNS_VARY=0.25;       // ... give or take this much, at random, on each drop. 0 = always the same
 const QUARTER_WOBBLE_MIN=58,QUARTER_WOBBLE_MAX=80; // degrees: 90 = a clean end-over-end flip; ↓ more twist and wobble in it (picked at random between)
 const QUARTER_START_SPEED=0.55;      // 1 = one steady speed all the way; 0 = starts from rest and speeds up all the way (gravity). ↓ more speeding up
@@ -4345,8 +4345,8 @@ const QUARTER_REEDS=119;             // ridges around the edge: a real quarter h
 const QUARTER_COPPER_SHARE=0.6;      // how much of the edge's height is the copper core, between the two nickel skins. ↑ more copper
 const QUARTER_SHINE=0.6;             // the band of light that slides over its faces as it turns (0 = none, 1 = strongest)
 const QUARTER_SHADE=0.5;             // how dark a face goes when turned away from the light (0 = never, 1 = black)
-const QUARTER_FLASH_MS=130;          // how long the one flash lasts. 0 = no flash
-const QUARTER_FLASH_SIZE=1.5;        // how far the flash's rays reach, in coin radiuses. ↑ bigger
+const QUARTER_FLASH_MS=150;          // how long the one flash lasts. 0 = no flash
+const QUARTER_FLASH_SIZE=3.5;        // how far the flash's rays reach, in coin radiuses. ↑ bigger
 const QUARTER_MAX_AT_ONCE=8;         // this many can be falling at the same time (tapping COIN quickly)
 const quarterEl=document.createElement('canvas');
 quarterEl.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001;display:none';
