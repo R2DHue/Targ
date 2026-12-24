@@ -2009,7 +2009,7 @@ function drawFx(){
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -2142,6 +2142,29 @@ const bcd=v=>(v>>4)*10+(v&15),toBcd=n=>((Math.floor(n/10)%10)<<4)|(n%10);
 function shadowScore(p){ // the ROM's own copy of the score (5 digits, divided by 10): written, never read - see the list above
   if(p!==activeIdx())return;const u=Math.floor(PL[p].total/10)%10000;m.ram[0xbd]=toBcd(u%100);m.ram[0xbe]=toBcd(Math.floor(u/100));}
 function shadowHi(){const u=Math.floor(hiTotal/10)%10000;m.ram[0xae]=toBcd(u%100);m.ram[0xaf]=toBcd(Math.floor(u/100));}
+// ---- v165: POINTS FLY UP TO THE SCORE (the owner's idea: "extra gratifying to see") ----
+// A popped-up number (a pill's 500, the alien's bonus) sits in place for a moment, then flies in a smooth arc up to that player's score on the
+// scoreboard, shrinking a little; the score counts it the moment it lands, with a brief flash there. The points are really scored at once,
+// as before (nothing can be lost on the way): the scoreboard just holds them back until the number lands.
+const POINTS_FLY_ON=true;            // false = numbers just fade where they are (as before v165), and the score shows them at once
+const POINTS_FLY_MS=650;             // how long the flight up to the score takes. ↑ slower
+const POINTS_FLY_ARC=24;             // how high the flight bows above a straight line, in game pixels. 0 = straight. ↑ a higher arc
+const POINTS_FLY_END_SCALE=0.75;     // its size when it lands, times its size in place. ↑ bigger at the end
+const POINTS_LAND_FLASH_MS=260;      // the flash at the score when it lands, ms. 0 = none
+const POINTS_LAND_FLASH_COLOR='#FFFFFF';
+const POINTS_TARGET=[[32,12],[216,12]]; // where player 1's and player 2's scores are (board pixels: the middles of their six digits)
+const flyers=[]; // {p, pts, tArrive, color}: numbers on their way (and, for a moment after landing, their flash)
+function flyAdd(p,pts,holdMs,color){if(!POINTS_FLY_ON||!(pts>0))return null;const f={p,pts,tArrive:animT+holdMs+POINTS_FLY_MS,hold:holdMs,color:color||'#FFFFFF'};flyers.push(f);return f;}
+function scoreShown(p){let t=PL[p].total;for(const f of flyers)if(f.p===p&&animT<f.tArrive)t-=f.pts;return t;} // what the scoreboard shows: the total, minus points still in the air
+function flyPos(x0,y0,f,ms){ // where a flying number is, ms after it appeared: [x, y, scale]
+  if(!f||ms<f.hold)return [x0,y0,1];const u=Math.min(1,(ms-f.hold)/POINTS_FLY_MS),e=u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2; // eases in and out
+  const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0],cx=(x0+tx)/2,cy=Math.min(y0,ty)-POINTS_FLY_ARC;
+  const a=(1-e)*(1-e),b=2*(1-e)*e,c=e*e;return [a*x0+b*cx+c*tx,a*y0+b*cy+c*ty,1+(POINTS_FLY_END_SCALE-1)*e];}
+function drawFlyLand(){ // with the overlay at board pixels: the flash where a number has just landed
+  for(let i=flyers.length-1;i>=0;i--){const f=flyers[i],k=(animT-f.tArrive)/Math.max(1,POINTS_LAND_FLASH_MS);if(k>1||animT>f.tArrive+5000){flyers.splice(i,1);continue;}
+    if(k<0||POINTS_LAND_FLASH_MS<=0)continue;const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0];
+    fx.save();fx.globalAlpha=(1-k)*0.9;fx.strokeStyle=POINTS_LAND_FLASH_COLOR;fx.lineWidth=1.5*(1-k)+0.5;fx.shadowColor=f.color;fx.shadowBlur=6;
+    fx.beginPath();fx.ellipse(tx,ty,12+16*k,4+5*k,0,0,Math.PI*2);fx.stroke();fx.restore();}}
 function scoreCredit(p,points,why){ // every point that is ever scored comes through here
   PL[p].total+=points;shadowScore(p);if(hudOn)hudDrawScores();dbg('score','+'+points+' '+why+' player '+(p+1)+' = '+PL[p].total);}
 function hiCheck(){ // what the ROM's CheckHiScore did, on the real numbers: called when a car is lost; a tie counts as beating it
@@ -2151,7 +2174,7 @@ function newGame(){PL[0]=newPlayerState();PL[1]=newPlayerState();hudOn=false;hiO
 // ---- drawing the numbers: characters in the ROM's video memory (digits are the characters $30-$39, as the ROM draws them) ----
 function putDigits(col,pts){const s=String(Math.floor(pts)%SCORE_WRAP).padStart(SCORE_DIGITS,'0');for(let i=0;i<SCORE_DIGITS;i++)m.vram[HUD_ROW*32+col+i]=0x30+s.charCodeAt(i)-48;}
 function hudDrawScores(){if(SEGMENT_SCORE_ON){for(const c of [HUD_P1_COL,HUD_P2_COL])for(let i=0;i<SCORE_DIGITS;i++)m.vram[HUD_ROW*32+c+i]=0x20;} // the segment display (below) draws the players' scores instead
-  else{putDigits(HUD_P1_COL,PL[0].total);putDigits(HUD_P2_COL,PL[1].total);}
+  else{putDigits(HUD_P1_COL,scoreShown(0));putDigits(HUD_P2_COL,scoreShown(1));}
   m.vram[HUD_ROW*32+HUD_P1_DOT_COL]=0x20;m.vram[HUD_ROW*32+HUD_P2_DOT_COL]=0x20;}   // the dot cells are blank characters; the dots themselves are drawn on the overlay
 function hudDrawHi(){const lab='HI SCR';for(let i=0;i<lab.length;i++)m.vram[HUD_ROW*32+HUD_HI_LABEL_COL+i]=lab.charCodeAt(i);
   m.vram[HUD_ROW*32+HUD_HI_DOT_COL]=0x20;putDigits(HUD_HI_COL,hiTotal);}
@@ -2276,7 +2299,7 @@ function segBuild(text,rolls,S){ // draws one whole unit into a new canvas at S 
 function drawSegmentScores(){ // every frame (the overlay is in game pixels here): both players' units while the game shows the scores
   if(HEADER_DISPLAY_ON){drawHeaderDisplay();return;} // v135: the one long header display replaces the two score units (and shows everything else in the header too)
   if(!SEGMENT_SCORE_ON||!hudOn)return;
-  [[0,SEGMENT_P1_LEFT],[1,SEGMENT_P2_LEFT]].forEach(([p,x])=>{const text=segShowText(PL[p].total),r=rollsOf(PL[p].total),key=text+'|'+r+'|'+FXS,C=segCache[p];
+  [[0,SEGMENT_P1_LEFT],[1,SEGMENT_P2_LEFT]].forEach(([p,x])=>{const text=segShowText(scoreShown(p)),r=rollsOf(scoreShown(p)),key=text+'|'+r+'|'+FXS,C=segCache[p];
     if(C.key!==key){C.key=key;C.u=segBuild(text,r,FXS);}
     const u=C.u;fx.drawImage(u.c,x-u.pad,SEGMENT_HOUSING_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);});}
 
@@ -2371,8 +2394,8 @@ function hdrState(){ // everything the display shows, as a list of cells: {ch, c
     rows[0].push(cell);
     // row 1
     if(hudOn&&(c===HUD_P1_DOT_COL||c===HUD_P2_DOT_COL))cell={lamps:rollsOf(PL[c===HUD_P1_DOT_COL?0:1].total)};
-    else if(hudOn&&c>=HUD_P1_COL&&c<HUD_P1_COL+SCORE_DIGITS)cell={ch:segShowText(PL[0].total)[c-HUD_P1_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P1_COL===SCORE_DIGITS-4&&Math.floor(PL[0].total)%SCORE_WRAP>=1000};
-    else if(hudOn&&c>=HUD_P2_COL&&c<HUD_P2_COL+SCORE_DIGITS)cell={ch:segShowText(PL[1].total)[c-HUD_P2_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P2_COL===SCORE_DIGITS-4&&Math.floor(PL[1].total)%SCORE_WRAP>=1000};
+    else if(hudOn&&c>=HUD_P1_COL&&c<HUD_P1_COL+SCORE_DIGITS)cell={ch:segShowText(scoreShown(0))[c-HUD_P1_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P1_COL===SCORE_DIGITS-4&&Math.floor(scoreShown(0))%SCORE_WRAP>=1000};
+    else if(hudOn&&c>=HUD_P2_COL&&c<HUD_P2_COL+SCORE_DIGITS)cell={ch:segShowText(scoreShown(1))[c-HUD_P2_COL],color:HEADER_SCORE_COLOR,comma:c-HUD_P2_COL===SCORE_DIGITS-4&&Math.floor(scoreShown(1))%SCORE_WRAP>=1000};
     else if(hiOn&&c===HUD_HI_DOT_COL)cell={lamps:rollsOf(hiTotal)};
     else if(hiOn&&c>=HUD_HI_COL&&c<HUD_HI_COL+SCORE_DIGITS)cell={ch:segShowText(hiTotal)[c-HUD_HI_COL],color:HEADER_NUMBER_COLOR,comma:c-HUD_HI_COL===SCORE_DIGITS-4&&Math.floor(hiTotal)%SCORE_WRAP>=1000};
     else cell=m.vram[32+c]===0x64?{ch:' '}:txt(game(1,c));
@@ -3593,7 +3616,8 @@ const PILL_APPEAR_SOUND_AT_LANDING=false;  // false: its "appear" sound (sounds/
 // v158: taking a pill scores PILL_TAKE_POINTS, shown where it was: each digit runs white -> bright colors -> white, one after another, then it fades.
 const PILL_TAKE_POINTS=500;                // points for driving over a pill. 0 = none (and no number shown)
 const PILL_POINTS_SIZE=10;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
-const PILL_POINTS_SHOW_SECONDS=1.5;        // how long it stays on screen, its fade included. ↑ longer
+const PILL_POINTS_SHOW_SECONDS=1.5;        // how long it stays on screen, its fade included (when POINTS_FLY_ON is false). ↑ longer
+const PILL_POINTS_HOLD_SECONDS=0.7;        // v165: with POINTS_FLY_ON: how long it sits where you took the pill before flying up to your score. ↑ longer
 const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last
 const PILL_POINTS_COLOR_MS=110;            // how long each color shows. ↑ slower
 const PILL_POINTS_DIGIT_DELAY_MS=90;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple
@@ -3616,7 +3640,8 @@ const pillLifeF=()=>Math.round(PILL_STAY_SECONDS*60),pillWarnF=()=>Math.round(Ma
 const fourLifeF=()=>Math.round(FOUR_WAY_SECONDS*60),fourWarnF=()=>Math.round(Math.min(FOUR_WAY_WARN_SECONDS,FOUR_WAY_SECONDS)*60);
 const pillSchedule=(base,spread)=>pillPlay+Math.round((base+Math.random()*spread)*60);
 function pillRunStart(){ // a starbuggy starts on a board: a fresh run, nothing carried over
-  pill=null;pillPts=null;fourLeft=0;pillCount=0;pillPlay=0;
+  if(pillPts&&pillPts.f)pillPts.f.tArrive=Math.min(pillPts.f.tArrive,animT);pill=null;pillPts=null; // (points in the air land at once)
+  fourLeft=0;pillCount=0;pillPlay=0;
   pillDue=PILL_ON&&Math.random()<PILL_CHANCE_PER_RUN?pillSchedule(PILL_FIRST_AFTER_SECONDS,PILL_FIRST_SPREAD_SECONDS):-1;
   dbg('pillRun',pillDue<0?'no pill this run':'first pill due at '+(pillDue/60).toFixed(1)+' s');}
 function pillSpot(){ // a random open-road spot: on a lane's center line, away from the starbuggy, the mines and the enemies
@@ -3643,7 +3668,7 @@ function pillTick(){ // once per game step while the board is not held still
     const landed=animT-pill.t0>=PILL_DROP_SECONDS*1000; // v158: still falling - not on the road yet
     if(landed&&!pill.landSnd){pill.landSnd=true;if(PILL_APPEAR_SOUND_AT_LANDING)pillSnd('pillAppear');}
     if(landed&&Math.hypot(nx-pill.x,ny-pill.y)<=R){
-      if(PILL_TAKE_POINTS>0){scoreCredit(activeIdx(),PILL_TAKE_POINTS,'pill');pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT};} // v158
+      if(PILL_TAKE_POINTS>0){const pp=activeIdx();scoreCredit(pp,PILL_TAKE_POINTS,'pill');pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT,f:flyAdd(pp,PILL_TAKE_POINTS,PILL_POINTS_HOLD_SECONDS*1000,'#FFF04D')};} // v158
       pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
     else if(pill.age>=pillLifeF()){pill=null;pillSnd('pillGone');dbg('pillGone');
@@ -3680,11 +3705,11 @@ function drawPill(){ // with the overlay at 1:1 canvas pixels, on the road (unde
   fx.save();fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
   fx.drawImage(pillImg,(f%PILL_COLS)*PILL_CELL,Math.floor(f/PILL_COLS)*PILL_CELL,PILL_CELL,PILL_CELL,X-D/2,Y-D/2,D,D);fx.restore();}
 function drawPillPoints(){ // v158: with the overlay at board pixels - the points for a pill, each digit running through its colors in turn
-  if(!pillPts)return;const ms=animT-pillPts.t0,T=PILL_POINTS_SHOW_SECONDS*1000;if(ms>T){pillPts=null;return;}
-  const str=String(pillPts.v),pop=Math.min(1,ms/120),h=PILL_POINTS_SIZE*(0.6+0.4*pop),fade=Math.max(0,Math.min(1,(T-ms)/300));
-  const x=Math.min(232,Math.max(8,pillPts.x)),y=Math.min(246,Math.max(30,pillPts.y)),C=PILL_POINTS_COLORS,n=C.length;
+  if(!pillPts)return;const ms=animT-pillPts.t0,F=pillPts.f,T=F?F.tArrive-pillPts.t0:PILL_POINTS_SHOW_SECONDS*1000;if(ms>T){pillPts=null;return;}
+  const x0=Math.min(232,Math.max(8,pillPts.x)),y0=Math.min(246,Math.max(30,pillPts.y)),[x,y,fs]=flyPos(x0,y0,F,ms); // v165: then up to the score
+  const str=String(pillPts.v),pop=Math.min(1,ms/120),h=PILL_POINTS_SIZE*(0.6+0.4*pop)*fs,fade=F?1:Math.max(0,Math.min(1,(T-ms)/300)),C=PILL_POINTS_COLORS,n=C.length;
   fx.save();fx.globalAlpha=fade;fx.font=`900 ${h}px "Helvetica Neue",Arial,sans-serif`;fx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
-  const W=fx.measureText(str).width;let cx=Math.min(232-W,Math.max(8,x-W/2)); // kept whole on the board, even taken at its edge
+  const W=fx.measureText(str).width;let cx=F&&ms>F.hold?x-W/2:Math.min(232-W,Math.max(8,x-W/2)); // kept whole on the board, even taken at its edge (until it flies)
   for(let i=0;i<str.length;i++){const ch=str[i],w=fx.measureText(ch).width,k=Math.floor((ms-i*PILL_POINTS_DIGIT_DELAY_MS)/PILL_POINTS_COLOR_MS),col=C[Math.max(0,Math.min(n-1,k))];
     fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.shadowBlur=0;fx.strokeText(ch,cx,y);
     fx.fillStyle=col;fx.shadowColor=col;fx.shadowBlur=h*0.5;fx.fillText(ch,cx,y);cx+=w;}
@@ -3737,6 +3762,7 @@ const ALIEN_RAMP_CURVE=1;             // 1 = a steady build-up. ↑ ABOVE 1 (1.5
 // (Also v156: a hit mark left in his cells by anything else - an extra missile's mark on a red enemy he then drives over - no longer
 // makes the 1980 code kill him as if he were a red enemy: no red-enemy points, no silent vanishing, and - the cause of screens
 // "cleared" with an enemy still on them - no taking one off the count of red enemies left.)
+const FIX_1980_WRONG_SIDE_TURN=true; // v165: true = a hunting enemy or alien never turns into a wall or the border (the 1980 code's own bug - see the fix by the ALIEN hooks)
 const ALIEN_HITS_TO_KILL=25;         // missiles it takes to kill him. 1 = the first hit kills (v148-v155). ↑ tougher
 const ALIEN_KNOCK_PX=2;              // how far each hit knocks him back, in game pixels (2 = one "click", one step of his walk). ↑ a bigger jolt
 const ALIEN_KNOCK_MS=50;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
@@ -3787,6 +3813,7 @@ function drawAlienMeter(){ // with the overlay at board pixels: his health meter
 function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
   if(!alienKnock||animT-alienKnock.t0>=ALIEN_KNOCK_MS||!(alienKnock.dx||alienKnock.dy)){draw();return;}
   fx.save();fx.translate(alienKnock.dx*ALIEN_KNOCK_PX*FXS,alienKnock.dy*ALIEN_KNOCK_PX*FXS);draw();fx.restore();}
+const ALIEN_BONUS_HOLD_SECONDS=1.0; // v165: with POINTS_FLY_ON: how long his bonus sits where he died before flying up to your score. ↑ longer
 const ALIEN_BONUS_POINTS=[500,1000,2000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
 const ALIEN_BONUS_CHANCES=[70,25,5];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
 const ALIEN_BONUS_COLORS=['#FFFFFF','#FFD21A','#FF4DF0']; // the shown number's color for each
@@ -3818,13 +3845,21 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
     m.ram[0x1A]|=0xF0;m.ram[0x31]=0;return 'rts';};                   // missile image off, missile free - nothing stamped
   // v156: ObjHit ($2D51) for the alien (OB_FLAG b6): a stray hit mark in his cells - ignore it, he moves on (never the red-enemy death)
   H[0x2D51]=c=>{if((m.ram[0x0D]&0x40)&&!(m.ram[0x0C]&0x80)){dbg('alienStrayMark');return 0x2D0F;}};
+  // v165: THE 1980 CODE'S WRONG-SIDE TURN, fixed. At a junction with one side open, a HUNTING mover (enemy or alien) that wants to turn
+  // tested the OTHER side to see if it was open - and if that one was, it turned anyway, into whatever was on the side it wanted: a building,
+  // the border, another enemy. In 1980 hunting came only with 3 or fewer enemies left, so it was rare; the alien's beast mode hunts from early
+  // on, so he hit it often - turning into the board's border at a corner, out of the maze, around through the wrapping video memory and back
+  // in at the far edge, where no missile could reach him (the owner caught it on video). Now the side it wants is the side it checks.
+  if(FIX_1980_WRONG_SIDE_TURN){
+    H[0x2962]=c=>(m.ram[0x05]&0x08)?0x292D:0x2927; // wants to turn clockwise: is the CLOCKWISE side open? yes: turn; no: straight on
+    H[0x296B]=c=>(m.ram[0x05]&0x10)?0x292A:0x2927;} // wants counterclockwise: is the COUNTERCLOCKWISE side open?
   // SpectarBonus ($1A12), after its "music off": OUR points. The 3 lane cells are still saved (the ROM puts them back after its pause), but no
   // "n00" is drawn there; the score gets our value directly; TEMP0 = 0 so the ROM's AddScore (retired, $2A52) adds nothing more.
   H[0x1A24]=c=>{const k=alienBonusPick(),v=ALIEN_BONUS_POINTS[k],p=c.x>=0x18?1:0,ad=m.ram[0x9B]|(m.ram[0x9C]<<8);
     for(let y=0;y<3;y++)m.ram[0x41+y]=m.vram[(ad+y-0x4000)&1023];
     scoreCredit(p,v,'alien');m.ram[0x00]=0;
     const sp=specPos||(specDead&&specDead.x!=null?specDead:null);
-    alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT};dbg('alienBonus',v+' points');return 0x1A58;};
+    alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};dbg('alienBonus',v+' points');return 0x1A58;};
   // v156: SpectarTick ($3315, a move is due): while he is being hit he does not move (checked again next tick); else beast mode's speed, if on
   H[0x3315]=c=>{if(alienHeld()){m.ram[0x0F]=0;return 0x332B;}if(ALIEN_BEAST_MODE)return alienSpeedHook(c);};
   if(ALIEN_BEAST_MODE){
@@ -3841,9 +3876,10 @@ function alienTick(){ // once per game step while the board is not held still
   if(out&&ALIEN_REGAIN_SECONDS>0&&alienHits>1&&++alienRegain>=ALIEN_REGAIN_SECONDS*60){alienRegain=0; // v162: left alone long enough - one segment back
     const want=alienLit(alienHits)+1;let h=alienHits;while(h>1&&alienLit(h)<want)h--;alienHits=h;dbg('alienRegain',alienLit(h)+' lit, '+h+' hits');}}
 function drawAlienBonus(){ // with the overlay at board pixels
-  if(!alienBonus)return;const t=(animT-alienBonus.t0)/1000;if(t>ALIEN_BONUS_SHOW_SECONDS){alienBonus=null;return;}
-  const k=alienBonus.k,pop=Math.min(1,t/0.12),sc=0.6+0.4*pop+0.08*Math.sin(Math.min(1,t/0.35)*Math.PI),fade=Math.min(1,(ALIEN_BONUS_SHOW_SECONDS-t)/0.3);
-  const h=(ALIEN_BONUS_SIZES[k]||9)*sc,x=Math.min(232,Math.max(8,alienBonus.x)),y=Math.min(246,Math.max(30,alienBonus.y));
+  if(!alienBonus)return;const t=(animT-alienBonus.t0)/1000,F=alienBonus.f,T=F?(F.tArrive-alienBonus.t0)/1000:ALIEN_BONUS_SHOW_SECONDS;if(t>T){alienBonus=null;return;}
+  const k=alienBonus.k,pop=Math.min(1,t/0.12),fade=F?1:Math.min(1,(ALIEN_BONUS_SHOW_SECONDS-t)/0.3);
+  const [x,y,fs]=flyPos(Math.min(232,Math.max(8,alienBonus.x)),Math.min(246,Math.max(30,alienBonus.y)),F,t*1000); // v165: then up to the score
+  const sc=(0.6+0.4*pop+0.08*Math.sin(Math.min(1,t/0.35)*Math.PI))*fs,h=(ALIEN_BONUS_SIZES[k]||9)*sc;
   fx.save();fx.globalAlpha=Math.max(0,fade);fx.font=`900 ${h}px "Helvetica Neue",Arial,sans-serif`;fx.textAlign='center';fx.textBaseline='middle';
   fx.lineJoin='round';fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.strokeText(String(alienBonus.v),x,y);
   fx.fillStyle=ALIEN_BONUS_COLORS[k]||'#fff';fx.shadowColor=ALIEN_BONUS_COLORS[k]||'#fff';fx.shadowBlur=h*0.5;fx.fillText(String(alienBonus.v),x,y);fx.restore();}
@@ -3879,6 +3915,20 @@ const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it i
 const RED_FORGET_SECONDS=2.5,RED_FORGET_TURNS=2; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
 const RED_LOSE_FORKS_AHEAD=4;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
 const RED_LOSE_WRONG_TURNS=3;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
+// ---- v165: THE PATROL BRAIN (the owner: "truly on patrol ... canvassing every street, every alley, every nook and cranny") ----
+// A white enemy on patrol no longer drifts toward you the 1980 way. At every tile the 1980 code still works out which ways are open (and still
+// carries out the move), but the CHOICE is ours: the game remembers when every bit of road was last driven by any enemy, and a patrol takes
+// the way whose road has gone unwatched the longest - with a little chance in it so it can't be predicted, and steering clear of road
+// another enemy is already on. So from the first second the ten fan out from the top lane and sweep the whole maze, the cross streets
+// included, the way a beat is worked. Now and then one stops at a crossing for a moment, or turns back. Seeing you is unchanged: it turns
+// red and pursues you the 1980 way until you shake it off. (PATROL_BRAIN_ON false: the 1980 wandering - kept, not deleted.)
+const PATROL_BRAIN_ON=true;            // false = patrols wander the 1980 way (straight on, a random turn now and then, drifting your way)
+const PATROL_CHANCE=0.3;               // how much chance there is in a patrol's choice (0 = always the longest-unwatched road, 1 = pure chance). ↑ less predictable
+const PATROL_AVOID_OTHERS=0.35;        // a road another enemy is on counts this much as attractive (1 = no difference, 0 = never go there). ↓ spread out more
+const PATROL_FORGET_SECONDS=40;        // road unwatched this long counts as "never watched" (they all look equally overdue). ↑ longer memory
+const PATROL_PAUSE_CHANCE=0.05;        // at a crossing, the chance it stops a moment as if looking around. 0 = never
+const PATROL_PAUSE_SECONDS=0.5;        // ... for this long
+const PATROL_TURN_BACK_CHANCE=0.03;    // at a crossing, the chance it turns back the way it came. 0 = only at dead ends
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
 const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
@@ -3904,11 +3954,28 @@ const RED_SEEN_HOP_MS=200;             // how long the hop takes, up and down. �
 const redChase=new Array(10).fill(false),redSeenAt=new Array(10).fill(-1e9),redTurnsAt=new Array(10).fill(0);
 const redCrumbs=Array.from({length:10},()=>[]),redWrong=new Array(10).fill(0),redDir=new Array(10).fill(-1); // v163: its trail of you, wrong guesses, last heading
 const RED_HEAD=['0,-1','0,1','1,0','-1,0']; // an enemy's heading (0 up, 1 down, 2 right, 3 left) in the starbuggy's terms
+const patrolSeen=new Float64Array(1024),patrolPause=new Array(10).fill(0); // v165: the frame each cell of road was last driven by an enemy; pending pauses (ticks)
+const PATROL_STEP=[[-1,0],[1,0],[0,1],[0,-1]],PATROL_CW=[2,3,1,0],PATROL_CCW=[3,2,0,1],PATROL_BACK=[1,0,3,2]; // [row, col] per heading; turns (checked against the 1980 code's own)
+function patrolPick(i,r,c,d,E){ // v165: which way a patrol goes from here. E: the 1980 code's findings (b7 ahead open, b4 counterclockwise open, b3 clockwise open)
+  const opts=[];if(E&0x80)opts.push([d,0x2927]);if(E&0x10)opts.push([PATROL_CCW[d],0x28F6]);if(E&0x08)opts.push([PATROL_CW[d],0x28F9]);
+  if(!opts.length)return 0x28FC;                                          // a dead end: back the way it came
+  if(opts.length>1&&Math.random()<PATROL_TURN_BACK_CHANCE)return 0x28FC; // now and then, at a crossing, it turns back
+  if(opts.length===1)return opts[0][1];                                   // only one way on: no choice to make
+  const cap=PATROL_FORGET_SECONDS*60,others=new Set();
+  for(let j=0;j<10;j++){if(j===i)continue;const b=0x50+7*j;if(m.ram[b+2]&0xA0)continue;others.add(((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023);}
+  let best=null,bs=-1;
+  for(const [nd,go] of opts){const [dr,dc]=PATROL_STEP[nd];let age=0,n=0,busy=false;
+    for(let k=1;k<=4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<3||rr>30||cc<2||cc>29)break;const a=rr*32+cc;
+      age+=Math.min(cap,frameNo-patrolSeen[a]);n++;if(others.has(a)||others.has(a-1)||others.has(a-32))busy=true;}
+    let sc=(n?age/n/cap:0)*(1-PATROL_CHANCE)+Math.random()*PATROL_CHANCE;if(busy)sc*=PATROL_AVOID_OTHERS;
+    if(sc>bs){bs=sc;best=go;}}
+  if(Math.random()<PATROL_PAUSE_CHANCE)patrolPause[i]=Math.round(PATROL_PAUSE_SECONDS*145); // a moment's look around before it goes on
+  return best;}
 let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbuggy's turns so far; redHops: [{x, y (board px, its center), t0}]
 const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
-function redReset(){redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
+function redReset(){patrolPause.fill(0);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 function redSightTick(){ // once per game step, after the game has run
   if(!RED_PATROL_ON)return;let carTurn=null; // v163: the turn the starbuggy made this step, if any: {c, r, h}
   if(!started||!alive()){redReset();redCarPrev=null;redHead=null;return;}
@@ -3920,6 +3987,7 @@ function redSightTick(){ // once per game step, after the game has run
   for(let i=0;i<10;i++){const b=0x50+7*i,dir=m.ram[b+1],fl=m.ram[b+2];
     if((fl&0xA0)||(dir&0x80)){redChase[i]=false;redCrumbs[i].length=0;redWrong[i]=0;redDir[i]=-1;continue;} // not on this screen, removed, or dying
     const a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,c=a&31,d=(dir>>3)&3; // its cell; d: 0 up, 1 down, 2 right, 3 left
+    patrolSeen[a]=frameNo;patrolSeen[(a+(d>=2?1:32))&1023]=frameNo; // v165: this road has been watched
     let seen=false;
     if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
     else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
@@ -3944,7 +4012,11 @@ function redHopScale(x,y){ // drawEnemies: the size to draw an enemy centered at
   return 1;}
 if(RED_PATROL_ON){const H=m.cpu.hooks;
   // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
-  H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;c.a=Math.max(0,(redChasing(i)?RED_CHASE_TICKS_PER_MOVE:RED_PATROL_TICKS_PER_MOVE)-1);m.ram[0x0E]=0;return 0x2D07;};
+  H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;c.a=Math.max(0,(redChasing(i)?RED_CHASE_TICKS_PER_MOVE:RED_PATROL_TICKS_PER_MOVE)-1);m.ram[0x0E]=0;
+    if(patrolPause[i]>0&&!redChasing(i)){c.a=Math.min(255,patrolPause[i]);patrolPause[i]=0;}return 0x2D07;}; // v165: a patrol's pause at a crossing
+  // v165: THE PATROL BRAIN - TargAtTile, after the 1980 code has found which ways are open ($28DC): a patrol's choice is ours (patrolPick)
+  if(PATROL_BRAIN_ON)H[0x28DC]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0||redChasing(i))return;
+    const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;return patrolPick(i,a>>5,a&31,(m.ram[0x0C]>>3)&3,m.ram[0x05]);}; // (its position from its record: the working pointer is moved while the neighbors are read)
   // TargNearCar, right after it has worked out the distance to the car ($299D): hunt only if this enemy is chasing (the 7-tile box and the
   // "3 or fewer left" rule are retired); the head-on dodge flags and the lunge as the ROM set them, but only while chasing
   H[0x299D]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0)return;const R=m.ram;
