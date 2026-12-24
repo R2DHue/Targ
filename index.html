@@ -2008,6 +2008,7 @@ function drawFx(){
   drawMissiles();
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
+  drawTextScreens(); // v168: the game's own text screens, over the original ones
   fx.setTransform(FXS,0,0,FXS,0,0);
   drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
@@ -4324,6 +4325,83 @@ function dbgWatch(){
 //   queueTopUp         (removed as a live event in v96: the sticky ?snd line keeps the cumulative top-up count instead)
 //   flushQ             au.flushQ() emptied the output queue (the car's hit)
 //   glitch             a latched audio glitch (flush, dry, or a quiet-to-loud sample step) for the ?snd last-glitch line
+
+// ==================================================== SKID: THE GAME'S OWN TYPEFACE, AND ITS TEXT SCREENS (v168) ====================================================
+// SKID is an original pixel typeface drawn for this game: capitals, digits and a few marks on an 11-row grid. It leans forward in stair steps
+// (one step to the right every TYPE_LEAN rows), and many letters have a gap under the top bar, as if moving too fast to hold together. It is kept as
+// data, not as an image or a font file, and drawn as solid blocks at the screen's own resolution, so it is sharp at any size and in any color.
+// The TEXT SCREENS below use it: the title, "get ready", the clear bonus, the free credit, and game over. The original text screens are still written
+// underneath by the 1980 code (its timing runs them); these are drawn over them. TEXT_SCREENS_ON = false shows the originals again.
+// Self-contained: the only contact outside this block is drawTextScreens() in drawFx().
+const TEXT_SCREENS_ON=true;
+const TEXT_NAME='STARBUGGY';             // the game's name on the title screen (it is sized to fit, whatever its length)
+const TEXT_BACKGROUND='#0B0A1F';         // behind every text screen: near black, so the colors glow
+const TEXT_CYAN='#00D9F5', TEXT_PINK='#F0309A', TEXT_WHITE='#FFFFFF'; // the three colors used on them (the owner's choice of cyan)
+const TEXT_SMALL_HEIGHT=0.82;            // how tall all text but the big 3D words is, against its natural height. ↓ shorter
+const TEXT_PLAYER_LINE_GAP=21;           // from the "1 PLAYER" line to the "2 PLAYERS" line, in game pixels. ↑ farther apart
+const TEXT_DEPTH=2.2;                    // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
+const TEXT_BLINK_MS=1100, TEXT_BLINK_ON=0.7; // INSERT COIN / PRESS START: one blink takes this long; it is lit for this share of it (1 = never off)
+const TYPE_ROWS=11, TYPE_LEAN=3;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
+// Each letter: its rows from the top, split by /, # = a block. A *3 after a row repeats it 3 times.
+const TYPE_GLYPHS={};for(const e of `
+A=..#####/.######/##...##*4/#######*2/##...##*3 B=######./#######/##...##*3/######.*2/##...##*2/#######/######.
+C=.######/#######/......./##.....*6/#######/.###### D=######./#######/.....##/##...##*6/#######/######.
+E=#######*2/......./##.....*2/#####..*2/##.....*2/#######*2 F=#######*2/......./##.....*2/#####..*2/##.....*4
+G=.######/#######/......./##.....*2/##..###*2/##...##*2/#######/.#####. H=##...##*4/##...../#######*2/##...##*4 I=##*11
+J=.....##*7/##...##*2/#######/.#####. K=##...##*2/##..##./##.##../##.#...*2/##.##../##..##./##...##*3 L=##.....*9/#######*2
+M=##.....##/###...###/####.####/##.###.##/##..#..##/##.....##*6 N=##...##/###..##/####.##/##.####/##..###/##...##*6
+O=.#####./#######/.....##/##...##*6/#######/.#####. P=######./#######/.....##/##...##*2/##.####/##.###./##.....*4
+Q=.#####./#######/.....##/##...##*5/##.#.##/#######/.###.## R=######./#######/.....##/##...##*2/##.####/##.###./##.##../##..##./##...##*2
+S=.######/#######/......./##.....*2/######./.######/.....##*2/#######/######. T=########*2/......../...##...*8 U=##...##*9/#######/.#####.
+V=##...##*5/.##.##.*3/..###..*2/...#... W=##.....##*5/##..#..##/##.###.##/####.####/###...###/##.....##*2
+X=##...##*3/.##.##./..###..*2/.##.##./##...##*4 Y=##...##*4/.##.##./.#####./..###..*5
+Z=#######*2/......./....##./...##../..##.../.##..../##.....*2/#######*2 0=.#####./#######/.....##/##...##/##.#.##*3/##...##*2/#######/.#####.
+1=.###/####/..##*9 2=######./#######/.....##*3/.#####./#####../##.....*2/#######*2 3=######./#######/.....##*3/..####.*2/.....##*2/#######/######.
+4=##..##.*5/#######*2/....##.*4 5=#######*2/......./##.....*2/######./#######/.....##*2/#######/######.
+6=.######/#######/......./##.....*2/######./#######/##...##*2/#######/.#####. 7=#######*2/.....##*2/....##.*2/...##..*2/..##...*3
+8=.#####./#######/.....##/##...##*2/.#####./#######/##...##*2/#######/.#####.
+9=.#####./#######/.....##/##...##*2/#######/.######/.....##*2/#######/######. !=##*7/..*2/##*2
+?=.#####./#######/.....##/##...##/.....##/..####./..###../...##..*2/......./...##.. .=..*9/##*2 ,=...*8/.##*2/##. -=.....*5/#####*2/.....*4
+:=..*3/##*2/..*3/##*2/.. '=##*3/..*8 +=......*3/..##..*2/######*2/..##..*2/......*2
+&=.####../##..##./##..##./.####../.###.../##.##.#/##.####/##..##./##..##./#######/.####.# x=......*3/##..##/.####./..##..*2/.####./##..##/......*2`.trim().split(/\s+/)){const rows=[];
+  for(const r of e.slice(2).split('/')){const [a,n]=r.split('*');for(let i=0;i<(n||1);i++)rows.push(a);}TYPE_GLYPHS[e[0]]=rows;}
+const typePics=new Map();let typeFXS=0; // finished words, kept until the screen's size changes
+function typeRuns(s,gap){ // the blocks of a line of text: {runs: [x, row, length], w} in blocks
+  const runs=[];let x=0;for(const ch of s){const g=TYPE_GLYPHS[ch];if(!g){x+=3+gap;continue;}
+    for(let j=0;j<TYPE_ROWS;j++){const k=Math.floor((TYPE_ROWS-1-j)/TYPE_LEAN);for(const q of g[j].matchAll(/#+/g))runs.push([x+k+q.index,j,q[0].length]);}
+    x+=g[0].length+gap;}
+  return {runs,w:x-gap+Math.floor((TYPE_ROWS-1)/TYPE_LEAN)};}
+function typePic(s,o){ // a line of text as a picture. o: u = a block's size in game pixels (made smaller if the line would be wider than o.fit), color, side (3D)
+  if(typeFXS!==FXS){typePics.clear();typeFXS=FXS;}const key=s+JSON.stringify(o);let P=typePics.get(key);if(P)return P;
+  const D=o.side?TEXT_DEPTH:0,{runs,w}=typeRuns(s,o.side?2:1),fit=(o.fit||212)*FXS/(w+D),bw=Math.max(1,Math.min(Math.round(o.u*FXS),Math.floor(fit))),bh=o.side?bw:Math.max(1,Math.round(bw*TEXT_SMALL_HEIGHT));
+  const dp=Math.round(D*bw),e=o.side?Math.max(1,Math.round(bw*0.3)):0,c=document.createElement('canvas');c.width=w*bw+dp+2*e;c.height=TYPE_ROWS*bh+dp+2*e;
+  const g=c.getContext('2d'),put=(off,grow,col)=>{g.fillStyle=col;for(const [x,j,n] of runs)g.fillRect(e+x*bw+off-grow,e+j*bh+off-grow,n*bw+2*grow,bh+2*grow);};
+  if(dp){for(let i=1;i<=dp;i++)put(i,0,o.side);put(0,e,TEXT_BACKGROUND);} // the sides, then a dark line around the face
+  put(0,0,o.color);P={c,w:c.width/FXS,h:c.height/FXS};if(typePics.size>60)typePics.clear();typePics.set(key,P);return P;}
+function typeDraw(s,y,o,x=120){const P=typePic(s,o);fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));return P;} // centered on x, its top at y (game pixels)
+const textBig=(s,y,u,fit)=>typeDraw(s,y,{u,color:TEXT_CYAN,side:TEXT_PINK,fit});
+function textEnemyPoints(y,pts){ // an enemy and what one is worth
+  const P=typePic(pts+' POINTS',{u:1.15,color:TEXT_WHITE}),x=120+8;fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));
+  const A=enemyPatrolSpr||enemySpr;if(!A||!A[0]||!A[0].length)return;const n=A[0].length,im=A[0][((Math.floor(animT/1000*n)%n)+n)%n],S=Math.round(im.width*1.35);
+  fx.drawImage(im,Math.round((x-P.w/2-9)*FXS-S/2),Math.round((y+P.h/2)*FXS-S/2),S,S);}
+function drawTextScreens(){ // over the original text, under the score display
+  if(!TEXT_SCREENS_ON||boardUp())return;
+  const row=r=>{let s='';for(let c=1;c<31;c++){const t=m.vram[r*32+c];s+=t>=0x20&&t<0x5b?String.fromCharCode(t):' ';}return s;},num=s=>(s.match(/\d/)||['1'])[0];
+  const r6=row(6),r10=row(10),r16=row(16),r18=row(18),r26=row(26);
+  fx.save();fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;fx.imageSmoothingEnabled=true;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);
+  if(/COPY|TOP HIGH/.test(r26+r6)){ // the title
+    textBig(TEXT_NAME,42,4);
+    if((animT%TEXT_BLINK_MS)/TEXT_BLINK_MS<TEXT_BLINK_ON)typeDraw(m.ram[0xA1]?'PRESS START':'INSERT COIN',99,{u:1.75,color:TEXT_WHITE});
+    typeDraw('1 PLAYER 1 COIN',137,{u:1.25,color:TEXT_CYAN});typeDraw('2 PLAYERS 2 COINS',137+TEXT_PLAYER_LINE_GAP,{u:1.25,color:TEXT_CYAN});
+    typeDraw('BEAT HIGH SCORE FOR FREE CREDIT',192,{u:1,color:TEXT_PINK});textEnemyPoints(219,ENEMY_VALUE_FIRST);}
+  else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),94,3);typeDraw('START YOUR ENGINE!',154,{u:1.25,color:TEXT_WHITE});}
+  else if(/EXTRA POINTS/.test(r10)){const p=activeIdx();
+    typeDraw('CLEAR BONUS',52,{u:1.75,color:TEXT_WHITE});textBig(PL[p].bonus.toLocaleString('en-US'),86,4);
+    typeDraw('NEXT SCREEN',158,{u:1.25,color:TEXT_CYAN});textEnemyPoints(182,enemyValue(p));}
+  else if(/EXTRA CREDIT/.test(r16)){typeDraw('NEW HIGH SCORE',64,{u:1.5,color:TEXT_WHITE});typeDraw(hiTotal.toLocaleString('en-US'),89,{u:2,color:TEXT_PINK});textBig('FREE CREDIT',130,4);}
+  else if(/EXTENDED PLAY/.test(r16+r18+r10)){textBig('EXTRA BUGGY',98,4);typeDraw('PLAYER '+num(r16+r18+r10),150,{u:1.5,color:TEXT_WHITE});}
+  else if(/END OF GAME/.test(r16)){textBig('GAME',78,4.4);textBig('OVER',142,4.4);}
+  fx.restore();}
 
 // ==================================================== THE FALLING QUARTER (v166) ====================================================
 // Each time a credit is gained - a coin inserted, or a free one won by beating the high score - a U.S. quarter falls straight down the
