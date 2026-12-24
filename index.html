@@ -1090,18 +1090,101 @@ function clearCheck(){
   if(fanfareIn&&--fanfareIn===0){if(annV){au.stop(annV);annV=null;}frozen={type:'fan',f:0,dur:FAN_DUR,parts:[],arm:false,skip:false};au.hold=true;
     // recorded trumpet fanfare (once) + fireworks booms/crackle, and DayTrip10 started so that it ends exactly where the trumpets end
     const off=au.has('fanfare')&&au.has('daytrip')?au.audEnd('fanfare')-au.audEnd('daytrip'):0;
+    if(CLEAR_NEW_ON){frozen.snd=[au.sample('fanfare','fanfare')];clearStart();return;} // v169
     frozen.snd=[au.sample('fanfare','fanfare',off<0?-off:0),au.sample('fireworks'),au.sample('fwboom')];if(au.has('daytrip'))frozen.snd.push(au.sample('daytrip',null,off>0?off:0));fwStart();}
 }
-function fanEnd(){frozen=null;au.hold=false;fwStop();}
+function fanEnd(){frozen=null;au.hold=false;fwStop();if(CLEAR_NEW_ON)clearCover=180;} // v169: clearCover - the board stays dark until the bonus screen is up
 
-// ---------- fireworks: seven video clips played over the board during the fanfare ----------
+// ==================================================== THE SCREEN CLEAR CELEBRATION (v169) ====================================================
+// All the enemies are gone: the whole page goes dark, SCREEN pops up letter by letter, CLEAR! skids in from the left and brakes, confetti flies
+// up, and a few rockets burst on the beats of the fanfare. One thing at a time, few ingredients (the owner: the old one was busy and messy).
+// Nothing is a video or a stored animation: where everything is at any moment is worked out from the time alone, so it is redrawn afresh at
+// every screen refresh, as fast as the screen and browser allow. It has its own layer over the page and its own clock; the game stands still meanwhile.
+// Outside this block: one line each in clearCheck() (starts it), drawFx() (keeps the board dark until the bonus screen is up) and FAN_DUR.
+// CLEAR_NEW_ON = false brings back the old celebration (seven fireworks clips, the gold SCREEN CLEAR! and its long fireworks sounds).
+const CLEAR_NEW_ON=true;
+const CLEAR_SECONDS=5.6;                 // how long it lasts, its fade-out included (the fanfare's last note is at about 4.6). ↑ longer
+const CLEAR_FADE_SECONDS=0.5;            // the fade-out at its end
+const CLEAR_WORDS=['SCREEN','CLEAR!'];   // the first pops up letter by letter; the second skids in under it
+const CLEAR_DARK=0.94;                   // how dark the rest of the page goes: 0 = not at all, 1 = black. ↓ see more of it
+const CLEAR_LETTERS_AT=0.35, CLEAR_LETTER_STEP=0.085; // when the first letter pops (seconds), and how long after it each next one does. ↓ faster
+const CLEAR_SKID_AT=0.95, CLEAR_SKID_SECONDS=0.5;     // when the second word comes skidding in, and how long it takes to stop
+const CLEAR_CONFETTI_AT=1.35;            // when the confetti goes up
+const CLEAR_CONFETTI_NUMBER=260;         // pieces of confetti. ↑ more. 0 = none
+const CLEAR_CONFETTI_COLORS=['#00D9F5','#F0309A','#FFF04D','#39FF5A','#FF4030','#FFFFFF'];
+// the rockets: [when it bursts (seconds, on the fanfare's accents), where across the board (0-1), how far down it (0-1), size, its two colors]
+const CLEAR_BURSTS=[[1.75,0.80,0.22,1.0,'#00D9F5','#F0309A'],[2.9,0.17,0.25,1.05,'#FFC147','#FF5A3C'],[3.2,0.56,0.12,0.9,'#7CFF8A','#00D9F5'],[4.5,0.50,0.26,1.35,'#F0309A','#FFF04D']];
+const CLEAR_ROCKET_SECONDS=0.6;          // how long each rocket climbs before it bursts
+const CLEAR_SPARKS=130;                  // sparks in a burst. ↑ denser
+const CLEAR_SPARK_SECONDS=1.5;           // how long they last. ↑ longer
+const CLEAR_POP_GAIN=0.45;               // how loud each burst's pop is, under the fanfare (sounds/firework_pop.wav, cut from the owner's fireworks sound). 0 = silent
+au.load('fwpop','sounds/firework_pop.wav',CLEAR_POP_GAIN);
+const clearEl=document.createElement('canvas');clearEl.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482900;display:none';
+document.body.appendChild(clearEl);const clearG=clearEl.getContext('2d');
+let clearT=-1,clearLast=0,clearCover=0,clearBits=null; // clearT: seconds into it (-1 = not on); clearCover: steps the board stays dark after it
+function clearStart(){ // from clearCheck()
+  const R=Math.random;clearT=0;clearLast=performance.now();clearCover=0;
+  clearBits={confetti:Array.from({length:CLEAR_CONFETTI_NUMBER},()=>{const right=R()<0.5, // fired up and inward from both lower corners
+      reach=R()*1.15,up=0.45+0.75*Math.sqrt(R());return {right,reach,up,t0:R()*0.35,s:1.9+R()*2.3,sp:(R()-0.5)*9,fl:5+R()*9,ph:R()*7,k:2.1+R()*0.9,c:(R()*CLEAR_CONFETTI_COLORS.length)|0,front:R()<0.2,sway:R()*6};}),
+    sparks:CLEAR_BURSTS.map(()=>Array.from({length:CLEAR_SPARKS},()=>{const z=R()*2-1,q=Math.sqrt(1-z*z),a=R()*Math.PI*2,v=0.8+R()*0.35;return [Math.cos(a)*q*v,Math.sin(a)*q*v,R()<0.5?0:1,0.65+R()*0.35];}))};
+  if(CLEAR_POP_GAIN>0)for(const b of CLEAR_BURSTS)frozen.snd.push(au.sample('fwpop',null,b[0]));
+  requestAnimationFrame(clearLoop);}
+function clearLoop(now){
+  if(!fanOn()||clearT<0){clearT=-1;clearEl.style.display='none';return;}
+  if(!paused)clearT+=Math.min(0.1,Math.max(0,(now-clearLast)/1000));clearLast=now;
+  const dpr=window.devicePixelRatio||1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(clearEl.width!==W||clearEl.height!==H){clearEl.width=W;clearEl.height=H;}
+  clearEl.style.display='block';const r=document.getElementById('c').getBoundingClientRect();
+  try{clearPaint(clearG,clearT,W,H,r.left*dpr,r.top*dpr,r.width*dpr/240);}catch(e){console.error(e);clearT=-1;clearEl.style.display='none';return;}
+  requestAnimationFrame(clearLoop);}
+const clearBack=u=>{const c=1.9,v=u-1;return 1+(c+1)*v*v*v+c*v*v;}; // 0 to 1, shooting past 1 and settling back
+function clearPaint(g,t,W,H,bx,by,S){ // the whole picture at t seconds; the board's left, top and pixels per game pixel
+  const T=Math.min(1,t/0.3),out=Math.max(0,Math.min(1,(CLEAR_SECONDS-t)/CLEAR_FADE_SECONDS)),bw=240*S,bh=256*S;
+  g.setTransform(1,0,0,1,0,0);g.globalAlpha=out;g.globalCompositeOperation='source-over';g.clearRect(0,0,W,H);
+  g.fillStyle=TEXT_BACKGROUND;g.globalAlpha=CLEAR_DARK*T*out;g.fillRect(0,0,W,H);
+  // the rockets and their bursts
+  g.globalCompositeOperation='lighter';g.lineCap='round';
+  CLEAR_BURSTS.forEach(([at,px,py,size,c0,c1],i)=>{const x=bx+px*bw,y=by+py*bh,age=t-at,x0=x+(0.5-px)*bw*0.35;
+    if(age<0&&age>-CLEAR_ROCKET_SECONDS){const e=u=>1-Math.pow(1-Math.max(0,Math.min(1,u)),1.7),u=1+age/CLEAR_ROCKET_SECONDS,h=e(u),k=e(u-0.22),X=v=>x0+(x-x0)*v,Y=v=>H*1.02+(y-H*1.02)*v;
+      const G=g.createLinearGradient(X(k),Y(k),X(h),Y(h));G.addColorStop(0,'rgba(255,255,255,0)');G.addColorStop(1,'rgba(255,255,255,0.95)');
+      g.globalAlpha=out;g.strokeStyle=G;g.lineWidth=S*1.1;g.beginPath();g.moveTo(X(k),Y(k));g.lineTo(X(h),Y(h));g.stroke();}
+    if(age<0||age>CLEAR_SPARK_SECONDS)return;
+    const R=bw*0.46*size,D=2.6,far=a=>a<=0?0:(1-Math.exp(-D*a)),life=age/CLEAR_SPARK_SECONDS,drop=bh*0.16; // sparks slow in the air and sink
+    const P=(q,a)=>[x+q[0]*R*far(a),y+q[1]*R*far(a)+drop*a*a*0.5],tail=0.05+0.10*Math.min(1,age*3);
+    for(let c=0;c<2;c++)for(let pass=0;pass<2;pass++){g.beginPath();
+      for(const q of clearBits.sparks[i]){if(q[2]!==c||life>q[3])continue;const a=P(q,Math.max(0,age-(pass?tail*0.35:tail))),b=P(q,age);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
+      g.strokeStyle=pass?'#FFFFFF':(c?c1:c0);g.lineWidth=S*(pass?0.7:1.45)*(1-0.6*life);g.globalAlpha=out*Math.pow(1-life,1.1)*(pass?Math.max(0,0.95-life*1.6):0.95);if(g.globalAlpha>0)g.stroke();}
+    if(age<0.22){const f=1-age/0.22,r=R*(0.25+0.5*(1-f)),O=g.createRadialGradient(x,y,0,x,y,r);O.addColorStop(0,`rgba(255,255,255,${f})`);O.addColorStop(0.16,`rgba(255,255,255,${0.42*f})`);O.addColorStop(0.42,`rgba(255,255,255,${0.1*f})`);O.addColorStop(1,'rgba(255,255,255,0)');
+      g.globalAlpha=out;g.fillStyle=O;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}});
+  g.globalCompositeOperation='source-over';
+  const confetti=front=>{for(const q of clearBits.confetti){if(q.front!==front)continue;const a=t-CLEAR_CONFETTI_AT-q.t0;if(a<0)continue;
+      const e=1-Math.exp(-q.k*a),x=(q.right?bx+bw*1.12-q.reach*bw*e:bx-bw*0.12+q.reach*bw*e)+Math.sin(q.sway+a*2.2)*S*4*Math.min(1,a), // thrown out fast, slowed by the air,
+        y=H*1.03-q.up*H*e+(a-e/q.k)*H*0.2;                                                                                                  // then drifting down
+      if(y>H+20||y<-20)continue;const s=q.s*S,r=q.ph+q.sp*a,w=Math.cos(q.ph+q.fl*a),c=Math.cos(r),n=Math.sin(r);
+      g.setTransform(c*w,n*w,-n,c,x,y);g.globalAlpha=out;g.fillStyle=CLEAR_CONFETTI_COLORS[q.c];g.fillRect(-s/2,-s/2,s,s*0.8);}g.setTransform(1,0,0,1,0,0);};
+  confetti(false);
+  // the words
+  const px=Math.max(1,Math.round(S*3.05)),cx=bx+bw/2,y1=by+bh*0.36,dep=Math.round(TEXT_DEPTH*px);
+  const [A,B]=CLEAR_WORDS,opA={u:1,px,color:TEXT_CYAN,side:TEXT_PINK},opB={u:1,px,color:TEXT_PINK,side:TEXT_CYAN};
+  let x=cx-(typeRuns(A,2).w*px+dep)/2;
+  [...A].forEach((ch,i)=>{const L=typePic(ch,opA),adv=((TYPE_GLYPHS[ch]||[' '.repeat(3)])[0].length+2)*px,u=(t-CLEAR_LETTERS_AT-i*CLEAR_LETTER_STEP)/0.32;
+    if(u>0){const s=u>=1?1:Math.max(0.01,clearBack(u)*(1+0.35*Math.sin(Math.min(1,u)*Math.PI))),w=L.c.width,h=L.c.height;g.globalAlpha=out*Math.min(1,u*4);
+      if(s===1)g.drawImage(L.c,Math.round(x),Math.round(y1));else g.drawImage(L.c,x+w/2-w*s/2,y1+h/2-h*s/2,w*s,h*s);}
+    x+=adv;});
+  const v=(t-CLEAR_SKID_AT)/CLEAR_SKID_SECONDS;
+  if(v>0){const Q=typePic(B,opB),y2=y1+TYPE_ROWS*px+dep+S*7,X=u=>{u=Math.max(0,Math.min(1,u));return cx-Q.c.width/2-(bx+bw*1.1)*Math.pow(1-u,2.4)+S*9*Math.sin(u*Math.PI)*u;},still=v>=1.0;
+    if(!still)for(let k=3;k>0;k--){g.globalAlpha=out*0.16*(4-k)*(1-v);g.drawImage(Q.c,X(v-k*0.05),y2);} // speed ghosts behind it
+    const lean=still?0:(X(v)-X(v-0.03))/(S*60);g.globalAlpha=out;g.setTransform(1,0,-Math.min(0.5,lean)*(v<0.75?1:(1-v)*4),1,0,0); // it leans back under braking
+    const sh=still?0:Math.min(0.5,lean)*(v<0.75?1:(1-v)*4)*(y2+Q.c.height);g.drawImage(Q.c,still?Math.round(X(1)):X(v)+sh,Math.round(y2));g.setTransform(1,0,0,1,0,0);}
+  confetti(true);g.globalAlpha=1;}
+
+// ---------- (v169: retired by the block above, kept for CLEAR_NEW_ON = false) ---------- fireworks: seven video clips played over the board during the fanfare ----------
 // The first three (upper left, lower right, lower left) start together; the others start later (at = seconds into the
 // celebration): the red-and-gold shell in the upper right, the color-changing shell in the middle, the gold willow up top,
 // and a big color-changing shell centered on the SCREEN CLEAR! message (the screen moves on before it has fizzled out).
 // The clips have a black background. Each frame is copied to a small canvas and every pixel's brightness becomes its
 // opacity (black -> fully transparent), so only the sparks are drawn over the game. x/y/w/h are in board pixels (240x256).
-const FAN_DUR=420,FAN_FADE=24; // 7 s celebration, fading out over the last 0.6 s (the last shell need not have fizzled out)
-const FW=[{url:'video/fireworks1.mp4',x:-14,y:2,w:208,h:156},{url:'video/fireworks2.mp4',x:78,y:84,w:174,h:174},
+const FAN_DUR=CLEAR_NEW_ON?Math.round(CLEAR_SECONDS*60):420,FAN_FADE=24; // (420 is the old celebration's:) 7 s celebration, fading out over the last 0.6 s (the last shell need not have fizzled out)
+const FW=CLEAR_NEW_ON?[]:[{url:'video/fireworks1.mp4',x:-14,y:2,w:208,h:156},{url:'video/fireworks2.mp4',x:78,y:84,w:174,h:174},
   {url:'video/fireworks3.mp4',x:-26,y:122,w:150,h:150},
   {url:'video/fireworks4.mp4',x:112,y:-24,w:156,h:156,at:0.5},{url:'video/fireworks5.mp4',x:32,y:78,w:176,h:176,at:1.4},
   {url:'video/fireworks6.mp4',x:16,y:-22,w:164,h:164,at:3.4},
@@ -2009,6 +2092,7 @@ function drawFx(){
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   drawTextScreens(); // v168: the game's own text screens, over the original ones
+  if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
   drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
@@ -2034,7 +2118,7 @@ function drawFx(){
     fx.fillStyle=g;fx.fillRect(cx-bw/2,cy-60,bw,120);
     if(!phase1&&p>0.65){fx.fillStyle=`rgba(255,255,255,${(1-p)*2.5})`;fx.beginPath();fx.arc(cx,cy,9*(1-p)+3,0,Math.PI*2);fx.fill();}
     fx.globalCompositeOperation='source-over';
-  } else if(z.type==='fan'){
+  } else if(z.type==='fan'&&!CLEAR_NEW_ON){
     const t=z.f/60,fade=Math.max(0,Math.min(1,(z.dur-z.f)/FAN_FADE));
     fx.fillStyle=`rgba(0,0,0,${(Math.min(0.5,z.f/20)*fade).toFixed(3)})`;fx.fillRect(0,0,240,256);
     const fw=fwDraw(z,fade); // the old spark fountain is only used if the fireworks clips cannot play
@@ -4373,7 +4457,7 @@ function typeRuns(s,gap){ // the blocks of a line of text: {runs: [x, row, lengt
   return {runs,w:x-gap+Math.floor((TYPE_ROWS-1)/TYPE_LEAN)};}
 function typePic(s,o){ // a line of text as a picture. o: u = a block's size in game pixels (made smaller if the line would be wider than o.fit), color, side (3D)
   if(typeFXS!==FXS){typePics.clear();typeFXS=FXS;}const key=s+JSON.stringify(o);let P=typePics.get(key);if(P)return P;
-  const D=o.side?TEXT_DEPTH:0,{runs,w}=typeRuns(s,o.side?2:1),fit=(o.fit||212)*FXS/(w+D),bw=Math.max(1,Math.min(Math.round(o.u*FXS),Math.floor(fit))),bh=o.side?bw:Math.max(1,Math.round(bw*TEXT_SMALL_HEIGHT));
+  const D=o.side?TEXT_DEPTH:0,{runs,w}=typeRuns(s,o.side?2:1),fit=(o.fit||212)*FXS/(w+D),bw=o.px||Math.max(1,Math.min(Math.round(o.u*FXS),Math.floor(fit))),bh=o.side?bw:Math.max(1,Math.round(bw*TEXT_SMALL_HEIGHT));
   const dp=Math.round(D*bw),e=o.side?Math.max(1,Math.round(bw*0.3)):0,c=document.createElement('canvas');c.width=w*bw+dp+2*e;c.height=TYPE_ROWS*bh+dp+2*e;
   const g=c.getContext('2d'),put=(off,grow,col)=>{g.fillStyle=col;for(const [x,j,n] of runs)g.fillRect(e+x*bw+off-grow,e+j*bh+off-grow,n*bw+2*grow,bh+2*grow);};
   if(dp){for(let i=1;i<=dp;i++)put(i,0,o.side);put(0,e,TEXT_BACKGROUND);} // the sides, then a dark line around the face
