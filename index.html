@@ -93,6 +93,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 #stick:before{content:"";position:absolute;top:12%;bottom:12%;left:36.5%;right:36.5%;background:rgba(255,255,255,.14);border-radius:8px}#stick:after{content:"";position:absolute;left:12%;right:12%;top:36.5%;bottom:36.5%;background:rgba(255,255,255,.14);border-radius:8px}
 #stick *{pointer-events:none}
 #knob{position:absolute;z-index:2;left:34.5%;top:34.5%;width:31%;height:31%;border-radius:50%;background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.75),rgba(150,150,160,.55));border:1px solid rgba(255,255,255,.7);box-shadow:0 3px 8px #0009}
+#knob.braked{scale:.86;background:radial-gradient(circle at 35% 25%,#ffb0a0,#c01818);box-shadow:0 0 14px #ff3020,inset 0 2px 6px #0008} /* v172: pressed in, the brake is on */
 .arrow{position:absolute;z-index:1;color:rgba(255,255,255,.7);font-size:min(2.2vw,20px);line-height:1;transform:translate(-50%,-50%)}.arrow.up{left:50%;top:6%}.arrow.down{left:50%;top:94%}.arrow.left{left:6%;top:50%}.arrow.right{left:94%;top:50%}
 .arrow.on{color:#fff}
 .arrow.up:before{content:"\25B2"}.arrow.down:before{content:"\25BC"}.arrow.left:before{content:"\25C0"}.arrow.right:before{content:"\25B6"} /* drawn by CSS, not as text in the page, so iPadOS finds no text to select (and no magnifier loupe) under the stick */
@@ -1016,7 +1017,7 @@ function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile 
   const px=m.ram[0x1c],py=m.ram[0x1d],pdx=Math.sign(px-hpx),pdy=Math.sign(py-hpy),pd=Math.abs(px-hpx)+Math.abs(py-hpy);
   if(pd<8&&(pdx||pdy)&&!(pdx&&pdy)){if((pdx!==headX||pdy!==headY)&&(headX||headY))beat=99; // turned a corner: the next missile goes at once, no gap
     headX=pdx;headY=pdy;carV=carV*0.95+pd*0.05;} // car's current heading and speed
-  else if(pd===0&&alive()){const pc=m.mol&15; // standing still: fire the way the car is facing (its picture 0 up, 1 down, 2 right, 3 left),
+  else if(pd===0&&alive()){if(brakeOn)carV*=0.8;const pc=m.mol&15; // standing still: fire the way the car is facing (its picture 0 up, 1 down, 2 right, 3 left),
     if(pc<4){const f=PIC_DIR[pc];if(f[0]!==headX||f[1]!==headY){if(headX||headY)beat=99;headX=f[0];headY=f[1];}}} // so FIRE works before the car has moved
   hpx=px;hpy=py;beat++;
   if(!alive()){ghosts=[];pend=null;}
@@ -1074,7 +1075,7 @@ function hyperspace(){
   if(frozen||cd>0||!started||!alive())return;
   const to=pickSpot();if(!to)return;
   frozen={type:'hyper',f:0,dur:HY_DUR,mid:HY_MID,from:{x:m.ram[0x1c],y:m.ram[0x1d]},to,col:m.palette[0]};
-  cd=CD_FRAMES;au.hold=true;au.sample('hyper','hyper');dbg('hyperspace');
+  brakeOff();cd=CD_FRAMES;au.hold=true;au.sample('hyper','hyper');dbg('hyperspace');
 }
 function hyperTick(z){
   z.f++;
@@ -1999,7 +2000,7 @@ function drawCar(){ // called with the overlay at 1:1 canvas pixels
   const X=(224-m.s1x)*FXS;let Y=(240-m.s1y)*FXS;
   if(CAR_TRAIL)carTrail(X,Y,pc,8*FXS);
   if(CAR_BOB&&(Math.floor(carDist/CAR_BOB_EVERY_PX)&1))Y-=1;
-  fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y); // v3: capped tread clock (see TIRE_MAX_STEP)
+  fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y);brakeLights(X,Y,pc); // v3: capped tread clock (see TIRE_MAX_STEP)
 }
 
 // ---------- missile pictures (see MISSILE_ART) ----------
@@ -2773,7 +2774,7 @@ function skidCheck(){ // called once per game frame
   if(skidVoice&&!au.playing(skidVoice))skidVoice=null; // v117: it has finished (or a death silenced it): forget it
   if(au.silence)return; // v91: never during the starbuggy's death (nothing may start before GET READY / GAME OVER)
   const d=I.up?'up':I.down?'down':I.left?'left':I.right?'right':null;
-  const reversing=!!d&&alive()&&!!(headX||headY)&&MOVES[d][0]===-headX&&MOVES[d][1]===-headY; // stick pushed opposite to the way it is heading
+  const reversing=!!d&&brakeQuiet===0&&alive()&&!!(headX||headY)&&MOVES[d][0]===-headX&&MOVES[d][1]===-headY; // stick pushed opposite to the way it is heading
   if(reversing&&!skidding){if(skidVoice)au.stop(skidVoice,0.05); /* v117: a new skid cuts off the last one, so quick reverses never stack up */
     skidVoice=au.sample('skid','skid');skidHeadX=headX;skidHeadY=headY;skidStartMs=performance.now();}
   else if(!reversing&&skidding){ // braking ended: if the starbuggy never turned round (stick released / dead), cut the squeal short
@@ -2810,7 +2811,7 @@ function locoCheck(){
   au.locoMute=LOCOMOTION_SOUND_ON&&realGame&&started&&boardUp();
   const live=au.locoMute&&alive()&&m.ram[0xb1]>0;
   if(!live){if(locoV){au.locoEnd(locoV);locoV=null;}return;}
-  const [now,lt,iv]=au.locoClock(),moving=!frozen&&lt>=0&&now-lt<Math.max(0.45,2.2*(iv||0.21));
+  const [now,lt,iv]=au.locoClock(),moving=!frozen&&!brakeOn&&lt>=0&&now-lt<Math.max(0.45,2.2*(iv||0.21));
   if(!locoV&&moving)locoV=au.locoStart('loco',{keepPitch:LOCOMOTION_KEEP_PITCH,seam:LOCOMOTION_SEAM_S,easeS:LOCOMOTION_EASE_S,fadeS:LOCOMOTION_FADE_S,
     rate:iv?Math.min(LOCOMOTION_RATE_MAX,Math.max(LOCOMOTION_RATE_MIN,1/iv/LOCOMOTION_REF_NOTES_PER_S)):1});
   if(locoV&&!au.playing(locoV))locoV=null;
@@ -4283,7 +4284,7 @@ function step(){
       if(++z.f>=z.dur)fanEnd();}dbgWatch();return;}
   if(deathScreen){for(let k=1;k<DEATH_FAST&&boardUp();k++){m.frame();frameNo++;}sev.length=0;} 
 // unseen, unheard: hurry the game on to its next screen
-  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;const coinFed=coinFeed();m.frame();if(coinFed)I.coin=0;
+  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;const coinFed=coinFeed();brakeStep();m.frame();if(coinFed)I.coin=0;
   frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; 
 // the game adds 1 to $A8 when a Spectar is shot (and only then)
@@ -4650,9 +4651,9 @@ const I=m.inp;
 // turns that way, or it has rolled past the next crossing without being able to (about one block).
 let padDir=null,heldDir=null,want=null,wantDist=0,wantF=0,tx=0,ty=0;const keyStack=[];
 const MOVES={left:[1,0],right:[-1,0],up:[0,1],down:[0,-1]}; // game-coordinate direction of each input
-function feedDir(){const d=heldDir||want;I.up=I.down=I.left=I.right=0;if(d)I[d]=1;}
+function feedDir(){const d=brakeOn?null:heldDir||want;I.up=I.down=I.left=I.right=0;if(d)I[d]=1;}
 function applyDir(){const d=padDir||keyStack[keyStack.length-1]||null;
-  if(d&&d!==heldDir){want=d;wantDist=0;wantF=0;tx=m.ram[0x1c];ty=m.ram[0x1d];}
+  if(d&&d!==heldDir){brakePush(d);want=d;wantDist=0;wantF=0;tx=m.ram[0x1c];ty=m.ram[0x1d];}
   heldDir=d;feedDir();
   for(const k of ['up','down','left','right'])document.getElementById('d'+k).classList.toggle('on',d===k);
   const kn=document.getElementById('knob'),w=document.getElementById('stick').getBoundingClientRect().width*0.182,v={left:[-w,0],right:[w,0],up:[0,-w],down:[0,w]}[d];
@@ -4666,9 +4667,81 @@ function turnStep(){ // called once per game frame
   if(!(wx===-headX&&wy===-headY))wantDist+=Math.abs(dx)+Math.abs(dy);
   if(wantDist>26||++wantF>90){want=null;feedDir();}
 }
+// ============================================================================================================================
+// v172 - THE BRAKE: double-tap the ball of the joystick (like pressing in the stick of a game controller)
+// The starbuggy stops where it is, still facing the way it was going, and FIRE keeps firing that way. Its brake lights glow while it is held.
+// It drives off again as soon as you push the stick: the way it faces, back the other way (it turns round at once, with no slow braking first,
+// because it is already standing still), or to a side (it rolls to the next crossing and turns, like any other turn). Another double tap lets it
+// roll on at the speed it had. It gives no protection: enemies can still run into it. Keyboard: B.
+// A finger that lands on the ball does not steer until it slides, or has stayed for BRAKE_STEER_WAIT_MS; that is how a tap is told from a push.
+// Everything is in this block, except one short line each in: applyDir, feedDir, padPos, the stick's pointerdown, the keyboard, step, skidCheck,
+// locoCheck, ghostStep, hyperspace, drawCar. BRAKE_ON=false turns it all off, and the stick is exactly as it was before v172.
+// ============================================================================================================================
+const BRAKE_ON=true;                   // false: no brake
+const BRAKE_DOUBLE_TAP_MS=400;         // the two taps must land within this many milliseconds. ↑ allows slower double taps
+const BRAKE_BALL_SIZE=1.25;            // how much of the stick counts as the ball. 1 = exactly the ball. ↑ easier to hit, but less room to steer from
+const BRAKE_STEER_WAIT_MS=160;         // a finger resting on the ball, off center, starts to steer after this long. ↓ sooner, but slow taps may steer
+const BRAKE_SLIDE=0.045;               // ... or as soon as it has slid this far (1 = the width of the stick). ↓ sooner
+const BRAKE_LIGHTS=true;               // red brake lights on the back of the starbuggy while it is held
+const BRAKE_LIGHT_SIZE=1.0;            // ↑ bigger lights and glow
+const BRAKE_SOUND=true;                // a short tire chirp as it stops
+const BRAKE_SOUND_FROM_S=0.2,BRAKE_SOUND_SECONDS=0.4; // which piece of sounds/starbuggy_reverse.wav (its squeal) is the chirp, and how long it is
+let brakeOn=false,brakeFlip=null,brakeQuiet=0,brakeTapAt=-1e9,brakeFinger=null; // brakeFlip: driving off backward, held until the game has turned it round
+const BRAKE_TICKS=[10,9,8,6,5,4,4,3,3,3,2,2,2,2,2]; // the game's own speed steps (ticks per pixel)
+const brakeCan=()=>BRAKE_ON&&started&&alive()&&!deathScreen&&!(frozen&&frozen.type!=='hold');
+const brakeOff=()=>{brakeOn=false;brakeFlip=null;brakeLook();};
+function brakeLook(){document.getElementById('knob').classList.toggle('braked',brakeOn);}
+function brakeToggle(){
+  if(!brakeCan())return;
+  if(brakeOn){brakeOn=false;brakeLook();feedDir();return;}
+  const moving=!brakeFlip&&(performance.now()-brakeMovedAt<200);
+  brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');
+  if(BRAKE_SOUND&&moving&&au.has('skid')){const v=au.sample('skid',null,-BRAKE_SOUND_FROM_S);if(v)setTimeout(()=>au.stop(v,0.15),Math.max(0,BRAKE_SOUND_SECONDS-0.15)*1000);}
+}
+function brakePush(d){ // the stick was pushed while the starbuggy is held: let it go
+  if(!brakeOn)return;brakeOn=false;brakeLook();
+  const R=m.ram,sg=v=>v===0?0:v<128?1:-1,w=MOVES[d],cx=sg(R[0x1e]),cy=sg(R[0x1f]);
+  if(w[0]===-cx&&w[1]===-cy&&(cx||cy)){brakeFlip={cx,cy,speed:R[0xb7],f:0};brakeQuiet=30;R[0xb7]=0;R[0x20]=BRAKE_TICKS[0];} // backward: standing still = the slowest speed, at which the game turns round at once
+}
+let brakeMovedAt=-1e9,brakeX=0,brakeY=0;
+function brakeStep(){ // once per game frame
+  const R=m.ram;if(brakeQuiet>0)brakeQuiet--;
+  if(R[0x1c]!==brakeX||R[0x1d]!==brakeY){brakeX=R[0x1c];brakeY=R[0x1d];brakeMovedAt=performance.now();}
+  if((brakeOn||brakeFlip)&&!(started&&alive()))brakeOff();
+  if(brakeFlip){const b=brakeFlip,sg=v=>v===0?0:v<128?1:-1;
+    if(sg(R[0x1e])!==b.cx||sg(R[0x1f])!==b.cy||++b.f>20){R[0xb7]=b.speed;R[0x20]=BRAKE_TICKS[Math.min(14,b.speed)];brakeFlip=null;}} // turned: off it goes, at the speed it had
+}
+if(BRAKE_ON)m.cpu.hooks[0x2D94]=()=>{if(brakeOn||brakeFlip)return 0x2D97;}; // the starbuggy's one-pixel step is skipped; everything else goes on (its missile, being hit, ...)
+// --- telling a tap on the ball from a push ---
+function brakeTouch(e){ // a finger lands on the stick
+  brakeFinger=null;if(!BRAKE_ON)return;
+  const r=stickEl.getBoundingClientRect(),now=performance.now();
+  if(Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))>r.width*0.155*BRAKE_BALL_SIZE){brakeTapAt=-1e9;return;} // not on the ball
+  const f=brakeFinger={x:e.clientX,y:e.clientY,t:now,e,second:false};
+  if(now-brakeTapAt<=BRAKE_DOUBLE_TAP_MS){brakeTapAt=-1e9;f.second=true;brakeToggle();}
+  else{brakeTapAt=now;setTimeout(()=>{if(brakeFinger===f&&pid===f.e.pointerId)padPos(f.e);},BRAKE_STEER_WAIT_MS+5);}
+}
+function brakeHoldsStick(e){ // true: this finger is (still) tapping the ball, not steering
+  const f=brakeFinger;if(!f)return false;f.e=e;
+  const r=stickEl.getBoundingClientRect(),out=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))>r.width*0.155*BRAKE_BALL_SIZE;
+  if(out||(!brakeOn&&!f.second&&(Math.hypot(e.clientX-f.x,e.clientY-f.y)>=r.width*BRAKE_SLIDE||performance.now()-f.t>=BRAKE_STEER_WAIT_MS))){brakeFinger=null;brakeTapAt=-1e9;return false;}
+  return true;
+}
+function brakeLights(X,Y,pc){ // X,Y: the top left corner of the starbuggy's picture, in overlay pixels
+  if(!brakeOn||!BRAKE_LIGHTS)return;
+  const S=8*FXS,b=[[0,1],[0,-1],[-1,0],[1,0]][pc],cx=X+S/2+b[0]*S*0.46,cy=Y+S/2+b[1]*S*0.46,k=FXS*BRAKE_LIGHT_SIZE; // b: toward its back
+  fx.save();
+  for(const q of [-1,1]){const x=cx+(b[0]?0:q*S*0.3),y=cy+(b[1]?0:q*S*0.3),g=fx.createRadialGradient(x,y,0,x,y,2.6*k);
+    g.addColorStop(0,'rgba(255,60,40,.95)');g.addColorStop(0.3,'rgba(255,20,20,.6)');g.addColorStop(1,'rgba(255,0,0,0)');
+    fx.fillStyle=g;fx.fillRect(x-2.6*k,y-2.6*k,5.2*k,5.2*k);
+    fx.fillStyle='#ffd0c0';fx.beginPath();fx.arc(x,y,0.55*k,0,7);fx.fill();}
+  fx.restore();
+}
+// ================================================= end of THE BRAKE =========================================================
 const K={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'fire',KeyJ:'fire',Digit5:'coin',KeyC:'coin',Digit1:'start1',Enter:'start1',Digit2:'start2'};
 const DIRS={up:1,down:1,left:1,right:1};
 addEventListener('keydown',e=>{if(e.code==='KeyP'){paused=!paused;return;}if(e.code==='KeyH'||e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();hyperspace();return;}
+  if(e.code==='KeyB'){e.preventDefault();if(!e.repeat)brakeToggle();return;} // v172: the brake
   if(e.code==='KeyM'){e.preventDefault();if(!e.repeat)mineLay();return;} // v144: lay a mine
   const k=K[e.code];if(!k)return;e.preventDefault();if(e.repeat)return;
   if(DIRS[k]){const i=keyStack.indexOf(k);if(i>=0)keyStack.splice(i,1);keyStack.push(k);applyDir();}else{I[k]=1;if(k==='start1'||k==='start2')started=true;}});
@@ -4708,15 +4781,15 @@ const pad=document.getElementById('padZone'),stickEl=document.getElementById('st
 function dir4(x,y,old){const horiz=old==='left'||old==='right';let ax;
   if(old)ax=horiz?(Math.abs(y)>Math.abs(x)*1.15?'y':'x'):(Math.abs(x)>Math.abs(y)*1.15?'x':'y');else ax=Math.abs(x)>=Math.abs(y)?'x':'y';
   return ax==='x'?(x>=0?'right':'left'):(y>=0?'down':'up');}
-function padPos(e){const r=stickEl.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+function padPos(e){if(brakeHoldsStick(e)){if(heldDir)applyDir();return;}const r=stickEl.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
   padDir=Math.hypot(dx,dy)<r.width*0.065?null:dir4(dx,dy,padDir);applyDir();}
-function padRel(e){if(e&&e.pointerId!==undefined&&e.pointerId!==pid)return;pid=null;padDir=null;applyDir();}
+function padRel(e){if(e&&e.pointerId!==undefined&&e.pointerId!==pid)return;pid=null;brakeFinger=null;padDir=null;applyDir();}
 let padTouch=false;
 pad.addEventListener('pointerdown',e=>{e.preventDefault();
   // A new touch always takes over the stick. (It used to be ignored while an earlier touch was still "held" - but
   // iPadOS sometimes never reports that touch being lifted, which left the stick locked in one direction for good.)
   if(pid!==null&&pid!==e.pointerId){try{pad.releasePointerCapture(pid);}catch(_){}}
-  pid=e.pointerId;padTouch=e.pointerType==='touch';padDir=null;try{pad.setPointerCapture(pid);}catch(_){}padPos(e);});
+  pid=e.pointerId;padTouch=e.pointerType==='touch';padDir=null;try{pad.setPointerCapture(pid);}catch(_){}brakeTouch(e);padPos(e);});
 pad.addEventListener('pointermove',e=>{if(e.pointerId===pid){e.preventDefault();padPos(e);}});
 ['pointerup','pointercancel','lostpointercapture'].forEach(t=>pad.addEventListener(t,padRel));
 addEventListener('blur',()=>{if(pid!==null)padRel();});
