@@ -1522,11 +1522,16 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key); // both cells of a pair give the same position: draw once
     list.push(d,x,y,i);}
   updateRedMode();
-  const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(); // v153: RED PATROL - only a pursuing enemy's beacon is lit
+  const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(),gl=glideEnemies(),gt=glideNow(); // gl: v173, SMOOTH MOTION; v153: RED PATROL - only a pursuing enemy's beacon is lit
   for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],on=!lit||lit.has(list[j+3]),pat=!on&&enemyPatrolSpr; // v154: patrol = the white picture
     const sd=pat?enemyPatrolSpr:set,f=pat?(((Math.floor(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length)+enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length):on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
-    const wo=warpOffset(x+4,y+4),hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
+    const hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
+    const g=gl.get(glideKey(d,x,y));if(g){ // v173: SMOOTH MOTION - where the glide has it, swinging round if it has just turned
+      const [sx,sy]=glideAt(g,gt),turn=glideTurn(g,gt),w=warpOffset(sx+4,sy+4),W=sd[d][f].width*hs,X=(sx-4+w[0])*FXS,Y=(sy+4+w[1])*FXS;
+      if(turn){fx.save();fx.translate(X,Y);fx.rotate(turn);fx.drawImage(sd[d][f],-W/2,-W/2,W,W);fx.restore();}
+      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);continue;}
+    const wo=warpOffset(x+4,y+4);
     if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
     else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
@@ -1997,8 +2002,8 @@ function drawCar(){ // called with the overlay at 1:1 canvas pixels
   if(!carSpr)buildCarSprites(); // the overlay's resolution has just changed: make them again at the new size
   if(!carSpr)return;
   // same place the blocky picture goes: the hardware position counts from the right and from the bottom
-  const X=(224-m.s1x)*FXS;let Y=(240-m.s1y)*FXS;
-  if(CAR_TRAIL)carTrail(X,Y,pc,8*FXS);
+  const [gx,gy]=glideCar(),X=Math.round((224-gx)*FXS);let Y=Math.round((240-gy)*FXS); // v173: SMOOTH MOTION (was m.s1x, m.s1y)
+  if(CAR_TRAIL)carTrail((224-m.s1x)*FXS,(240-m.s1y)*FXS,pc,8*FXS);
   if(CAR_BOB&&(Math.floor(carDist/CAR_BOB_EVERY_PX)&1))Y-=1;
   fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y);brakeLights(X,Y,pc); // v3: capped tread clock (see TIRE_MAX_STEP)
 }
@@ -2096,14 +2101,14 @@ function drawFx(){
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
   if(m.hiEnemies)drawEnemies();
-  if(m.hiSpec)alienKnockDraw(()=>mineStuckDraw(drawSpectar)); // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
+  if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar))); // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
   drawMissiles();
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
   drawTextScreens(); // v168: the game's own text screens, over the original ones
   if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();drawAlienMeter();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();glideAlien(drawAlienMeter);drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -3818,7 +3823,7 @@ function drawPillPoints(){ // v158: with the overlay at board pixels - the point
 function drawFourWayBlink(){ // the starbuggy blinks white as four-way fire runs out
   if(fourLeft<=0||!alive()||frozen||m.hideP)return;const warnF=fourWarnF();if(fourLeft>warnF||warnF<=0)return;
   const per=warnF/Math.max(1,FOUR_WAY_WARN_BLINKS);if(((warnF-fourLeft)%per)>=per/2)return;
-  const pc=m.mol&15;if(pc>3)return;const w=blinkSprite(pc,8*FXS);if(w){fx.setTransform(1,0,0,1,0,0);fx.drawImage(w,(224-m.s1x)*FXS,(240-m.s1y)*FXS);}}
+  const pc=m.mol&15;if(pc>3)return;const w=blinkSprite(pc,8*FXS);if(w){fx.setTransform(1,0,0,1,0,0);const [gx,gy]=glideCar();fx.drawImage(w,Math.round((224-gx)*FXS),Math.round((240-gy)*FXS));}}
 window.__pill={get pill(){return pill;},get fourLeft(){return fourLeft;},get due(){return pillDue;},get play(){return pillPlay;},get count(){return pillCount;},
   force(){pillDue=pillPlay;},four(s){fourLeft=Math.round((s||FOUR_WAY_SECONDS)*60);}};
 // ==================== END FOUR-WAY PILL ====================
@@ -4136,7 +4141,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
     // v171: a patrol looks around every 3 ticks and moves when its wait is over - so a missile that hits it while it stands still kills it at once
     const a=((R[0x10]|(R[0x11]<<8))-0x4000)&1023,hit=m.vram[a]===0x21||m.vram[(a+((R[0x0C]&0x10)?1:32))&1023]===0x21;
     if(patrolPause[i]>0){patrolWait[i]+=patrolPause[i];patrolPause[i]=0;}             // v165: a pause at a crossing
-    if(patrolWait[i]>=3&&!hit){patrolWait[i]-=3;R[0x0F]=2;return 'rts';}
+    if(patrolWait[i]>=1&&!hit){const n=Math.min(3,Math.ceil(patrolWait[i]));patrolWait[i]=Math.max(0,patrolWait[i]-n);R[0x0F]=n-1;return 'rts';} // v173: to the exact tick, so the hops are evenly spaced (it was the nearest 3)
     patrolWait[i]+=RED_PATROL_TICKS_PER_MOVE-3;
     if(PATROL_STOP_EVERY_SECONDS>0&&Math.random()<RED_PATROL_TICKS_PER_MOVE/(145*PATROL_STOP_EVERY_SECONDS)){ // it stops to think
       patrolWait[i]+=145*(PATROL_STOP_MIN_SECONDS+Math.random()*(PATROL_STOP_MAX_SECONDS-PATROL_STOP_MIN_SECONDS));patrolBack[i]=Math.random()<PATROL_STOP_TURN_BACK;dbg('patrolStop',''+i);}
@@ -4171,6 +4176,58 @@ if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the
   im.onload=()=>{enemyBlindOK=true;enemySpr=null;};im.src=BLIND_BEACON_SVG;} // loaded: the patrol pictures are made again, now with it. (Missing: the plain vehicle)
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
+// ============================================================================================================================
+// v173 - SMOOTH MOTION: enemies, the alien and the starbuggy glide between the game's hops
+// The game moves an enemy (and the alien) 2 pixels at a time, and the starbuggy 1 pixel at a time, and in between they stand still. At 1980 speeds the
+// hops come fast enough to look like motion; a slow enemy makes only about 11 a second, which looks like a video at 11 frames a second. Here each
+// hop is drawn as a glide that lasts exactly until the next one is due, so the picture moves on every frame the screen shows (60 or 120 a second),
+// at any speed. An enemy that changes direction swings round instead of snapping. Pictures only: where things really are, what hits what and every
+// speed setting are unchanged; a picture is at most one hop behind the real position.
+// Contacts outside this block: step (glideTick), drawEnemies, drawFx (the alien and his meter), drawCar, drawFourWayBlink, and the brake's hook.
+// ============================================================================================================================
+const SMOOTH_MOTION_ON=true;           // false: the hops, exactly as before v173
+const SMOOTH_TURN_SECONDS=0.12;        // how long an enemy takes to swing round to a new direction. ↑ lazier, 0 = snaps round
+const GLIDE_SLACK=1.06;                // each glide is planned to last this much longer than the hop is expected to. ↑ never waits for the next hop, but trails more
+let gameTickMs=6.25;                   // the game's own clock, measured as it runs (it wanders by about 15%: the busier the board, the slower)
+const glideLast=[];                    // each one's last hop: [when, how many ticks it was to last]
+const GLIDE_ALIEN=10,GLIDE_CAR=11,ENEMY_ANGLE=[Math.PI,0,-Math.PI/2,Math.PI/2]; // the angle of each direction's picture: up, down, right, left
+const glides=Array.from({length:12},()=>({on:false,x:0,y:0,fromX:0,fromY:0,t0:0,ms:1,d:0,turnFrom:0,turnT0:-1e9})),glideDue=[];
+let glideClock=0,glideShown=0;         // game time in ms: it stands still whenever the game does
+const glideHop=(i,ticks)=>{const t=glideClock+(m.cpu.cycles-f0)/FCYC*1000/60,l=glideLast[i];
+  if(l&&l[1]>1){const q=(t-l[0])/l[1];if(q>4.5&&q<9)gameTickMs+=(q-gameTickMs)*0.1;} // how long a tick has really been lately
+  glideLast[i]=[t,ticks];glideDue[i]={t,ms:Math.max(1,ticks*gameTickMs*GLIDE_SLACK)};}; // hop i is happening right now, and its next one is due in this many ticks
+function glideAt(g,t){if(t<g.t0&&g.was)g=g.was; /* that hop is still a moment ahead of the picture: finish the one before */ const k=Math.max(0,Math.min(1,(t-g.t0)/g.ms));return [g.fromX+(g.x-g.fromX)*k,g.fromY+(g.y-g.fromY)*k];}
+function glideTurn(g,t){ // the angle still to go to its new direction
+  const k=SMOOTH_TURN_SECONDS>0?Math.max(0,Math.min(1,(t-g.turnT0)/(SMOOTH_TURN_SECONDS*1000))):1;return g.turnFrom*(1-k*k*(3-2*k));}
+function glideTo(i,x,y,d){
+  const g=glides[i],h=glideDue[i];glideDue[i]=null;
+  if(!g.on||Math.abs(x-g.x)+Math.abs(y-g.y)>5){g.on=true;g.x=g.fromX=x;g.y=g.fromY=y;g.t0=glideClock;g.was=null;g.d=d;g.turnFrom=0;return;} // new here (or it jumped): no glide
+  if(d!==g.d){const t=h?h.t:glideClock,was=ENEMY_ANGLE[g.d]+glideTurn(g,t);g.turnFrom=Math.atan2(Math.sin(was-ENEMY_ANGLE[d]),Math.cos(was-ENEMY_ANGLE[d]));g.turnT0=t;g.d=d;}
+  if(x!==g.x||y!==g.y){const t=h?h.t:glideClock,p=glideAt(g,t);g.was={fromX:g.fromX,fromY:g.fromY,x:g.x,y:g.y,t0:g.t0,ms:g.ms};g.fromX=p[0];g.fromY=p[1];g.x=x;g.y=y;g.t0=t;g.ms=h?h.ms:4*gameTickMs;}
+}
+const glideCell=i=>{const b=0x50+7*i;return ((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;}; // the board cell enemy i is drawn from
+function glideTick(){ // step(), right after the game has run one frame: note where everything went
+  if(!SMOOTH_MOTION_ON)return;glideClock+=1000/60;
+  for(let i=0;i<10;i++){const a=glideCell(i),t=m.vram[a];
+    if((m.ram[0x50+7*i+2]&0xA0)||t>=0x20||(t&1)){if(!(t<0x20&&(t&1)))glides[i].on=false;continue;}
+    const d=t>>3,k=(t>>1)&3,c=(a&31)*8,q=(a>>5)*8;glideTo(i,d===2?c+2*k:d===3?c+8-2*k:c,d===1?q+2*k:d===0?q+8-2*k:q,d);}
+  if(alive())glideTo(GLIDE_CAR,m.s1x,m.s1y,0);else glides[GLIDE_CAR].on=false;
+}
+function glideAlienTick(){if(!SMOOTH_MOTION_ON)return;if(specPos)glideTo(GLIDE_ALIEN,specPos.x,specPos.y,0);else glides[GLIDE_ALIEN].on=false;} // after specFind
+function glideNow(){return glideShown=Math.max(glideShown,glideClock-1000/60+(frozen||paused?1000/60:Math.min(17,acc)));} // the moment being drawn: between the last two game frames (one 60th of a second behind), so every hop is known before it is drawn
+const glideKey=(d,x,y)=>d|(x<<2)|(y<<13);
+function glideEnemies(){ // drawEnemies: direction and place on the board -> that enemy's glide
+  const M=new Map();if(SMOOTH_MOTION_ON)for(let i=0;i<10;i++){const g=glides[i];if(g.on)M.set(glideKey(g.d,g.x,g.y),g);}return M;}
+function glideAlien(draw){ // draws him (or his meter) where the glide has him
+  const g=glides[GLIDE_ALIEN];if(!SMOOTH_MOTION_ON||!g.on||!specPos){draw();return;}
+  const keep=specPos,p=glideAt(g,glideNow());specPos={x:p[0],y:p[1]};try{draw();}finally{specPos=keep;}}
+function glideCar(){ // the starbuggy's place, in hardware coordinates (like m.s1x, m.s1y)
+  const g=glides[GLIDE_CAR];if(!SMOOTH_MOTION_ON||!g.on)return [m.s1x,m.s1y];
+  const p=glideAt(g,glideNow());return [Math.round(p[0]*FXS)/FXS,Math.round(p[1]*FXS)/FXS];} // on whole screen pixels, so it stays crisp
+if(SMOOTH_MOTION_ON)m.cpu.hooks[0x2D07]=c=>{ // ObjMove: an enemy or the alien is about to hop
+  if(redIsAlien()){glideHop(GLIDE_ALIEN,c.a+1);return;}
+  const i=redIdx();if(i>=0)glideHop(i,RED_PATROL_ON&&!redChasing(i)&&!(m.ram[0x0C]&0x80)?RED_PATROL_TICKS_PER_MOVE:c.a+1);};
+// ============================================== end of SMOOTH MOTION ========================================================
 // 
 // 
 //            ---------- main loop ----------
@@ -4284,13 +4341,13 @@ function step(){
       if(++z.f>=z.dur)fanEnd();}dbgWatch();return;}
   if(deathScreen){for(let k=1;k<DEATH_FAST&&boardUp();k++){m.frame();frameNo++;}sev.length=0;} 
 // unseen, unheard: hurry the game on to its next screen
-  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;const coinFed=coinFeed();brakeStep();m.frame();if(coinFed)I.coin=0;
+  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;const coinFed=coinFeed();brakeStep();m.frame();if(coinFed)I.coin=0;glideTick();
   frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; 
 // the game adds 1 to $A8 when a Spectar is shot (and only then)
   {const b1=m.ram[0xb1];if(b1<romB1Prev)romB1Drop=frameNo;romB1Prev=b1;} 
 // v100: the frame ENEMIES LEFT ($B1) last went down = the frame an enemy was really killed
-  {const was=specPos;specFind();stompCheck(au.specKill);if(au.specKill){dbg('spectarKill');const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen){frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};dbg('killHold',SPEC_KILL_HOLD+' frames');}}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
+  {const was=specPos;specFind();glideAlienTick();stompCheck(au.specKill);if(au.specKill){dbg('spectarKill');const p=was||specPos;if(p)bloodBurst(p.x-8+4,p.y+4);specDead=p?{x:p.x,y:p.y}:true;if(!frozen){frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};dbg('killHold',SPEC_KILL_HOLD+' frames');}}} // blood bursts from where the creature was, the creature is gone, and the board holds still a moment longer
 // Car hit by an enemy: the game switches the car to its explosion pictures, 8-13. (It also briefly shows picture 14,
 // a blank, while a cleared board changes over - that used to be mistaken for a death and played the crash or the
 // Game Over sound at the wrong moments.) $C1 still counts the car just lost, so 1 = last car.
@@ -4669,7 +4726,7 @@ function turnStep(){ // called once per game frame
 }
 // ============================================================================================================================
 // v172 - THE BRAKE: double-tap the ball of the joystick (like pressing in the stick of a game controller)
-// The starbuggy stops where it is, still facing the way it was going, and FIRE keeps firing that way. Its brake lights glow while it is held.
+// The starbuggy stops (v173: with a short skid if it was going fast), still facing the way it was going, and FIRE keeps firing that way. Its brake lights glow while it is held.
 // It drives off again as soon as you push the stick: the way it faces, back the other way (it turns round at once, with no slow braking first,
 // because it is already standing still), or to a side (it rolls to the next crossing and turns, like any other turn). Another double tap lets it
 // roll on at the speed it had. It gives no protection: enemies can still run into it. Keyboard: B.
@@ -4685,7 +4742,11 @@ const BRAKE_SLIDE=0.045;               // ... or as soon as it has slid this far
 const BRAKE_LIGHTS=true;               // red brake lights on the back of the starbuggy while it is held
 const BRAKE_LIGHT_SIZE=1.0;            // ↑ bigger lights and glow
 const BRAKE_SOUND=true;                // a short tire chirp as it stops
-const BRAKE_SOUND_FROM_S=0.2,BRAKE_SOUND_SECONDS=0.4; // which piece of sounds/starbuggy_reverse.wav (its squeal) is the chirp, and how long it is
+const BRAKE_SOUND_FROM_S=0.2;          // where in sounds/starbuggy_reverse.wav (its squeal) the chirp starts
+const BRAKE_SOUND_SECONDS=0.3,BRAKE_SOUND_TOP_SECONDS=0.8; // how long it lasts: braking from a crawl ... and from top speed
+const BRAKE_SKID_PIXELS=10;            // v173: how far it skids before it stops, braking from top speed (a block is 24 pixels). Slower = much less, as with a
+                                       //   real car: half the speed, a quarter of the skid. ↑ longer, 0 = stops dead at any speed (v172)
+let brakeSkid=0,brakeSkidAll=0,brakeSkidTicks=2; // the skid: pixels still to go, pixels in all, ticks per pixel when it began
 let brakeOn=false,brakeFlip=null,brakeQuiet=0,brakeTapAt=-1e9,brakeFinger=null; // brakeFlip: driving off backward, held until the game has turned it round
 const BRAKE_TICKS=[10,9,8,6,5,4,4,3,3,3,2,2,2,2,2]; // the game's own speed steps (ticks per pixel)
 const brakeCan=()=>BRAKE_ON&&started&&alive()&&!deathScreen&&!(frozen&&frozen.type!=='hold');
@@ -4695,8 +4756,9 @@ function brakeToggle(){
   if(!brakeCan())return;
   if(brakeOn){brakeOn=false;brakeLook();feedDir();return;}
   const moving=!brakeFlip&&(performance.now()-brakeMovedAt<200);
+  const T=Math.max(2,m.ram[0x20]&63),hard=(2/T)**2;brakeSkidTicks=T;brakeSkid=brakeSkidAll=moving?Math.round(BRAKE_SKID_PIXELS*hard):0; // hard: 1 = from top speed
   brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');
-  if(BRAKE_SOUND&&moving&&au.has('skid')){const v=au.sample('skid',null,-BRAKE_SOUND_FROM_S);if(v)setTimeout(()=>au.stop(v,0.15),Math.max(0,BRAKE_SOUND_SECONDS-0.15)*1000);}
+  if(BRAKE_SOUND&&moving&&au.has('skid')){const v=au.sample('skid',null,-BRAKE_SOUND_FROM_S);if(v)setTimeout(()=>au.stop(v,0.15),Math.max(0,BRAKE_SOUND_SECONDS+(BRAKE_SOUND_TOP_SECONDS-BRAKE_SOUND_SECONDS)*hard-0.15)*1000);}
 }
 function brakePush(d){ // the stick was pushed while the starbuggy is held: let it go
   if(!brakeOn)return;brakeOn=false;brakeLook();
@@ -4711,7 +4773,12 @@ function brakeStep(){ // once per game frame
   if(brakeFlip){const b=brakeFlip,sg=v=>v===0?0:v<128?1:-1;
     if(sg(R[0x1e])!==b.cx||sg(R[0x1f])!==b.cy||++b.f>20){R[0xb7]=b.speed;R[0x20]=BRAKE_TICKS[Math.min(14,b.speed)];brakeFlip=null;}} // turned: off it goes, at the speed it had
 }
-if(BRAKE_ON)m.cpu.hooks[0x2D94]=()=>{if(brakeOn||brakeFlip)return 0x2D97;}; // the starbuggy's one-pixel step is skipped; everything else goes on (its missile, being hit, ...)
+let brakeStepTicks=0; // how long the pixel now being driven lasts, in a skid (0 = not skidding)
+if(BRAKE_ON||SMOOTH_MOTION_ON)m.cpu.hooks[0x2D94]=()=>{brakeStepTicks=0; // the starbuggy is about to be moved one pixel
+  if(brakeFlip||(brakeOn&&brakeSkid<=0))return 0x2D97; // held: the pixel is skipped; everything else goes on (its missile, being hit, ...)
+  if(brakeOn){brakeStepTicks=Math.max(brakeSkidTicks,Math.round(brakeSkidTicks*Math.sqrt(brakeSkidAll/brakeSkid)));brakeSkid--;} // skidding: each pixel takes longer than the last
+  if(SMOOTH_MOTION_ON)glideHop(GLIDE_CAR,brakeStepTicks||m.ram[0x20]&63);};
+if(BRAKE_ON)m.cpu.hooks[0x2D9B]=c=>{if(brakeStepTicks)c.a=brakeStepTicks;}; // ... and the wait for the next one
 // --- telling a tap on the ball from a push ---
 function brakeTouch(e){ // a finger lands on the stick
   brakeFinger=null;if(!BRAKE_ON)return;
