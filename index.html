@@ -4179,7 +4179,7 @@ function step(){
   if(romPaused){prevBtnG=!!m.inp.fire;} // v157: extra missiles (and four-way streams) hang still while the game itself is paused
   else if(ghostStep()===2&&!au.has('fire'))au.play('shoot');turnStep();skidCheck();fireCheck();
   if(fireV&&m.ram[0xb1]===0)fireOff();
-  clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();introCheck();bonusScreenCheck();deathScreenCheck();
+  clearCheck();bonusCheck();spectarCheck();gameOverCheck();coinCheck();quarterCheck();introCheck();bonusScreenCheck();deathScreenCheck();
   dbgWatch();
 }
 // v91: add ?snd to the page address to see, top left, every sound playing right now (name x copies) - to tell on the device which one is
@@ -4324,6 +4324,98 @@ function dbgWatch(){
 //   queueTopUp         (removed as a live event in v96: the sticky ?snd line keeps the cumulative top-up count instead)
 //   flushQ             au.flushQ() emptied the output queue (the car's hit)
 //   glitch             a latched audio glitch (flush, dry, or a quiet-to-loud sample step) for the ?snd last-glitch line
+
+// ==================================================== THE FALLING QUARTER (v166) ====================================================
+// Each time a credit is gained - a coin inserted, or a free one won by beating the high score - a U.S. quarter falls straight down the
+// screen, in from above the top and out past the bottom, tumbling the way a flipped coin does. No stack of frames: it is a real 3D coin
+// (front, back, and a 119-reed edge with its copper core), turned and lit afresh for every screen refresh. Its turning is that of a real
+// coin in the air: the way it faces wobbles around a fixed axis while the coin slowly spins, and that axis is different on every drop.
+// Once on the way down, when its face best catches the light, it flashes.
+// Self-contained: its own layer over the whole page (touches go through it) and its own clock, so it never holds up the game. Its only
+// contact outside this block: quarterCheck() in the once-per-step checks. Art: quarter_front.jpg, quarter_back.jpg (from the owner's photos).
+const QUARTER_ON=true;               // false = no falling quarter
+const QUARTER_FALL_MS=500;           // how long the fall takes, top to bottom (the owner's 500). ↑ slower, easier to see each side
+const QUARTER_SIZE=42;               // its diameter in game pixels (the board is 240 wide). ↑ bigger
+const QUARTER_TURNS=1.5;             // how many times it flips over on the way down (1 = front, edge, back, edge, front). ↑ wilder
+const QUARTER_TURNS_VARY=0.25;       // ... give or take this much, at random, on each drop. 0 = always the same
+const QUARTER_WOBBLE_MIN=58,QUARTER_WOBBLE_MAX=80; // degrees: 90 = a clean end-over-end flip; ↓ more twist and wobble in it (picked at random between)
+const QUARTER_START_SPEED=0.55;      // 1 = one steady speed all the way; 0 = starts from rest and speeds up all the way (gravity). ↓ more speeding up
+const QUARTER_THICKNESS=1;           // 1 = a real quarter's thickness (1.75 mm to 24.26 mm across). ↑ a fatter edge
+const QUARTER_REEDS=119;             // ridges around the edge: a real quarter has 119
+const QUARTER_COPPER_SHARE=0.6;      // how much of the edge's height is the copper core, between the two nickel skins. ↑ more copper
+const QUARTER_SHINE=0.6;             // the band of light that slides over its faces as it turns (0 = none, 1 = strongest)
+const QUARTER_SHADE=0.5;             // how dark a face goes when turned away from the light (0 = never, 1 = black)
+const QUARTER_FLASH_MS=130;          // how long the one flash lasts. 0 = no flash
+const QUARTER_FLASH_SIZE=1.5;        // how far the flash's rays reach, in coin radiuses. ↑ bigger
+const QUARTER_MAX_AT_ONCE=8;         // this many can be falling at the same time (tapping COIN quickly)
+const quarterEl=document.createElement('canvas');
+quarterEl.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001;display:none';
+document.body.appendChild(quarterEl);
+const quarterG=quarterEl.getContext('2d'),quarterFront=new Image(),quarterBack=new Image();
+quarterFront.src='quarter_front.jpg';quarterBack.src='quarter_back.jpg';
+const quarters=[];let quarterCredits=-1,quarterCoin=false,quarterPaid=false,quarterWait=0,quarterRaf=0,quarterTex=null;
+const QV={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  mix:(a,p,b,q)=>[a[0]*p+b[0]*q,a[1]*p+b[1]*q,a[2]*p+b[2]*q],unit:a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/n,a[1]/n,a[2]/n];}};
+const QUARTER_LIGHT=QV.unit([-0.4,0.5,0.77]); // where the light catches it: from the upper left, in front (x right, y up, z toward you)
+function quarterCheck(){ // once per game step: the COIN button drops one the moment it is pressed; a credit gained any other way (won) drops one too
+  const b=m.ram[0xA1],n=(b>>4)*10+(b&15),coin=!!I.coin; // $A1: the game's own count of credits, which it adds to only when the button is let go
+  if(coin&&!quarterCoin){quarterDrop();quarterPaid=true;quarterWait=0;}
+  if(quarterCredits>=0&&n>quarterCredits){if(quarterPaid)quarterPaid=false;else quarterDrop();} // quarterPaid: this credit's quarter has already fallen
+  if(quarterPaid&&!coin&&++quarterWait>120)quarterPaid=false; // (2 s after the button is let go no credit came: the count was already at its most)
+  quarterCoin=coin;quarterCredits=n;}
+function quarterDrop(){
+  if(!QUARTER_ON||!quarterFront.naturalWidth||!quarterBack.naturalWidth||quarters.length>=QUARTER_MAX_AT_ONCE)return;
+  const az=Math.random()*Math.PI*2,tilt=(Math.random()-0.5)*0.5,L=[Math.cos(az)*Math.cos(tilt),Math.sin(az)*Math.cos(tilt),Math.sin(tilt)]; // the fixed axis it tumbles around
+  const E1=QV.unit(QV.cross(L,Math.abs(L[2])<0.9?[0,0,1]:[1,0,0])),E2=QV.cross(L,E1);
+  const q={t0:performance.now(),L,E1,E2,th:(QUARTER_WOBBLE_MIN+Math.random()*(QUARTER_WOBBLE_MAX-QUARTER_WOBBLE_MIN))*Math.PI/180,ph:Math.random()*Math.PI*2,ps:Math.random()*Math.PI*2,
+    turns:(QUARTER_TURNS+(Math.random()*2-1)*QUARTER_TURNS_VARY)*(Math.random()<0.5?-1:1),flash:0.5};
+  let best=-1;for(let u=0.3;u<=0.75;u+=0.01){const N=quarterPose(q,u).N,s=QV.dot(N,QUARTER_LIGHT)*(N[2]<0?-1:1);if(s>best){best=s;q.flash=u;}} // where on the way down it catches the light
+  quarters.push(q);if(!quarterRaf)quarterRaf=requestAnimationFrame(quarterLoop);}
+function quarterPose(q,u){ // how it is turned, u = 0-1 of the way through the fall: X, Y across its front face, N out of the front
+  const f=q.ph+u*q.turns*Math.PI*2,c=Math.cos(q.th),s=Math.sin(q.th),R=QV.mix(q.E1,Math.cos(f),q.E2,Math.sin(f)),N=QV.mix(q.L,c,R,s);
+  const A=QV.mix(q.E2,Math.cos(f),q.E1,-Math.sin(f)),B=QV.cross(N,A),w=q.ps-0.5*c*(f-q.ph); // a thin disc's own slow spin while it tumbles
+  const X=QV.mix(A,Math.cos(w),B,Math.sin(w));return {X,Y:QV.cross(N,X),N};}
+function quarterFaces(R){ // both faces at about the size they are drawn (once per size), so they stay clean when small
+  const S=Math.min(640,Math.max(64,Math.ceil(R*2.4)));if(quarterTex&&quarterTex.S===S)return quarterTex;
+  const mk=im=>{const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(im,0,0,S,S);return c;};
+  return quarterTex={S,front:mk(quarterFront),back:mk(quarterBack)};}
+function quarterPaint(g,q,u,cx,cy,R){ // one quarter, its center at (cx, cy), radius R (device pixels)
+  const {X,Y,N}=quarterPose(q,u),T=quarterFaces(R),up=N[2]>=0?1:-1,H=R*(1.75/24.26)*QUARTER_THICKNESS,LT=QUARTER_LIGHT;
+  // the edge: each reed on the side turned to you - nickel, copper, nickel - then its groove
+  const P=(a,h)=>{const c=Math.cos(a)*R,s=Math.sin(a)*R;return [cx+X[0]*c+Y[0]*s+N[0]*h,cy-(X[1]*c+Y[1]*s+N[1]*h)];};
+  const quad=(a0,a1,h0,h1,col)=>{const p=P(a0,h0),r=P(a1,h0),v=P(a1,h1),w=P(a0,h1);g.fillStyle=col;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(r[0],r[1]);g.lineTo(v[0],v[1]);g.lineTo(w[0],w[1]);g.closePath();g.fill();};
+  const da=Math.PI*2/QUARTER_REEDS,k=H*QUARTER_COPPER_SHARE;
+  for(let i=0;i<QUARTER_REEDS;i++){const a=i*da,o=QV.mix(X,Math.cos(a+da/2),Y,Math.sin(a+da/2));if(o[2]<=-0.02)continue;
+    const l=Math.max(0,QV.dot(o,LT)),b=0.38+0.62*l,sp=150*Math.pow(l,10),C=(r,gg,bb)=>`rgb(${Math.min(255,r*b+sp)|0},${Math.min(255,gg*b+sp)|0},${Math.min(255,bb*b+sp)|0})`;
+    quad(a,a+da*1.15,-H,-k,C(214,216,222));quad(a,a+da*1.15,k,H,C(214,216,222));quad(a,a+da*1.15,-k,k,C(205,128,82));
+    quad(a+da*0.62,a+da,-H*0.9,H*0.9,'rgba(20,12,8,0.5)');}
+  // the face turned to you (the back is upright when the coin is flipped top over bottom, as a real quarter's is)
+  const vx=up>0?-Y[0]:Y[0],vy=up>0?-Y[1]:Y[1];
+  g.save();g.transform(X[0]*R,-X[1]*R,vx*R,-vy*R,cx+N[0]*H*up,cy-N[1]*H*up);g.beginPath();g.arc(0,0,1,0,Math.PI*2);g.clip();
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(up>0?T.front:T.back,-1,-1,2,2);
+  const V=[vx,vy,up>0?-Y[2]:Y[2]],s=Math.max(0,QV.dot(N,LT)*up),lx=QV.dot(X,LT),ly=QV.dot(V,LT),d=Math.hypot(lx,ly)||1;
+  g.fillStyle=`rgba(0,0,0,${QUARTER_SHADE*(1-s)})`;g.fillRect(-1,-1,2,2);
+  const ux=lx/d,uy=ly/d,m0=(d-0.45)*1.8,G=g.createLinearGradient(ux*(m0-0.55),uy*(m0-0.55),ux*(m0+0.55),uy*(m0+0.55)); // the sliding band of light
+  G.addColorStop(0,'rgba(255,255,255,0)');G.addColorStop(0.42,`rgba(255,255,255,${QUARTER_SHINE})`);G.addColorStop(0.58,`rgba(255,255,255,${QUARTER_SHINE*0.8})`);G.addColorStop(1,'rgba(255,255,255,0)');
+  g.globalCompositeOperation='screen';g.fillStyle=G;g.fillRect(-1,-1,2,2);
+  const fk=QUARTER_FLASH_MS>0?Math.max(0,1-Math.abs(u-q.flash)*QUARTER_FALL_MS*2/QUARTER_FLASH_MS):0;
+  if(fk>0){g.fillStyle=`rgba(255,255,255,${0.4*fk})`;g.fillRect(-1,-1,2,2);}
+  g.restore();
+  if(fk>0){const gu=R*0.6*lx/d,gv=R*0.6*ly/d,gx=cx+N[0]*H*up+X[0]*gu+vx*gv,gy=cy-(N[1]*H*up+X[1]*gu+vy*gv), // on the face, toward the light
+    Z=R*QUARTER_FLASH_SIZE*(0.4+0.6*fk);g.save();g.globalCompositeOperation='lighter'; // the glint
+    const O=g.createRadialGradient(gx,gy,0,gx,gy,Z*0.6);O.addColorStop(0,`rgba(255,255,255,${fk})`);O.addColorStop(0.25,`rgba(255,250,235,${0.5*fk})`);O.addColorStop(1,'rgba(255,245,220,0)');
+    g.fillStyle=O;g.beginPath();g.arc(gx,gy,Z*0.6,0,Math.PI*2);g.fill();g.fillStyle=`rgba(255,255,255,${0.95*fk})`;
+    for(let i=0;i<8;i++){const a=i*Math.PI/4+0.2,z=Z*(i&1?0.45:1),w=Z*0.035;g.beginPath();g.moveTo(gx+Math.cos(a)*z,gy+Math.sin(a)*z);g.lineTo(gx-Math.sin(a)*w,gy+Math.cos(a)*w);g.lineTo(gx+Math.sin(a)*w,gy-Math.cos(a)*w);g.closePath();g.fill();}
+    g.restore();}}
+function quarterLoop(now){ // runs only while a quarter is falling
+  quarterRaf=0;for(let i=quarters.length-1;i>=0;i--)if(now-quarters[i].t0>=QUARTER_FALL_MS)quarters.splice(i,1);
+  if(!quarters.length){quarterEl.style.display='none';return;}
+  const dpr=window.devicePixelRatio||1,W=Math.round(innerWidth*dpr),Ht=Math.round(innerHeight*dpr);if(quarterEl.width!==W||quarterEl.height!==Ht){quarterEl.width=W;quarterEl.height=Ht;}
+  quarterEl.style.display='block';quarterG.setTransform(1,0,0,1,0,0);quarterG.clearRect(0,0,W,Ht);
+  const bd=document.getElementById('c').getBoundingClientRect(),R=bd.width/240*dpr*QUARTER_SIZE/2,cx=(bd.left+bd.width/2)*dpr,far=R*1.15;
+  try{for(const q of quarters){const u=Math.max(0,(now-q.t0)/QUARTER_FALL_MS);quarterPaint(quarterG,q,u,cx,-far+(Ht+2*far)*(QUARTER_START_SPEED*u+(1-QUARTER_START_SPEED)*u*u),R);}}catch(e){console.error(e);quarters.length=0;}
+  quarterRaf=requestAnimationFrame(quarterLoop);}
+window.__quarter={drop:quarterDrop}; // for testing from the console
 
 // v143: the white screen at the hit (HIT_FLASH_...): a layer over the whole page, shown while hitFlashLeft > 0 (counted in game frames)
 let hitFlashLeft=0,hitFlashNew=false,hitFlashOn=false;const hitFlashEl=document.createElement('div');
