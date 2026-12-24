@@ -433,6 +433,9 @@ function TargAudio(){
   let s0=0x10,s1=0,u2a=0,mus=0,toneP=0,specLow=false,lastShoot=-1,tick=0,acc=0,hpX=0,hpY=0,hpXR=0,hpYR=0,mLP=0,tLP=0,mg=0,mdc=0,sr=48000;
   A.DUCK=0.5; // level of all other game sound while the alarm / "Intruder alert" announcement plays (1 = no change)
   let duck=0.5;
+  let ovDuck=1;
+  A.COIN_DUCK=0.25; // v171: the level of EVERY other sound (alarm, crash and after-game loop too) while the coin sound plays. ↓ quieter
+  A.over=(k,delay)=>{const v=A.sample(k,null,delay);if(v){v.over=true;v.keep=true;}return v;}; // v171: a sound above all others: nothing cuts it, mutes it or plays over it
   A.pri=k=>{const v=A.sample(k);if(v)v.pri=true;return v;}; // a recorded sound the rest of the mix makes room for
   A.quiet=false; // while true the game's own beeper (coin / bonus-screen tune) is silenced so a recorded sound can replace it
   // v100: the ROM's "enemy destroyed" report (CRASH + LONG rising together) is only believed while the page says a real kill is under way.
@@ -537,7 +540,7 @@ function TargAudio(){
   // play a recorded sound; falls back to a synthesized voice if the file could not be loaded/decoded
   // returns the voice so it can be faded out early with A.stop(voice)
   // delay (seconds, optional) starts it later with sample accuracy; vo.amp can be changed at any time (eased in ~15 ms)
-  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='crash'&&k!=='carDies'&&k!=='gameover'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
+  A.sample=(k,fallback,delay)=>{if(!ctx)return null;if(A.silence&&k!=='coin'&&k!=='crash'&&k!=='carDies'&&k!=='gameover'){if(A.taunts.includes(k))A.deferred.push({k,at:tick});return null;} // v90: the car's death - nothing but its own sound
     const s=S[k];
     if(s&&s.data){const d=s.data,dR=s.dataR,g=s.gain/32767;let i=-Math.round((delay||0)*sr);
       const vo={k,f:()=>{if(i<0){i++;vo.r=0;return 0;}if(i>=d.length)return null;vo.g+=(vo.amp-vo.g)*0.0015;const a=g*vo.g;vo.r=dR[i]*a;return d[i++]*a;},t:0,dry:1,clean:true,amp:1,g:1,st:true};voices.push(vo);return vo;}
@@ -583,10 +586,10 @@ function TargAudio(){
     const n=end?Math.min(end,s.data.length):s.data.length,b=ctx.createBuffer(2,n,sr),L=b.getChannelData(0),R=b.getChannelData(1),dR=s.dataR||s.data;
     for(let i=0;i<n;i++){L[i]=s.data[i]/32767;R[i]=dR[i]/32767;}dh.bufs.set(key,{src:s.data,buf:b});return b;};
   const dhLevel=now=>{ // speaker button, car-death silence, solo, priority duck
-    if(dh.ctx!==ctx||!dh.bus.fx)return;let pri=false,solo=false;for(const v of voices)if(v.pri&&!(A.silence&&!v.keep)){pri=true;if(v.solo)solo=true;}
+    if(dh.ctx!==ctx||!dh.bus.fx)return;let pri=false,solo=false,ovr=1;for(const v of voices)if(v.over)ovr=A.COIN_DUCK;else if(v.pri&&!(A.silence&&!v.keep)){pri=true;if(v.solo)solo=true;}
     const set=(b,lv)=>{if(lv===b.lv)return;b.lv=lv;const g=b.bus.gain,t=ctx.currentTime;
       try{g.cancelScheduledValues(0);g.setValueAtTime(g.value,t);if(now)g.setValueAtTime(lv,t);else g.linearRampToValueAtTime(lv,t+0.012);}catch(e){g.value=lv;}}; // 12 ms, like the mixer's duck
-    set(dh.bus.fx,!on||A.silence||solo?0:pri?A.DUCK:1);set(dh.bus.top,on?1:0);};
+    set(dh.bus.fx,!on||A.silence||solo?0:(pri?A.DUCK:1)*ovr);set(dh.bus.top,on?ovr:0);};
   A.dhLevel=dhLevel;
   const dhFade=(h,sec)=>{if(h.done||h.fading)return;h.fading=true;const t=ctx.currentTime;try{h.g.gain.cancelScheduledValues(0);h.g.gain.setValueAtTime(h.g.gain.value,t);h.g.gain.linearRampToValueAtTime(0,t+sec);h.src.stop(t+sec+0.01);}catch(e){}};
   // play recorded sound k straight to the hardware; returns its stand-in voice (or null: then the caller uses the mixer)
@@ -678,7 +681,7 @@ function TargAudio(){
   A.longOK=true;A.longPend=0; // v90: the LONG growl waits 2 frames: in a real game the ROM only sends it as the car is hit (the frame before or the same frame), so a death that follows cancels it
   A.longTick=()=>{if(A.longPend&&--A.longPend===0&&!A.silence)A.play('long');}; // v90: the game's LONG rumble (synthesized, a deep growl) only in a real game - set from the page (realGame)
   A.deathStart=last=>{dbg('deathStart',last?('last '+A.lastSound):'crash');A.deferred=[];A.longPend=0;deathMute=Infinity;A.lastDeath=!!last;
-    A.silence=true;for(let i=voices.length-1;i>=0;i--)if(!voices[i].bg)voices.splice(i,1); // everything already playing stops at once (masked by the crash starting)
+    A.silence=true;for(let i=voices.length-1;i>=0;i--)if(!voices[i].bg&&!voices[i].over)voices.splice(i,1); // everything already playing stops at once (masked by the crash starting)
     // v91 (the user heard the tail of the car's skid after the explosion): cutting the voices is not enough - what they had already
     // written ahead into the output queue (up to ~77 ms) and the 150 ms echo line (a synthesized skid / shot / beep keeps ringing in it, 0.32 per
     // repeat) played on. Both are emptied here, so the very next sound is the car's own.
@@ -812,7 +815,7 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
     let extra=0;if(A.rt()&&A.cbSoon()){const floor=2048+Math.round(sr*AUDIO_MARGIN);if(buffered+n<floor){extra=Math.min(4096,floor-buffered-n);stat.topUp++;stat.topUpSamples+=extra;}} // v96: counted on the sticky ?snd line (top-ups N), not logged as an event every time - a slow recording could not catch those, and they crowded out game events
     const mgUp=1/(0.03*sr),mgDn=1/(0.003*sr),mdcR=1/(0.25*sr),tgR=1/(0.01*sr); // v98: music gate fade-in 30 ms / fade-out 3 ms, DC leak 0.25 s. v142: tone gate 10 ms
     for(let k=0;k<n+extra;k++){const c=k*cyc/n; while(ei<ev.length&&ev[ei][0]<=c){w(ev[ei][1],ev[ei][2],tick/sr);ei++;}
-      tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,prOn=false,soloOn=false; // ...R: right side of the recorded sounds
+      tick++; let x=0,fx=0,cl=0,clR=0,pr=0,prR=0,bg=0,bgR=0,ov=0,ovR=0,prOn=false,soloOn=false,ovOn=false; // ...R: right side of the recorded sounds
       // v98 - THE TWO CLICKS (GET READY, and the start of the ASMR loop): the game's own music is the 1-bit line (mLP, a low-passed +/-0.14 level that
       // idles at -0.14 while the music bit is low) plus the tone generator (tLP). Up to v97 the sum was simply switched on and off by the masks
       // (A.silence at a car death, A.hold at hyperspace / fanfare, A.quiet) and the filters were frozen or cleared meanwhile. The line's idle level
@@ -832,12 +835,12 @@ if(v){v.pri=true;v.solo=true;v.keep=true;}
       x+=(mLP-mdc+tLP*tg)*mg;
       // (v98: the special-target alert - a pulsing FM arpeggio for ROM bit 4 - is gone; see w(). There is no generator for it left to run.)
       for(let i=voices.length-1;i>=0;i--){const vo=voices[i];const s=vo.f(vo.t);vo.t+=1/sr;if(s===null){voices.splice(i,1);continue;}if(A.silence&&!vo.keep)continue;const r=vo.st?vo.r*(vo.sg===undefined?1:vo.sg):s;
-        if(vo.bg){bg+=s;bgR+=r;continue;}if(vo.pri){pr+=s;prR+=r;prOn=true;if(vo.solo)soloOn=true;}else if(vo.clean){cl+=s;clR+=r;}else fx+=s*vo.dry;}
+        if(vo.over){ov+=s;ovR+=r;ovOn=true;continue;}if(vo.bg){bg+=s;bgR+=r;continue;}if(vo.pri){pr+=s;prR+=r;prOn=true;if(vo.solo)soloOn=true;}else if(vo.clean){cl+=s;clR+=r;}else fx+=s*vo.dry;}
       // short stereo-less echo for a modern "space" feel on effects
       const di=(dw-Math.floor(sr*0.15)+16384)&16383;const echo=DL[di];DL[dw]=fx+echo*0.32;dw=(dw+1)&16383;
       duck+=((soloOn?0:prOn?A.DUCK:1)-duck)*0.003; // eases down in about 10 ms, back up the same way; a "solo" sound (the car crash) silences everything else
       // the game's own sounds (music, synthesized effects, echo) sit in the middle; recorded sounds keep their own left and right
-      const mid=x+fx+echo*0.28,xl=(mid+cl)*duck+pr+bg,xr=(mid+clR)*duck+prR+bgR; // bg (the after-game loop) is never ducked or silenced by other sounds
+      ovDuck+=((ovOn?A.COIN_DUCK:1)-ovDuck)*0.004;const mid=x+fx+echo*0.28,xl=((mid+cl)*duck+pr+bg)*ovDuck+ov,xr=((mid+clR)*duck+prR+bgR)*ovDuck+ovR; // bg (the after-game loop) is never ducked or silenced by other sounds
       hpY=0.995*(hpY+xl-hpX);hpX=xl;hpYR=0.995*(hpYR+xr-hpXR);hpXR=xr;
       RB[wr]=Math.tanh(hpY*1.15);RBR[wr]=Math.tanh(hpYR*1.15);wr=(wr+1)&32767;}
   };
@@ -1109,6 +1112,9 @@ const CLEAR_WORDS=['SCREEN','CLEAR!'];   // the first pops up letter by letter; 
 const CLEAR_DARK=0.94;                   // how dark the rest of the page goes: 0 = not at all, 1 = black. ↓ see more of it
 const CLEAR_LETTERS_AT=0.35, CLEAR_LETTER_STEP=0.085; // when the first letter pops (seconds), and how long after it each next one does. ↓ faster
 const CLEAR_SKID_AT=0.95, CLEAR_SKID_SECONDS=0.5;     // when the second word comes skidding in, and how long it takes to stop
+const CLEAR_PULSE_AT=3.2;                // v171: both words swell once and settle back, starting at this moment (3.2 = a fanfare accent, mid-fireworks). 0 = never
+const CLEAR_PULSE_SECONDS=0.45;          // how long the swell takes, up and back. ↑ slower
+const CLEAR_PULSE_SIZE=1.22;             // how big they get (1 = no change). ↑ bigger
 const CLEAR_CONFETTI_AT=1.35;            // when the confetti goes up
 const CLEAR_CONFETTI_NUMBER=260;         // pieces of confetti. ↑ more. 0 = none
 const CLEAR_CONFETTI_COLORS=['#00D9F5','#F0309A','#FFF04D','#39FF5A','#FF4030','#FFFFFF'];
@@ -1165,6 +1171,8 @@ function clearPaint(g,t,W,H,bx,by,S){ // the whole picture at t seconds; the boa
   // the words
   const px=Math.max(1,Math.round(S*3.05)),cx=bx+bw/2,y1=by+bh*0.36,dep=Math.round(TEXT_DEPTH*px);
   const [A,B]=CLEAR_WORDS,opA={u:1,px,color:TEXT_CYAN,side:TEXT_PINK},opB={u:1,px,color:TEXT_PINK,side:TEXT_CYAN};
+  const pu=CLEAR_PULSE_AT>0?(t-CLEAR_PULSE_AT)/CLEAR_PULSE_SECONDS:-1,Z=pu>0&&pu<1?1+(CLEAR_PULSE_SIZE-1)*Math.sin(Math.PI*Math.pow(pu,0.7)):1; // the swell: quick up, easier down
+  const yc=y1+TYPE_ROWS*px+dep+S*3.5,at=()=>g.setTransform(Z,0,0,Z,cx*(1-Z),yc*(1-Z));at();
   let x=cx-(typeRuns(A,2).w*px+dep)/2;
   [...A].forEach((ch,i)=>{const L=typePic(ch,opA),adv=((TYPE_GLYPHS[ch]||[' '.repeat(3)])[0].length+2)*px,u=(t-CLEAR_LETTERS_AT-i*CLEAR_LETTER_STEP)/0.32;
     if(u>0){const s=u>=1?1:Math.max(0.01,clearBack(u)*(1+0.35*Math.sin(Math.min(1,u)*Math.PI))),w=L.c.width,h=L.c.height;g.globalAlpha=out*Math.min(1,u*4);
@@ -1173,9 +1181,9 @@ function clearPaint(g,t,W,H,bx,by,S){ // the whole picture at t seconds; the boa
   const v=(t-CLEAR_SKID_AT)/CLEAR_SKID_SECONDS;
   if(v>0){const Q=typePic(B,opB),y2=y1+TYPE_ROWS*px+dep+S*7,X=u=>{u=Math.max(0,Math.min(1,u));return cx-Q.c.width/2-(bx+bw*1.1)*Math.pow(1-u,2.4)+S*9*Math.sin(u*Math.PI)*u;},still=v>=1.0;
     if(!still)for(let k=3;k>0;k--){g.globalAlpha=out*0.16*(4-k)*(1-v);g.drawImage(Q.c,X(v-k*0.05),y2);} // speed ghosts behind it
-    const lean=still?0:(X(v)-X(v-0.03))/(S*60);g.globalAlpha=out;g.setTransform(1,0,-Math.min(0.5,lean)*(v<0.75?1:(1-v)*4),1,0,0); // it leans back under braking
+    const lean=still?0:(X(v)-X(v-0.03))/(S*60);g.globalAlpha=out;if(!still)g.setTransform(1,0,-Math.min(0.5,lean)*(v<0.75?1:(1-v)*4),1,0,0); // it leans back under braking
     const sh=still?0:Math.min(0.5,lean)*(v<0.75?1:(1-v)*4)*(y2+Q.c.height);g.drawImage(Q.c,still?Math.round(X(1)):X(v)+sh,Math.round(y2));g.setTransform(1,0,0,1,0,0);}
-  confetti(true);g.globalAlpha=1;}
+  g.setTransform(1,0,0,1,0,0);confetti(true);g.globalAlpha=1;}
 
 // ---------- (v169: retired by the block above, kept for CLEAR_NEW_ON = false) ---------- fireworks: seven video clips played over the board during the fanfare ----------
 // The first three (upper left, lower right, lower left) start together; the others start later (at = seconds into the
@@ -2817,16 +2825,23 @@ function ohmCheck(){
 // 
 // ---------- coin: recorded coin-drop instead of the game's beep ----------
 let prevCoin=0,coinMute=0;
+// v171: a coin dropped while the game is held still (a crash, SCREEN CLEAR!, Hyperspace, the alien's death) is heard at once, and its credit is not
+// lost: it is owed (coinOwed), and the COIN button is pressed for the game by coinFeed() as soon as the game runs again - once for each coin.
+let coinOwed=0,coinPulse=0;
+function coinFeed(){ // step(), just before the game runs: true = it has pressed COIN for this frame
+  if(deathScreen)return false;if(coinPulse>0){coinPulse--;if(!I.coin&&coinPulse>=8){I.coin=1;return true;}return false;}
+  if(coinOwed>0&&!I.coin&&!deathScreen){coinOwed--;coinPulse=16;}return false;} // (not while the game is being hurried along after a crash: it would see each frame as a new coin)
 // v100: a coin pressed before the audio is running (Safari's first tap: the sound only wakes on that tap's release) is not dropped: its drop sound is held
 // back and played as soon as the output runs, if that is within COIN_SOUND_GRACE_MS. The credit never depended on sound (the ROM sees the button), and
 // COIN_MIN_HOLD_MS (below, at the buttons) guarantees the ROM sees even the quickest tap.
 const COIN_SOUND_GRACE_MS=1500;
 let coinPendAt=-1;
-const coinSound=()=>au.sample('coin',null,-COIN_SKIP_S)||au.sample('coin'); // v127: a negative delay starts that far into the file (skipping its silent start); if the sound is still decoding, the plain call queues it as before
+const coinSound=()=>au.over('coin',-COIN_SKIP_S)||au.sample('coin'); // v127: a negative delay starts that far into the file (skipping its silent start); if the sound is still decoding, the plain call queues it as before
 function coinCheck(){
   if(I.coin&&!prevCoin){au.endLoopOff();dbg('coin');if(au.audible())coinSound();else coinPendAt=performance.now();} // a coin also ends the after-game loop
   if(coinPendAt>=0){if(performance.now()-coinPendAt>COIN_SOUND_GRACE_MS)coinPendAt=-1;else if(au.audible()){coinPendAt=-1;coinSound();dbg('coinLate');}}
   if(I.coin)coinMute=30;else if(coinMute>0)coinMute--; // the game's own coin beep stays silent until 0.5 s after the button is let go
+  if(frozen&&prevCoin&&!I.coin)coinOwed++; // v171: tapped and let go while the game stood still
   prevCoin=I.coin;
 }
 // --- alarm, then "Intruder alert": once per new game, when the board first appears after START ---
@@ -3832,11 +3847,13 @@ const ALIEN_EXTRA_MISSILES_HIT=true;  // true: every missile can kill him. false
 // spaced 4 and 5 ticks apart in the right mix to average exactly that. Its aggression: the chance that it chases you even when it is far away
 // (the 1980 rule chases only within about 7 tiles, or with 3 or fewer red enemies left), rising from 0 to 1.
 const ALIEN_BEAST_MODE=true;          // true: the build-up below. false: the ROM's own speed and chasing rules all the time (v147 and before)
-const ALIEN_START_TICKS_PER_MOVE=6;   // its speed as it comes out: one 2-pixel move every this many ticks (145 a second). 6 = the 1980 start
-const ALIEN_TOP_TICKS_PER_MOVE=3;     // its speed at the end of the build-up. ↓ SMALLER = faster: 3 = v148's beast mode (the red pack: 5); 2 = missile speed
-const ALIEN_START_CHASE=0;            // its aggression as it comes out: 0 = the 1980 rule only ... 1 = chasing you all the time wherever you are
-const ALIEN_TOP_CHASE=1;              // its aggression at the end of the build-up (1 = v148's: always after you)
-const ALIEN_RAMP_SECONDS=30;          // seconds out of its nest (in play) to go from the start to the top. ↑ a slower build-up
+const ALIEN_START_TICKS_PER_MOVE=7;   // its speed as it comes out: one 2-pixel move every this many ticks (145 a second). 6 = the 1980 start. v171: 7
+const ALIEN_TOP_TICKS_PER_MOVE=5;     // its speed at the end of the build-up. ↓ SMALLER = faster: v171: 5 (v148-v170's beast mode: 3, and faster still near you); 2 = missile speed
+const ALIEN_START_CHASE=0;            // how surely it steers at you, at each tile, when FAR from you (over about 7 tiles), as it comes out: 0 = never ... 1 = every time
+const ALIEN_TOP_CHASE=0.25;           // ... and at the end of the build-up. v171: 0.25 (v148-v170: 1, always after you wherever you are)
+const ALIEN_NEAR_CHASE=0.5;           // v171: ... and when it is NEAR you (within about 7 tiles), at any time. 1 = every time (v170 and before). ↑ fiercer
+const ALIEN_LUNGE=false;              // v171: true = the 1980 quick extra move at every tile when near you. false = its plain speed
+const ALIEN_RAMP_SECONDS=60;          // seconds out of its nest (in play) to go from the start to the top. ↑ a slower build-up. v171: 60 (was 30)
 const ALIEN_RAMP_CURVE=1;             // 1 = a steady build-up. ↑ ABOVE 1 (1.5-3) = it stays mild longer, then turns fierce near the end.
                                       //   ↓ BELOW 1 (0.4-0.8) = it gets dangerous quickly, then creeps up to the top
 // ---- v156: he takes a beating before he dies ----
@@ -3992,10 +4009,12 @@ function drawAlienBonus(){ // with the overlay at board pixels
 //  - Each enemy keeps its own state: one can be chasing you while the others still patrol.
 // The alien (the creature from the nest) is not affected: it has its own rules (see ALIEN).
 const RED_PATROL_ON=true;              // false: the 1980 rules (chase within 7 tiles, everybody chases with 3 or fewer left, ROM speeds)
-const RED_PATROL_TICKS_PER_MOVE=7;     // patrol speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. (The old pack: 5)
-const RED_CHASE_TICKS_PER_MOVE=5;      // chase speed. 5 = the old pack's speed (v151; v149-v150 had 4). ↓ SMALLER = faster: 3 = the alien's top speed; 2 = missile speed
+const RED_PATROL_TICKS_PER_MOVE=13;    // white (patrol) speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. v171: 13 (was 7), sluggish
+const RED_CHASE_TICKS_PER_MOVE=7;      // red (chase) speed. v171: 7 (was 5, and nearer 4 with the lunge). ↓ SMALLER = faster: 5 = the 1980 pack's speed; 2 = missile speed
 const RED_CHASE_FRENZY=false;          // false: a seen enemy pursues the 1980 way (above). true: it hunts you everywhere, every tile (v149-v150's hornets)
-const RED_CHASE_LUNGE=true;            // true: a chasing enemy gets the old quick extra move when it is within about 7 tiles of you (as in 1980)
+const RED_CHASE_LUNGE=false;           // true: a chasing enemy gets the 1980 quick extra move at every tile within about 7 tiles of you. v171: false (it made them frantic)
+const RED_CHASE_AIM=0.6;               // v171: how surely a red enemy steers at you, at each tile, when within about 7 tiles: 1 = every time (v151-v170), 0 = never. ↑ fiercer
+const RED_CHASE_AIM_FAR=0.25;          // ... and when it is farther away than that
 const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it is driving). false: it sees both ways along its lane
 const RED_FORGET_SECONDS=2.5,RED_FORGET_TURNS=2; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
 const RED_LOSE_FORKS_AHEAD=4;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
@@ -4014,6 +4033,11 @@ const PATROL_FORGET_SECONDS=40;        // road unwatched this long counts as "ne
 const PATROL_PAUSE_CHANCE=0.05;        // at a crossing, the chance it stops a moment as if looking around. 0 = never
 const PATROL_PAUSE_SECONDS=0.5;        // ... for this long
 const PATROL_TURN_BACK_CHANCE=0.03;    // at a crossing, the chance it turns back the way it came. 0 = only at dead ends
+// v171: INDECISION - each white enemy, on its own, stops wherever it is now and then, as if making up its mind, and may then go back the way it came
+const PATROL_STOP_EVERY_SECONDS=5;     // on average, how long a white enemy drives between stops. ↓ stops more often. 0 = never stops
+const PATROL_STOP_MIN_SECONDS=0.5,PATROL_STOP_MAX_SECONDS=1.6; // each stop lasts a random time between these two
+const PATROL_STOP_TURN_BACK=0.35;      // the chance that it turns back after a stop
+const PATROL_MEET_TILES=2;             // two enemies coming at each other: a white one turns around while there are still this many tiles between them. 0 = only when nose to nose (1980)
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
 const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
@@ -4041,9 +4065,17 @@ const redCrumbs=Array.from({length:10},()=>[]),redWrong=new Array(10).fill(0),re
 const RED_HEAD=['0,-1','0,1','1,0','-1,0']; // an enemy's heading (0 up, 1 down, 2 right, 3 left) in the starbuggy's terms
 const patrolSeen=new Float64Array(1024),patrolPause=new Array(10).fill(0); // v165: the frame each cell of road was last driven by an enemy; pending pauses (ticks)
 const PATROL_STEP=[[-1,0],[1,0],[0,1],[0,-1]],PATROL_CW=[2,3,1,0],PATROL_CCW=[3,2,0,1],PATROL_BACK=[1,0,3,2]; // [row, col] per heading; turns (checked against the 1980 code's own)
+const patrolWait=new Array(10).fill(0),patrolBack=new Array(10).fill(false),patrolTurned=new Array(10).fill(-1e9); // v171: ticks left to stand still; turn back next; when it last turned around
+function patrolMeets(i,r,c,d){ // v171: is another enemy coming at it along its road, no more than PATROL_MEET_TILES away?
+  if(!(PATROL_MEET_TILES>0)||frameNo-patrolTurned[i]<60)return false;const [dr,dc]=PATROL_STEP[d];
+  for(let j=0;j<10;j++){if(j===i)continue;const b=0x50+7*j;if((m.ram[b+2]&0xA0)||(m.ram[b+1]&0x80))continue;
+    const q=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,qr=q>>5,qc=q&31,far=dr?(qr-r)*dr:(qc-c)*dc;if((dr?qc!==c:qr!==r)||far<1||far>PATROL_MEET_TILES+1)continue;
+    if(((m.ram[b+1]>>3)&3)===PATROL_BACK[d]){patrolTurned[i]=frameNo;dbg('patrolMeet',i+' and '+j);return true;}}
+  return false;}
 function patrolPick(i,r,c,d,E){ // v165: which way a patrol goes from here. E: the 1980 code's findings (b7 ahead open, b4 counterclockwise open, b3 clockwise open)
   const opts=[];if(E&0x80)opts.push([d,0x2927]);if(E&0x10)opts.push([PATROL_CCW[d],0x28F6]);if(E&0x08)opts.push([PATROL_CW[d],0x28F9]);
   if(!opts.length)return 0x28FC;                                          // a dead end: back the way it came
+  if(patrolBack[i]){patrolBack[i]=false;return 0x28FC;}                    // v171: it stopped to think, and thought better of it
   if(opts.length>1&&Math.random()<PATROL_TURN_BACK_CHANCE)return 0x28FC; // now and then, at a crossing, it turns back
   if(opts.length===1)return opts[0][1];                                   // only one way on: no choice to make
   const cap=PATROL_FORGET_SECONDS*60,others=new Set();
@@ -4060,7 +4092,7 @@ let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbug
 const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
-function redReset(){patrolPause.fill(0);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
+function redReset(){patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 function redSightTick(){ // once per game step, after the game has run
   if(!RED_PATROL_ON)return;let carTurn=null; // v163: the turn the starbuggy made this step, if any: {c, r, h}
   if(!started||!alive()){redReset();redCarPrev=null;redHead=null;return;}
@@ -4097,16 +4129,30 @@ function redHopScale(x,y){ // drawEnemies: the size to draw an enemy centered at
   return 1;}
 if(RED_PATROL_ON){const H=m.cpu.hooks;
   // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
-  H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;c.a=Math.max(0,(redChasing(i)?RED_CHASE_TICKS_PER_MOVE:RED_PATROL_TICKS_PER_MOVE)-1);m.ram[0x0E]=0;
-    if(patrolPause[i]>0&&!redChasing(i)){c.a=Math.min(255,patrolPause[i]);patrolPause[i]=0;}return 0x2D07;}; // v165: a patrol's pause at a crossing
+  H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;const R=m.ram;R[0x0E]=0;
+    if(R[0x0C]&0x80){c.a=4;return 0x2D07;}                                          // dying: at the 1980 pace
+    if(redChasing(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,RED_CHASE_TICKS_PER_MOVE-1);return 0x2D07;}
+    // v171: a patrol looks around every 3 ticks and moves when its wait is over - so a missile that hits it while it stands still kills it at once
+    const a=((R[0x10]|(R[0x11]<<8))-0x4000)&1023,hit=m.vram[a]===0x21||m.vram[(a+((R[0x0C]&0x10)?1:32))&1023]===0x21;
+    if(patrolPause[i]>0){patrolWait[i]+=patrolPause[i];patrolPause[i]=0;}             // v165: a pause at a crossing
+    if(patrolWait[i]>=3&&!hit){patrolWait[i]-=3;R[0x0F]=2;return 'rts';}
+    patrolWait[i]+=RED_PATROL_TICKS_PER_MOVE-3;
+    if(PATROL_STOP_EVERY_SECONDS>0&&Math.random()<RED_PATROL_TICKS_PER_MOVE/(145*PATROL_STOP_EVERY_SECONDS)){ // it stops to think
+      patrolWait[i]+=145*(PATROL_STOP_MIN_SECONDS+Math.random()*(PATROL_STOP_MAX_SECONDS-PATROL_STOP_MIN_SECONDS));patrolBack[i]=Math.random()<PATROL_STOP_TURN_BACK;dbg('patrolStop',''+i);}
+    c.a=2;return 0x2D07;};
+  // v171: TargAtTile, about to look ahead ($28B0): a patrol meeting another enemy head-on turns around before they touch
+  H[0x28B0]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0||redChasing(i))return;const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;
+    if(patrolMeets(i,a>>5,a&31,(m.ram[0x0C]>>3)&3))return 0x28C1;};
   // v165: THE PATROL BRAIN - TargAtTile, after the 1980 code has found which ways are open ($28DC): a patrol's choice is ours (patrolPick)
   if(PATROL_BRAIN_ON)H[0x28DC]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0||redChasing(i))return;
     const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;return patrolPick(i,a>>5,a&31,(m.ram[0x0C]>>3)&3,m.ram[0x05]);}; // (its position from its record: the working pointer is moved while the neighbors are read)
   // TargNearCar, right after it has worked out the distance to the car ($299D): hunt only if this enemy is chasing (the 7-tile box and the
   // "3 or fewer left" rule are retired); the head-on dodge flags and the lunge as the ROM set them, but only while chasing
-  H[0x299D]=c=>{if(redIsAlien())return;const i=redIdx();if(i<0)return;const R=m.ram;
-    if(redChasing(i)&&!RED_CHASE_FRENZY){if(RED_CHASE_LUNGE)return;   // v151: the ROM's own rule from here: hunt + lunge inside the ~7-tile box ...
-      const ab=v=>{v=v<128?v:v-256;return v<0?-v-1:v;};if(ab(R[0x2D])<7&&ab(R[0x2C])<7)R[0x3E]|=0x80;else R[0x3E]&=0x7F;return 'rts';} // (no lunge)
+  const near7=()=>{const ab=v=>{v=v<128?v:v-256;return v<0?-v-1:v;};return [ab(m.ram[0x2D]),ab(m.ram[0x2C])];}; // columns, rows to the car
+  const steer=(sure,far,lunge)=>{const R=m.ram,[dc,dr]=near7(),near=dc<7&&dr<7,hunt=Math.random()<(near?sure:far); // v171: this tile: go for the car, or not
+    R[0x30]&=0xE7;if(hunt){R[0x3E]|=0x80;if(dc<2)R[0x30]|=0x10;if(dr<2)R[0x30]|=0x08;}else R[0x3E]&=0x7F;if(lunge&&near)R[0x0F]=1;return 'rts';};
+  H[0x299D]=c=>{if(redIsAlien())return ALIEN_BEAST_MODE?steer(ALIEN_NEAR_CHASE,alienRamp(ALIEN_START_CHASE,ALIEN_TOP_CHASE),ALIEN_LUNGE):undefined;
+    const i=redIdx();if(i<0)return;const R=m.ram;if(redChasing(i)&&!RED_CHASE_FRENZY)return steer(RED_CHASE_AIM,RED_CHASE_AIM_FAR,RED_CHASE_LUNGE);
     const ab=v=>{v=v<128?v:v-256;return v<0?-v-1:v;},dc=ab(R[0x2D]),dr=ab(R[0x2C]);
     if(redChasing(i)){R[0x3E]|=0x80;if(dc<2)R[0x30]|=0x10;if(dr<2)R[0x30]|=0x08;if(RED_CHASE_LUNGE&&dc<7&&dr<7)R[0x0F]=1;} // RED_CHASE_FRENZY
     else{R[0x3E]&=0x7F;R[0x30]&=0xE7;}
@@ -4116,8 +4162,8 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
     if(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE)return;
     m.ram[0x30]&=0xE7;m.ram[0x3E]&=0x7F;return 'rts';};}
   // TargThink, not hunting ($280B): a patrolling enemy never steers toward you - it rolls a random turn (SMOVE = $FF)
-  H[0x280B]=c=>{if(redIsAlien())return;const i=redIdx();if(i>=0&&redChasing(i))return; // v151: a seen enemy steers toward you every few crossings, as in 1980
-    m.ram[0xB2]=0xFF;return 'rts';};
+  // v171: the same for a red enemy or the alien at the tiles where it is not going for you (the 1980 code let the last three aim at every one)
+  H[0x280B]=c=>{if(redIsAlien()&&!ALIEN_BEAST_MODE)return;m.ram[0xB2]=0xFF;return 'rts';};
 }
 enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
 if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the beacon, one picture (it is turned, not swapped)
@@ -4221,7 +4267,7 @@ function step(){
   {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();}runLive=live;}
   if(cd>0&&started&&alive()&&!frozen&&!romPaused)cd--;
   freeDuck();ohmCheck();locoCheck();
-  if(frozen){fireOff();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
+  if(frozen){fireOff();coinCheck();quarterCheck();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
     else if(frozen.type==='death'){const z=frozen; 
           // car destroyed: board held still until the crash sound has finished ...
 // ... while the car's explosion still plays out, with the game's own pictures (8-13) at the game's own pace
@@ -4237,7 +4283,7 @@ function step(){
       if(++z.f>=z.dur)fanEnd();}dbgWatch();return;}
   if(deathScreen){for(let k=1;k<DEATH_FAST&&boardUp();k++){m.frame();frameNo++;}sev.length=0;} 
 // unseen, unheard: hurry the game on to its next screen
-  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;m.frame();
+  const wasAlive=alive(),a8=m.ram[0xa8];f0=m.cpu.cycles;const coinFed=coinFeed();m.frame();if(coinFed)I.coin=0;
   frameNo++;au.longTick();
   au.specKill=((m.ram[0xa8]-a8)&255)===1; 
 // the game adds 1 to $A8 when a Spectar is shot (and only then)
@@ -4515,15 +4561,15 @@ quarterEl.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;po
 document.body.appendChild(quarterEl);
 const quarterG=quarterEl.getContext('2d'),quarterFront=new Image(),quarterBack=new Image();
 quarterFront.src='quarter_front.jpg';quarterBack.src='quarter_back.jpg';
-const quarters=[];let quarterCredits=-1,quarterCoin=false,quarterPaid=false,quarterWait=0,quarterRaf=0,quarterTex=null;
+const quarters=[];let quarterCredits=-1,quarterCoin=false,quarterPaid=0,quarterWait=0,quarterRaf=0,quarterTex=null;
 const QV={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
   mix:(a,p,b,q)=>[a[0]*p+b[0]*q,a[1]*p+b[1]*q,a[2]*p+b[2]*q],unit:a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/n,a[1]/n,a[2]/n];}};
 const QUARTER_LIGHT=QV.unit([-0.4,0.5,0.77]); // where the light catches it: from the upper left, in front (x right, y up, z toward you)
 function quarterCheck(){ // once per game step: the COIN button drops one the moment it is pressed; a credit gained any other way (won) drops one too
   const b=m.ram[0xA1],n=(b>>4)*10+(b&15),coin=!!I.coin; // $A1: the game's own count of credits, which it adds to only when the button is let go
-  if(coin&&!quarterCoin){quarterDrop();quarterPaid=true;quarterWait=0;}
-  if(quarterCredits>=0&&n>quarterCredits){if(quarterPaid)quarterPaid=false;else quarterDrop();} // quarterPaid: this credit's quarter has already fallen
-  if(quarterPaid&&!coin&&++quarterWait>120)quarterPaid=false; // (2 s after the button is let go no credit came: the count was already at its most)
+  if(coin&&!quarterCoin){quarterDrop();quarterPaid++;quarterWait=0;}
+  if(quarterCredits>=0&&n>quarterCredits){if(quarterPaid)quarterPaid--;else quarterDrop();} // quarterPaid: credits whose quarter has already fallen
+  if(quarterPaid&&!coin&&!frozen&&!coinOwed&&!coinPulse&&++quarterWait>120)quarterPaid=0; // (2 s after the button is let go no credit came: the count was already at its most)
   quarterCoin=coin;quarterCredits=n;}
 function quarterDrop(){
   if(!QUARTER_ON||!quarterFront.naturalWidth||!quarterBack.naturalWidth||quarters.length>=QUARTER_MAX_AT_ONCE)return;
