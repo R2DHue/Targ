@@ -3348,8 +3348,43 @@ const eexT0=new Float64Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE).fill(-1); // animT
 const eexPX=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexPY=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexFS=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS),eexHotF=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // per burst, per square: direction x distance share (-1..1 square), its own random 0..1 for its fade time, white?
 const eexD=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*RED_ENEMY_EXPLOSION_MAX_BLOCKS); // v140: each block's distance share, out of 1 (for the edge fade; was max(|x|,|y|), a square measure)
 const eexPrev=new Uint8Array(1024),eexCell=new Uint8Array(1024),eexAt=new Int32Array(1024);let eexReady=false;
-const eexCols=[[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB],[WHITE_ENEMY_EXPLOSION_MAIN_RGB,WHITE_ENEMY_EXPLOSION_ACCENT_RGB]].map(p=>p.map(c=>`rgb(${c[0]},${c[1]},${c[2]})`));
+const eexColsRgb=[[RED_ENEMY_EXPLOSION_RED_RGB,RED_ENEMY_EXPLOSION_WHITE_RGB],[WHITE_ENEMY_EXPLOSION_MAIN_RGB,WHITE_ENEMY_EXPLOSION_ACCENT_RGB]],eexCols=eexColsRgb.map(p=>p.map(c=>`rgb(${c[0]},${c[1]},${c[2]})`));
 const eexKind=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v161: each burst's colors - 0 = red enemy, 1 = white enemy (eexCols[kind][0] in place of the red, [1] of the white)
+// ============================================================================================================================
+// v174 - TUMBLING CUBES: the boxes an enemy bursts into are solid 3D cubes
+// Same burst as before - the same number of pieces, flight paths, fades and colors (RED_ENEMY_EXPLOSION_..., WHITE_ENEMY_EXPLOSION_...) - but each
+// piece is now a real cube, turned in 3D and drawn as vectors on every frame (no pictures, no outlines). Each cube gets its own random starting
+// position, axis and speed, so no two explosions are alike. One lamp lights them all: a face is as bright as it is turned toward the lamp, which is
+// what makes the shape readable, and its shade changes as the cube tumbles.
+// Contacts outside this block: enemyBoomScan and its Preview (the slower burst), eexSpawn, drawEnemyBooms, drawWhiteSparks, drawWhiteBlocks.
+// ============================================================================================================================
+const ENEMY_CUBES_ON=true;             // false: the flat square boxes, at their old size and speed
+const ENEMY_CUBE_SIZE=1.5;             // a cube's side, as a multiple of the old box's (RED_ENEMY_EXPLOSION_BLOCK_SIZE). ↑ bigger cubes
+const ENEMY_CUBE_BURST_SPEED=0.8;      // the whole burst's speed: 1 = as it was, 0.8 = 20% slower. ↓ slower (a mine kill keeps its own, MINE_KILL_TOTAL_MS)
+const ENEMY_CUBE_TURNS_MIN=0.5,ENEMY_CUBE_TURNS_MAX=1.3; // how fast each one tumbles, in turns a second: a random speed between these. ↑ faster
+const ENEMY_CUBE_LAMP=[-0.45,-0.75,0.65]; // where the light comes from: [left - / right +, up - / down +, toward you +]. Only the direction counts
+const ENEMY_CUBE_DARKEST=0.34;         // brightness of a face turned away from the lamp. ↓ more contrast between faces (0 = black)
+const ENEMY_CUBE_SHINE=0.30;           // how much white is mixed into a face that looks straight at the lamp. ↑ shinier
+const CUBE_L=(()=>{const n=Math.hypot(...ENEMY_CUBE_LAMP)||1;return ENEMY_CUBE_LAMP.map(v=>v/n);})(),CUBE_SHADES=64;
+const cubeShades=eexColsRgb.map(p=>p.map(c=>Array.from({length:CUBE_SHADES},(_,i)=>{const u=i/(CUBE_SHADES-1),b=ENEMY_CUBE_DARKEST+(1-ENEMY_CUBE_DARKEST)*Math.min(1,u/0.8),w=ENEMY_CUBE_SHINE*Math.max(0,(u-0.8)/0.2);
+  return `rgb(${c.map(v=>Math.round(v*b+(255-v*b)*w)).join()})`;}))); // [red or white enemy][main or accent color][how much light]
+const CUBE_SLOTS=RED_ENEMY_EXPLOSION_MAX_BLOCKS+EEX_SPARK_MAX+8,cubeSpin=new Float32Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE*CUBE_SLOTS*5); // each cube: axis x,y,z, starting angle, radians a second
+const CUBE_SPARK0=RED_ENEMY_EXPLOSION_MAX_BLOCKS,CUBE_BIG0=CUBE_SPARK0+EEX_SPARK_MAX; // where the sparks' and the big white pieces' cubes are kept
+function cubeSpawn(k){ // burst k begins: a new random tumble for every cube
+  for(let i=0;i<CUBE_SLOTS;i++){const q=(k*CUBE_SLOTS+i)*5,z=Math.random()*2-1,a=Math.random()*2*Math.PI,h=Math.sqrt(1-z*z);
+    cubeSpin[q]=h*Math.cos(a);cubeSpin[q+1]=h*Math.sin(a);cubeSpin[q+2]=z;cubeSpin[q+3]=Math.random()*2*Math.PI;
+    cubeSpin[q+4]=(ENEMY_CUBE_TURNS_MIN+(ENEMY_CUBE_TURNS_MAX-ENEMY_CUBE_TURNS_MIN)*Math.random())*2*Math.PI/ENEMY_CUBE_BURST_SPEED;}} // (its clock is the burst's, which runs slow)
+const cubeM=new Float32Array(9);
+function cubeDraw(k,i,t,x,y,size,c){ // cube i of burst k, t seconds into it: centered on x,y, in overlay pixels; c: 0 main color, 1 accent. fx.globalAlpha is set by the caller
+  const q=(k*CUBE_SLOTS+i)*5,ax=cubeSpin[q],ay=cubeSpin[q+1],az=cubeSpin[q+2],an=cubeSpin[q+3]+cubeSpin[q+4]*t,C=Math.cos(an),S=Math.sin(an),V=1-C,M=cubeM,h=size/2,sh=cubeShades[eexKind[k]][c];
+  M[0]=C+ax*ax*V;M[1]=ay*ax*V+az*S;M[2]=az*ax*V-ay*S; M[3]=ax*ay*V-az*S;M[4]=C+ay*ay*V;M[5]=az*ay*V+ax*S; M[6]=ax*az*V+ay*S;M[7]=ay*az*V-ax*S;M[8]=C+az*az*V; // the directions its three pairs of faces look in
+  for(let f=0;f<3;f++){const a=f*3,b=(a+3)%9,d=(a+6)%9,s=M[a+2]<0?-1:1;if(M[a+2]*s<0.02)continue; // of each pair, the one that faces you (z is toward you); seen edge on: nothing to draw
+    const lit=s*(M[a]*CUBE_L[0]+M[a+1]*CUBE_L[1]+M[a+2]*CUBE_L[2]),g=h+0.3, // g: a hair larger, so no seam shows between two faces
+      nx=x+s*M[a]*h,ny=y+s*M[a+1]*h,ux=M[b]*g,uy=M[b+1]*g,vx=M[d]*g,vy=M[d+1]*g;
+    fx.fillStyle=sh[Math.max(0,Math.min(CUBE_SHADES-1,Math.round(lit*(CUBE_SHADES-1))))];
+    fx.beginPath();fx.moveTo(nx-ux-vx,ny-uy-vy);fx.lineTo(nx+ux-vx,ny+uy-vy);fx.lineTo(nx+ux+vx,ny+uy+vy);fx.lineTo(nx-ux+vx,ny-uy+vy);fx.closePath();fx.fill();}
+}
+// ============================================== end of TUMBLING CUBES =======================================================
 let eexLitPrev=null; // v161: the cells of pursuing (red) enemies as of the last scan - a hit on any other enemy cell was on a white one (null = all count as red)
 const eexWhiteAt=i=>WHITE_ENEMY_EXPLOSION_ON&&!!eexLitPrev&&!eexLitPrev.has(i);
 function enemyPos(i,t){ // center (overlay coordinates, game pixels) of the enemy drawn by character t in cell i - as drawEnemies works it out
@@ -3370,8 +3405,8 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     const mk=mineLiftMatch(x,y); // v145: set off by a mine - no shatter; it bursts after the lift, faster (MINE KILL)
     const wh=eexWhiteAt(src);eexKind[slot]=wh?1:0; // v161: a white enemy's burst
     const dl=mk?0:shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT,w:wh}); // v107: the enemy breaks apart first
-    eexSp[slot]=mk?mineBurstSpeed():1;
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=mk?animT+MINE_KILL_LIFT_MS:animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000:0);eexSpawn(slot,Math.random);n++;}
+    const sp=ENEMY_CUBES_ON?ENEMY_CUBE_BURST_SPEED:1;eexSp[slot]=mk?mineBurstSpeed():sp;
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=mk?animT+MINE_KILL_LIFT_MS:animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000/sp:0);eexSpawn(slot,Math.random);n++;}
   eexPrev.set(v);eexLitPrev=redBeaconCells();eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
 }
 function eexAge(k){return eexT0[k]>=0&&!paused?(animT-eexT0[k])/1000*eexSp[k]:eexF[k]/60;} // live, unpaused: animT (sub-frame, 120 Hz can show all 30 v96 stages in 300 ms). Paused lockstep tests, and pokes that leave eexT0 at -1, step eexF at 60 Hz.
@@ -3401,6 +3436,7 @@ function eexPattern(PX,PY,FS,HOT,o,rnd,N){ // fills one burst's N points: x,y in
 }
 function eexSpawn(slot,rnd){const N=eexN[slot]=Math.max(1,Math.min(RED_ENEMY_EXPLOSION_MAX_BLOCKS,Math.round(REX.RED_ENEMY_EXPLOSION_BLOCK_NUMBER)));
   eexPattern(eexPX,eexPY,eexFS,eexHotF,slot*RED_ENEMY_EXPLOSION_MAX_BLOCKS,rnd,N);
+  if(ENEMY_CUBES_ON)cubeSpawn(slot);
   { /* v126: the white sparks - each heads for a point on a square a little past GONE_AT (so every one fades out on the way) */
     const n=eexSN[slot]=Math.max(0,Math.min(EEX_SPARK_MAX,Math.round(REX.RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER))),o=slot*EEX_SPARK_MAX,g=REX.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT*eexEdgeAt(); // GONE_AT is a share of the way to the edge
     for(let i=0;i<n;i++){const q=(i+rnd())/n*4,side=Math.floor(q)%4,f=(q-Math.floor(q))*2-1,end=g*(1.05+0.25*rnd()); // spread round the square, a little uneven
@@ -3414,6 +3450,7 @@ function drawEnemyBooms(){
       const myFade=B.RED_ENEMY_EXPLOSION_FADE_SECONDS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
       let a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE); // the random time fade
       a*=eexEdgeFade(eexD[o+i]*reachNow/edgeAt,B.RED_ENEMY_EXPLOSION_EDGE_FADE_START,1,B.RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE);if(a<=0.004)continue; // v126: x the edge fade
+      if(ENEMY_CUBES_ON){fx.globalAlpha=Math.min(1,a);cubeDraw(k,i,t,(X+eexPX[o+i]*R)*FXS,(Y+eexPY[o+i]*R)*FXS,B.RED_ENEMY_EXPLOSION_BLOCK_SIZE*ENEMY_CUBE_SIZE*FXS,eexHotF[o+i]);continue;} // v174: TUMBLING CUBES
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCols[eexKind[k]][c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
     drawWhiteBlocks(X,Y,t,ext,k);drawWhiteSparks(k,X,Y,t,ext);col=-1;} // v140: col=-1 - the white pieces just set the color to white behind col's back; without this reset the NEXT live burst's red blocks were drawn white (the user's "too many white blocks" bursts: only when two bursts were alive at once, so it looked random)
@@ -3428,6 +3465,7 @@ function drawWhiteSparks(k,X,Y,t,ext){ // v126: the white sparks of burst k
   const go=Math.min(1,Math.log(1+sl*t/fly)/Math.log(1+sl)),g=B.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT,fs=Math.min(g,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START),ea=eexEdgeAt();
   const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*FXS)),h=sz/2,o=k*EEX_SPARK_MAX;fx.fillStyle=eexCols[eexKind[k]][1];
   for(let i=0;i<n;i++){const x=eexSX[o+i]*go,y=eexSY[o+i]*go,a=eexEdgeFade(Math.max(Math.abs(x),Math.abs(y))/ea,fs,g,2);if(a<=0.004)continue; // shares of the way to the edge
+    if(ENEMY_CUBES_ON){fx.globalAlpha=a;cubeDraw(k,CUBE_SPARK0+i,t,(X+x*ext)*FXS,(Y+y*ext)*FXS,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*ENEMY_CUBE_SIZE*FXS,1);continue;}
     fx.globalAlpha=a;fx.fillRect(Math.round((X+x*ext)*FXS-h),Math.round((Y+y*ext)*FXS-h),sz,sz);}}
 TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,block:'RED_ENEMY_EXPLOSION',prefix:'RED_ENEMY_EXPLOSION_',
   ranges:{RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,10],RED_ENEMY_EXPLOSION_EDGE_AT:[0.2,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_START:[0.3,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE:[0.3,6,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER:[0,32,1],RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT:[0.05,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START:[0,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS:[0.05,2,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN:[0.1,100,0.1],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
@@ -3438,7 +3476,7 @@ TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,b
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:[0,1,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:[0,1.5,0.01],
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:[0.05,4,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:[0,3,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS:[0.05,6,0.01]},
   preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexKind[slot]=0;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexKind[slot]=0;eexSp[slot]=ENEMY_CUBES_ON?ENEMY_CUBE_BURST_SPEED:1;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
   busy:()=>{for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0)return true;return false;}};
 // the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the center and spread to the corners of a square as they fly out
 const EEX_BIG_WHITE_PLACES=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER of them (4 = the four corners)
@@ -3448,6 +3486,7 @@ function drawWhiteBlocks(X,Y,t,ext,k){
   const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE*FXS)),h=sz/2,d=eexReach(t,B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS)*ext*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH;
   fx.fillStyle=eexCols[eexKind[k]|0][1];fx.globalAlpha=a;
   for(let i=0;i<Math.min(Math.ceil(B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER),EEX_BIG_WHITE_PLACES.length);i++){const [cx,cy]=EEX_BIG_WHITE_PLACES[i];
+    if(ENEMY_CUBES_ON){cubeDraw(k,CUBE_BIG0+i,t,(X+cx*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS,(Y+cy*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS,sz,1);continue;}
     fx.fillRect(Math.round((X+cx*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),Math.round((Y+cy*d*B.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD)*FXS-h),sz,sz);}
 }
 // ==================== END RED ENEMY EXPLOSION ====================
