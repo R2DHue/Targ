@@ -1353,15 +1353,38 @@ function drawCrests(f){ // the faint glowing ring lines over the board (with the
 // game is opened with ?tune..., so the normal address always uses the file's numbers.
 const TUNERS={};
 setTimeout(()=>{const m=location.search.match(/[?&]tune(?:=(\w+))?/);if(m)tunePanel((m[1]||'warp').toLowerCase());},0);
+// v175: where the panel goes. It looks for the biggest empty rectangle on the page - clear of the board, the joystick and every button - and fits itself
+// into it, again whenever the screen is turned. Drag it by its title (the dots) to put it anywhere else.
+const TUNE_PANEL_WIDEST=340,TUNE_PANEL_TALLEST=560; // it never grows past this, in points
+function tunePlace(P,grip){
+  let moved=false;
+  const place=()=>{if(moved)return;const W=innerWidth,H=innerHeight,G=6,obst=[];
+    for(const e of document.querySelectorAll('canvas,button,[role=button],#padZone')){if(P.contains(e))continue;const q=e.getBoundingClientRect();if(q.width>8&&q.height>8&&getComputedStyle(e).visibility!=='hidden')obst.push([q.left-G,q.top-G,q.right+G,q.bottom+G]);}
+    const xs=[G,W-G],ys=[G,H-G];for(const q of obst){xs.push(q[0],q[2]);ys.push(q[1],q[3]);}
+    const X=[...new Set(xs.filter(v=>v>=G&&v<=W-G))].sort((a,b)=>a-b),Y=[...new Set(ys.filter(v=>v>=G&&v<=H-G))].sort((a,b)=>a-b);let best=null,bs=0;
+    for(let a=0;a<X.length;a++)for(let b=a+1;b<X.length;b++){const w=X[b]-X[a];if(w<200)continue;
+      for(let c=0;c<Y.length;c++)for(let d=c+1;d<Y.length;d++){const h=Y[d]-Y[c];if(h<170)continue;
+        const score=Math.min(w,TUNE_PANEL_WIDEST)*Math.min(h,TUNE_PANEL_TALLEST);if(score<=bs)continue;
+        if(obst.some(q=>q[0]<X[b]-.5&&q[2]>X[a]+.5&&q[1]<Y[d]-.5&&q[3]>Y[c]+.5))continue;bs=score;best=[X[a],Y[c],w,h];}}
+    if(!best){Object.assign(P.style,{left:'auto',right:'8px',top:'8px',width:'min(300px,52vw)',maxHeight:'45vh'});return;} // no room anywhere (a phone): the corner, small
+    const w=Math.min(best[2],TUNE_PANEL_WIDEST);Object.assign(P.style,{right:'auto',left:best[0]+(best[2]-w)/2+'px',top:best[1]+'px',width:w+'px',maxHeight:Math.min(best[3],TUNE_PANEL_TALLEST)+'px'});};
+  setTimeout(place,300);addEventListener('resize',()=>setTimeout(place,300)); // once the page has settled
+  let d=null;
+  grip.addEventListener('pointerdown',e=>{e.preventDefault();const q=P.getBoundingClientRect();d={id:e.pointerId,x:e.clientX-q.left,y:e.clientY-q.top};moved=true;try{grip.setPointerCapture(e.pointerId);}catch(_){}});
+  grip.addEventListener('pointermove',e=>{if(d&&e.pointerId===d.id)Object.assign(P.style,{right:'auto',left:Math.max(0,Math.min(innerWidth-60,e.clientX-d.x))+'px',top:Math.max(0,Math.min(innerHeight-40,e.clientY-d.y))+'px'});});
+  for(const t of ['pointerup','pointercancel'])grip.addEventListener(t,()=>{d=null;});
+}
 function tunePanel(name){
   const T=TUNERS[name];if(!T){console.warn('no ?tune panel named',name);return;}
   const O=T.obj,FILE={...O},KEY=T.storeKey||('targTune_'+name);let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
   if(saved)for(const k in saved)if(k in O&&typeof saved[k]===typeof O[k])O[k]=saved[k];
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(O));}catch(e){}};
   const P=document.createElement('div');
-  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;width:min(420px,52vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
-  const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 6px 0;padding:6px 9px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
-  const head=document.createElement('div');head.innerHTML='<b>'+T.title+'</b> ';P.appendChild(head);
+  P.style.cssText='position:fixed;right:8px;top:8px;z-index:99;box-sizing:border-box;width:min(300px,52vw);max-height:60vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(10,10,30,.9);color:#dde;font:12px/1.3 -apple-system,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid #556;-webkit-user-select:none;user-select:none';
+  const btn=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='margin:2px 4px 4px 0;padding:5px 8px;font:inherit;border-radius:6px;border:1px solid #778;background:#334;color:#fff';b.onclick=e=>{e.stopPropagation();fn(b);};return b;};
+  const head=document.createElement('div');head.innerHTML='<b style="display:block;padding:3px 0 6px;cursor:move;touch-action:none">&#8942;&#8942; '+T.title+'</b>';P.appendChild(head);
+  head.style.cssText='position:sticky;top:-8px;margin:-8px -10px 4px;padding:8px 10px 2px;background:#0c0c22;z-index:1'; // v175: the buttons stay in view while the sliders scroll
+  tunePlace(P,head.firstChild);
   if(T.info){const inf=document.createElement('div');inf.style.cssText='margin:0 0 6px;color:#ffd;white-space:normal'; // v120: a live read-out of what the numbers produce
     P.appendChild(inf);const up=()=>{try{inf.textContent=T.info();}catch(e){}};up();setInterval(up,250);}
   const rows={},render=()=>{for(const k in rows){const r=rows[k];if(typeof O[k]==='boolean')r.in.checked=O[k];else{r.in.value=O[k];r.val.textContent=O[k];}}};
@@ -1373,16 +1396,16 @@ function tunePanel(name){
   head.appendChild(btn('Copy settings',copy));
   const body=document.createElement('div');
   head.appendChild(btn('Fold',b=>{const f=body.style.display!=='none';body.style.display=f?'none':'';b.textContent=f?'Unfold':'Fold';})); // folds the sliders away so the board is clear
-  for(const k in O){const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:5px;margin:2px 0;min-height:30px';
+  for(const k of [...(T.first||[]).filter(k=>k in O),...Object.keys(O).filter(k=>!(T.first||[]).includes(k))]){const row=document.createElement('label'); // v175: T.first = the sliders shown at the toprow.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:0 5px;margin:0 0 5px';
     const nm=document.createElement('span');nm.textContent=T.prefix&&k.startsWith(T.prefix)?k.slice(T.prefix.length):k;nm.title=k; // v120: long names shown without their section prefix, wrapped
-    nm.style.cssText='width:132px;flex:none;font-size:10.5px;line-height:1.15;word-break:break-all';row.appendChild(nm);
-    let input;const val=document.createElement('span');val.style.cssText='width:40px;flex:none;text-align:right';
+    nm.style.cssText='flex:1 1 calc(100% - 64px);min-width:0;font-size:10.5px;line-height:1.15;word-break:break-all';row.appendChild(nm);
+    let input;const val=document.createElement('span');val.style.cssText='width:54px;flex:none;text-align:right;font-weight:600';if(typeof O[k]!=='boolean')row.appendChild(val);
     if(typeof O[k]==='boolean'){input=document.createElement('input');input.type='checkbox';input.onchange=()=>{O[k]=input.checked;save();};}
     else{const [lo,hi,st]=T.ranges[k]||[0,Math.max(1,O[k]*4),0.01];input=document.createElement('input');input.type='range';input.min=lo;input.max=hi;input.step=st;
       // v119: iPadOS never lets a native slider be dragged on this page (the game cancels every finger movement so the board cannot scroll
       // or zoom), so the slider is only a picture: the strip round it reads the finger / Pencil itself, by pointer events, which still arrive
       input.style.cssText='width:100%;pointer-events:none;margin:0';
-      const track=document.createElement('div');track.style.cssText='flex:1;touch-action:none;padding:8px 0;cursor:pointer';track.appendChild(input);
+      const track=document.createElement('div');track.style.cssText='flex:1 1 90px;min-width:0;touch-action:none;padding:6px 0;cursor:pointer';track.appendChild(input);
       const dec=String(st).includes('.')?String(st).split('.')[1].length:0;
       const set=v=>{v=Math.min(hi,Math.max(lo,Math.round((v-lo)/st)*st+lo));v=+v.toFixed(dec);O[k]=v;input.value=v;val.textContent=v;save();};
       const fromX=e=>{const r=input.getBoundingClientRect();set(lo+(hi-lo)*Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)));};
@@ -1392,7 +1415,7 @@ function tunePanel(name){
       for(const t of ['pointerup','pointercancel','lostpointercapture'])track.addEventListener(t,e=>{if(e.pointerId===drag)drag=null;});
       const step=(txt,d)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText='flex:none;width:26px;height:26px;padding:0;font:15px/1 -apple-system,sans-serif;border-radius:5px;border:1px solid #778;background:#334;color:#fff';
         b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();set(O[k]+d*st);});return b;}; // one step: the finest change this slider makes
-      row.appendChild(step('−',-1));row.appendChild(track);row.appendChild(step('+',1));row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};continue;}
+      row.appendChild(step('−',-1));row.appendChild(track);row.appendChild(step('+',1));body.appendChild(row);rows[k]={in:input,val};continue;}
     row.appendChild(input);row.appendChild(val);body.appendChild(row);rows[k]={in:input,val};}
   P.appendChild(body);
   for(const ev of ['pointerdown','touchstart','touchmove','keydown'])P.addEventListener(ev,e=>e.stopPropagation(),{passive:true}); // the game never sees touches, swipes or keys meant for the panel (so the panel can scroll)
@@ -3287,6 +3310,11 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS: 0.35, // v133: was 0.45 - slowed by 25% with the red blocks (0.45 / 0.75). Their fade is by distance, so they also stay visible a third longer. Seconds a spark would take to reach the end of its flight (just past GONE_AT).
                                                        //   ↓ SMALLER = faster sparks, gone sooner. ↑ BIGGER = they linger
   RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.75,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
+  // ---- v174/v175: THE CUBES (see TUMBLING CUBES below) ----
+  RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED: 0.8,   // the whole burst's speed, flight and fade together: 1 = as it was with the flat boxes. ↑ faster (a mine kill keeps its own, MINE_KILL_TOTAL_MS)
+  RED_ENEMY_EXPLOSION_CUBE_SIZE: 1.5,          // a cube's side, as a multiple of BLOCK_SIZE. ↑ bigger cubes
+  RED_ENEMY_EXPLOSION_CUBE_TURNS_MIN: 0.5,     // how fast each cube tumbles, in turns a second: a random speed between this ...
+  RED_ENEMY_EXPLOSION_CUBE_TURNS_MAX: 1.3,     // ... and this. ↑ faster
 };
 const RED_ENEMY_EXPLOSION_RED_RGB=[255,60,60],RED_ENEMY_EXPLOSION_WHITE_RGB=[255,255,255]; // the blocks' crimson, and the white of the enemy's light
 // ---- v161: THE WHITE ENEMY EXPLOSION - for a white (patrol) enemy destroyed before it has seen you and turned red ----
@@ -3359,9 +3387,7 @@ const eexKind=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v161: each bur
 // Contacts outside this block: enemyBoomScan and its Preview (the slower burst), eexSpawn, drawEnemyBooms, drawWhiteSparks, drawWhiteBlocks.
 // ============================================================================================================================
 const ENEMY_CUBES_ON=true;             // false: the flat square boxes, at their old size and speed
-const ENEMY_CUBE_SIZE=1.5;             // a cube's side, as a multiple of the old box's (RED_ENEMY_EXPLOSION_BLOCK_SIZE). ↑ bigger cubes
-const ENEMY_CUBE_BURST_SPEED=0.8;      // the whole burst's speed: 1 = as it was, 0.8 = 20% slower. ↓ slower (a mine kill keeps its own, MINE_KILL_TOTAL_MS)
-const ENEMY_CUBE_TURNS_MIN=0.5,ENEMY_CUBE_TURNS_MAX=1.3; // how fast each one tumbles, in turns a second: a random speed between these. ↑ faster
+// Their size, speed and tumble are the ..._CUBE_... lines at the end of the RED_ENEMY_EXPLOSION block above (v175), so ?tune=burst has sliders for them too.
 const ENEMY_CUBE_LAMP=[-0.45,-0.75,0.65]; // where the light comes from: [left - / right +, up - / down +, toward you +]. Only the direction counts
 const ENEMY_CUBE_DARKEST=0.34;         // brightness of a face turned away from the lamp. ↓ more contrast between faces (0 = black)
 const ENEMY_CUBE_SHINE=0.30;           // how much white is mixed into a face that looks straight at the lamp. ↑ shinier
@@ -3373,7 +3399,7 @@ const CUBE_SPARK0=RED_ENEMY_EXPLOSION_MAX_BLOCKS,CUBE_BIG0=CUBE_SPARK0+EEX_SPARK
 function cubeSpawn(k){ // burst k begins: a new random tumble for every cube
   for(let i=0;i<CUBE_SLOTS;i++){const q=(k*CUBE_SLOTS+i)*5,z=Math.random()*2-1,a=Math.random()*2*Math.PI,h=Math.sqrt(1-z*z);
     cubeSpin[q]=h*Math.cos(a);cubeSpin[q+1]=h*Math.sin(a);cubeSpin[q+2]=z;cubeSpin[q+3]=Math.random()*2*Math.PI;
-    cubeSpin[q+4]=(ENEMY_CUBE_TURNS_MIN+(ENEMY_CUBE_TURNS_MAX-ENEMY_CUBE_TURNS_MIN)*Math.random())*2*Math.PI/ENEMY_CUBE_BURST_SPEED;}} // (its clock is the burst's, which runs slow)
+    cubeSpin[q+4]=(REX.RED_ENEMY_EXPLOSION_CUBE_TURNS_MIN+(REX.RED_ENEMY_EXPLOSION_CUBE_TURNS_MAX-REX.RED_ENEMY_EXPLOSION_CUBE_TURNS_MIN)*Math.random())*2*Math.PI/REX.RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED;}} // (its clock is the burst's, which runs slow)
 const cubeM=new Float32Array(9);
 function cubeDraw(k,i,t,x,y,size,c){ // cube i of burst k, t seconds into it: centered on x,y, in overlay pixels; c: 0 main color, 1 accent. fx.globalAlpha is set by the caller
   const q=(k*CUBE_SLOTS+i)*5,ax=cubeSpin[q],ay=cubeSpin[q+1],az=cubeSpin[q+2],an=cubeSpin[q+3]+cubeSpin[q+4]*t,C=Math.cos(an),S=Math.sin(an),V=1-C,M=cubeM,h=size/2,sh=cubeShades[eexKind[k]][c];
@@ -3405,7 +3431,7 @@ function enemyBoomScan(){ // once per game step, after the game has run: a cell 
     const mk=mineLiftMatch(x,y); // v145: set off by a mine - no shatter; it bursts after the lift, faster (MINE KILL)
     const wh=eexWhiteAt(src);eexKind[slot]=wh?1:0; // v161: a white enemy's burst
     const dl=mk?0:shatterDelay();if(dl)shatters.push({x,y,d:eexPrev[src]>>3,t0:animT,w:wh}); // v107: the enemy breaks apart first
-    const sp=ENEMY_CUBES_ON?ENEMY_CUBE_BURST_SPEED:1;eexSp[slot]=mk?mineBurstSpeed():sp;
+    const sp=ENEMY_CUBES_ON?REX.RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED:1;eexSp[slot]=mk?mineBurstSpeed():sp;
     eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=mk?animT+MINE_KILL_LIFT_MS:animT+dl-(dl&&RED_ENEMY_SHATTER_CONTINUE?shatterSkipS()*1000/sp:0);eexSpawn(slot,Math.random);n++;}
   eexPrev.set(v);eexLitPrev=redBeaconCells();eexReady=true;m.noEnemyBlob=RED_ENEMY_EXPLOSION_ON;return n;
 }
@@ -3450,7 +3476,7 @@ function drawEnemyBooms(){
       const myFade=B.RED_ENEMY_EXPLOSION_FADE_SECONDS*(fs+(1-fs)*eexFS[o+i]); // this square's own fade time
       let a=tf<=0?B.RED_ENEMY_EXPLOSION_START_OPACITY:B.RED_ENEMY_EXPLOSION_START_OPACITY*Math.pow(Math.max(0,1-tf/Math.max(0.001,myFade)),B.RED_ENEMY_EXPLOSION_FADE_CURVE); // the random time fade
       a*=eexEdgeFade(eexD[o+i]*reachNow/edgeAt,B.RED_ENEMY_EXPLOSION_EDGE_FADE_START,1,B.RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE);if(a<=0.004)continue; // v126: x the edge fade
-      if(ENEMY_CUBES_ON){fx.globalAlpha=Math.min(1,a);cubeDraw(k,i,t,(X+eexPX[o+i]*R)*FXS,(Y+eexPY[o+i]*R)*FXS,B.RED_ENEMY_EXPLOSION_BLOCK_SIZE*ENEMY_CUBE_SIZE*FXS,eexHotF[o+i]);continue;} // v174: TUMBLING CUBES
+      if(ENEMY_CUBES_ON){fx.globalAlpha=Math.min(1,a);cubeDraw(k,i,t,(X+eexPX[o+i]*R)*FXS,(Y+eexPY[o+i]*R)*FXS,B.RED_ENEMY_EXPLOSION_BLOCK_SIZE*REX.RED_ENEMY_EXPLOSION_CUBE_SIZE*FXS,eexHotF[o+i]);continue;} // v174: TUMBLING CUBES
       const c=eexHotF[o+i];if(c!==col){fx.fillStyle=eexCols[eexKind[k]][c];col=c;}fx.globalAlpha=Math.min(1,a);
       fx.fillRect(Math.round((X+eexPX[o+i]*R)*FXS-h),Math.round((Y+eexPY[o+i]*R)*FXS-h),sz,sz);}
     drawWhiteBlocks(X,Y,t,ext,k);drawWhiteSparks(k,X,Y,t,ext);col=-1;} // v140: col=-1 - the white pieces just set the color to white behind col's back; without this reset the NEXT live burst's red blocks were drawn white (the user's "too many white blocks" bursts: only when two bursts were alive at once, so it looked random)
@@ -3465,10 +3491,11 @@ function drawWhiteSparks(k,X,Y,t,ext){ // v126: the white sparks of burst k
   const go=Math.min(1,Math.log(1+sl*t/fly)/Math.log(1+sl)),g=B.RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT,fs=Math.min(g,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START),ea=eexEdgeAt();
   const sz=Math.max(2,Math.round(B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*FXS)),h=sz/2,o=k*EEX_SPARK_MAX;fx.fillStyle=eexCols[eexKind[k]][1];
   for(let i=0;i<n;i++){const x=eexSX[o+i]*go,y=eexSY[o+i]*go,a=eexEdgeFade(Math.max(Math.abs(x),Math.abs(y))/ea,fs,g,2);if(a<=0.004)continue; // shares of the way to the edge
-    if(ENEMY_CUBES_ON){fx.globalAlpha=a;cubeDraw(k,CUBE_SPARK0+i,t,(X+x*ext)*FXS,(Y+y*ext)*FXS,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*ENEMY_CUBE_SIZE*FXS,1);continue;}
+    if(ENEMY_CUBES_ON){fx.globalAlpha=a;cubeDraw(k,CUBE_SPARK0+i,t,(X+x*ext)*FXS,(Y+y*ext)*FXS,B.RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE*REX.RED_ENEMY_EXPLOSION_CUBE_SIZE*FXS,1);continue;}
     fx.globalAlpha=a;fx.fillRect(Math.round((X+x*ext)*FXS-h),Math.round((Y+y*ext)*FXS-h),sz,sz);}}
 TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,block:'RED_ENEMY_EXPLOSION',prefix:'RED_ENEMY_EXPLOSION_',
-  ranges:{RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,10],RED_ENEMY_EXPLOSION_EDGE_AT:[0.2,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_START:[0.3,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE:[0.3,6,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER:[0,32,1],RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT:[0.05,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START:[0,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS:[0.05,2,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN:[0.1,100,0.1],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
+  first:['CUBE_BURST_SPEED','FLY_OUT_SECONDS','BLOCK_NUMBER','WIDTH_SHARE_OF_BOARD','START_OPACITY','HOLD_BEFORE_FADE_SECONDS','FADE_SECONDS','EDGE_FADE_START','CUBE_SIZE','CUBE_TURNS_MIN','CUBE_TURNS_MAX'].map(k=>'RED_ENEMY_EXPLOSION_'+k),
+  ranges:{RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED:[0.2,4,0.05],RED_ENEMY_EXPLOSION_CUBE_SIZE:[0.3,4,0.05],RED_ENEMY_EXPLOSION_CUBE_TURNS_MIN:[0,6,0.05],RED_ENEMY_EXPLOSION_CUBE_TURNS_MAX:[0,6,0.05],RED_ENEMY_EXPLOSION_BLOCK_NUMBER:[10,RED_ENEMY_EXPLOSION_MAX_BLOCKS,5],RED_ENEMY_EXPLOSION_EDGE_AT:[0.2,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_START:[0.3,1,0.01],RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE:[0.3,6,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER:[0,32,1],RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT:[0.05,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START:[0,0.8,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS:[0.05,2,0.01],RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN:[0.1,100,0.1],RED_ENEMY_EXPLOSION_BLOCK_SIZE:[0.5,5,0.05],RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:[0.05,0.8,0.005],
     RED_ENEMY_EXPLOSION_RIM_SHARE:[0,0.5,0.005],RED_ENEMY_EXPLOSION_RIM_START:[0.5,1,0.01],RED_ENEMY_EXPLOSION_ROUNDNESS:[0,1,0.01],RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:[0,0.7,0.01],RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:[0.05,4,0.01],
     RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:[0.5,300,0.1],RED_ENEMY_EXPLOSION_START_OPACITY:[0.05,1,0.01],RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:[0,3,0.01],
     RED_ENEMY_EXPLOSION_FADE_SECONDS:[0.05,6,0.005],RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:[0.01,1,0.005],RED_ENEMY_EXPLOSION_FADE_CURVE:[0.1,8,0.05],
@@ -3476,7 +3503,7 @@ TUNERS.burst=TUNERS.enemy={title:'Red enemy explosion',obj:RED_ENEMY_EXPLOSION,b
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:[0.5,4,0.05],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:[0,1,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:[0,1.5,0.01],
     RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:[0.05,4,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:[0,3,0.005],RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FADE_SECONDS:[0.05,6,0.01]},
   preview:()=>{const pts=[[120,136],[60,80],[180,200]];for(const [x,y] of pts){let slot=0;for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++){if(eexF[k]<0){slot=k;break;}if(eexF[k]>eexF[slot])slot=k;}
-    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexKind[slot]=0;eexSp[slot]=ENEMY_CUBES_ON?ENEMY_CUBE_BURST_SPEED:1;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
+    eexX[slot]=x;eexY[slot]=y;eexF[slot]=0;eexT0[slot]=animT;eexKind[slot]=0;eexSp[slot]=ENEMY_CUBES_ON?REX.RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED:1;eexSpawn(slot,Math.random);}},   // three bursts: the middle and two other places
   busy:()=>{for(let k=0;k<RED_ENEMY_EXPLOSION_MAX_AT_ONCE;k++)if(eexF[k]>=0)return true;return false;}};
 // the big white blocks (RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_...): they start together at the center and spread to the corners of a square as they fly out
 const EEX_BIG_WHITE_PLACES=[[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[-1,0],[1,0]]; // used in order, REX.RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER of them (4 = the four corners)
