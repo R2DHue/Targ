@@ -1511,7 +1511,7 @@ function buildEnemySprites(){ // [direction: up, down, right, left][frame]: the 
   enemyPatrolSpr=null;if(enemyPatrolImg.ok){ // v154: the patrol picture, drawn from its SVG into the same box enemy.png's first frame fills
     const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),inner=512/(1+2*enemyPad),off=enemyPad*inner;
     g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-    const b=enemyBlindOK?enemyBlindBeacon[0]:null,N=b?Math.max(1,BLIND_BEACON_STEPS|0):1,k6=inner/6000,bx=BLIND_BEACON_CENTER[0]*k6,by=BLIND_BEACON_CENTER[1]*k6;
+    const b=enemyBlindOK&&!blindLive?enemyBlindBeacon[0]:null,N=b?Math.max(1,BLIND_BEACON_STEPS|0):1,k6=inner/6000,bx=BLIND_BEACON_CENTER[0]*k6,by=BLIND_BEACON_CENTER[1]*k6;
     enemyPatrolSpr=[[],[],[],[]]; // v159: one picture per angle of the turning beacon (just one without it)
     for(let a=0;a<N;a++){g.clearRect(0,0,512,512);g.drawImage(enemyPatrolImg,off,off,inner,inner);
       if(b){g.save();g.translate(off+bx,off+by);g.rotate(a*2*Math.PI/N);g.drawImage(b,-bx,-by,inner,inner);g.restore();}
@@ -1553,10 +1553,11 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     const g=gl.get(glideKey(d,x,y));if(g){ // v173: SMOOTH MOTION - where the glide has it, swinging round if it has just turned
       const [sx,sy]=glideAt(g,gt),turn=glideTurn(g,gt),w=warpOffset(sx+4,sy+4),W=sd[d][f].width*hs,X=(sx-4+w[0])*FXS,Y=(sy+4+w[1])*FXS;
       if(turn){fx.save();fx.translate(X,Y);fx.rotate(turn);fx.drawImage(sd[d][f],-W/2,-W/2,W,W);fx.restore();}
-      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);continue;}
+      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);if(pat&&blindLive)blindBeaconDraw(X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);continue;}
     const wo=warpOffset(x+4,y+4);
     if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
-    else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);
+    if(pat&&blindLive)blindBeaconDraw((x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -4119,15 +4120,19 @@ const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = a
 const RED_PATROL_LOOK='svg/enemy_blind.svg'; // v157: the patrol ("blind") enemy - the owner's plain, solid white vehicle (an SVG, drawn sharp at any size).
                                        //   Earlier looks, all in svg/: enemy_patrol_E_white_body_black_eye.svg (v156), enemy_patrol_F_white_body_red_center.svg,
                                        //   enemy_patrol_B_thicker_red_ring_outline2x.svg (v155), enemy_patrol_A/B/C/D_*.svg (v154). With one of those, set BLIND_BEACON_ON false.
+// v176: the beacon is 1.31 times larger (the owner's drawing) and is drawn live from its curves: see BLIND_BEACON_SVG and BLIND_BEACON_LIVE below.
 // v159: the blind enemy's beacon - the owner's black disc with a cyan (#5FE0FF) two-armed swirl, ONE vector picture (svg/blind_beacon.svg) drawn
 // in the vehicle's own 6000 x 6000 space, which the game TURNS around its center (x 3023.77, y 2765.28 on the vehicle) - no stack of frames. It turns
 // with the vehicle whichever way the enemy heads. (v157-v158: a 60-file blue spiral, now in deprecated/svg/blue_spiral; the owner's 60 frames of this
 // one were checked to be exactly this picture turned 6 degrees a frame, so one file does the same.)
 const BLIND_BEACON_ON=true;            // false = the plain white vehicle, no beacon
-const BLIND_BEACON_SVG='svg/blind_beacon.svg'; // the beacon picture, in the vehicle's 6000 x 6000 space
-const BLIND_BEACON_CENTER=[3023.77,2765.28];   // the point it turns around, in that space
+const BLIND_BEACON_SVG='svg/blind_beacon_large.svg'; // the beacon picture, in the vehicle's 6000 x 6000 space. v176: the owner's larger disc, with the swirl enlarged to fill it.
+                                       //   The smaller one it replaces: 'svg/blind_beacon.svg', with BLIND_BEACON_CENTER=[3023.77,2765.28]
+const BLIND_BEACON_CENTER=[3004.71,2839.87];   // the point it turns around, in that space
 const BLIND_BEACON_TURNS_PER_SECOND=1; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
-const BLIND_BEACON_STEPS=60;           // how many angles a turn is drawn at, made once for the screen's size (60 = 6 degrees apart). ↑ smoother, ↓ less memory
+const BLIND_BEACON_LIVE=true;          // v176: true = the disc and swirl are drawn from their curves, at the exact angle, on every frame the screen shows: fluid at any
+                                       //   speed, however slow. false = as before: one of BLIND_BEACON_STEPS ready-made angles (a slow swirl then moves in visible steps)
+const BLIND_BEACON_STEPS=60;           // only with BLIND_BEACON_LIVE=false: how many angles a turn is drawn at (60 = 6 degrees apart). ↑ smoother, ↓ less memory
 const RED_BEACON_OFF_FRAME=0;          // only if the patrol picture cannot load: the frame of enemy.png shown instead (0 = the black circle, v153)
 const RED_SEEN_HOP=true;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
 const RED_SEEN_HOP_SCALE=1.45;         // how big it jumps (1 = not at all). ↑ bigger
@@ -4238,6 +4243,13 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   H[0x280B]=c=>{if(redIsAlien()&&!ALIEN_BEAST_MODE)return;m.ram[0xB2]=0xFF;return 'rts';};
 }
 enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
+var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
+if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
+  blindLive={disc:[n('cx'),n('cy'),n('r'),c.getAttribute('fill')],swirl:new Path2D(p.getAttribute('d')),color:p.getAttribute('fill')};enemySpr=null;}).catch(()=>{}); // (not found: the ready-made angles)
+function blindBeaconDraw(X,Y,size,angle){ // over a vehicle centered on X,Y (overlay pixels), size pixels across, turned by angle
+  const b=blindLive,k=size/6000;fx.save();fx.translate(X,Y);fx.rotate(angle);fx.scale(k,k);fx.translate(b.disc[0]-3000,b.disc[1]-3000);
+  fx.fillStyle=b.disc[3];fx.beginPath();fx.arc(0,0,b.disc[2],0,7);fx.fill();
+  fx.rotate(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*2*Math.PI);fx.translate(-b.disc[0],-b.disc[1]);fx.fillStyle=b.color;fx.fill(b.swirl,'evenodd');fx.restore();}
 if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the beacon, one picture (it is turned, not swapped)
   im.onload=()=>{enemyBlindOK=true;enemySpr=null;};im.src=BLIND_BEACON_SVG;} // loaded: the patrol pictures are made again, now with it. (Missing: the plain vehicle)
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
@@ -4637,7 +4649,7 @@ const textBig=(s,y,u,fit)=>typeDraw(s,y,{u,color:TEXT_CYAN,side:TEXT_PINK,fit});
 function textEnemyPoints(y,pts){ // an enemy and what one is worth
   const P=typePic(pts+' POINTS',{u:1.15,color:TEXT_WHITE}),x=120+8;fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));
   const A=enemyPatrolSpr||enemySpr;if(!A||!A[0]||!A[0].length)return;const n=A[0].length,im=A[0][((Math.floor(animT/1000*n)%n)+n)%n],S=Math.round(im.width*1.35);
-  fx.drawImage(im,Math.round((x-P.w/2-9)*FXS-S/2),Math.round((y+P.h/2)*FXS-S/2),S,S);}
+  fx.drawImage(im,Math.round((x-P.w/2-9)*FXS-S/2),Math.round((y+P.h/2)*FXS-S/2),S,S);if(A===enemyPatrolSpr&&blindLive)blindBeaconDraw((x-P.w/2-9)*FXS,(y+P.h/2)*FXS,8*FXS*1.35,ENEMY_ANGLE[0]);}
 function drawTextScreens(){ // over the original text, under the score display
   if(!TEXT_SCREENS_ON||boardUp())return;
   const row=r=>{let s='';for(let c=1;c<31;c++){const t=m.vram[r*32+c];s+=t>=0x20&&t<0x5b?String.fromCharCode(t):' ';}return s;},num=s=>(s.match(/\d/)||['1'])[0];
