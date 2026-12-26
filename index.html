@@ -3566,17 +3566,17 @@ function drawWhiteBlocks(X,Y,t,ext,k){
 // ---- the numbers you can tune ----
 const MINES_ON=true;                       // false: no MINE button and no mines at all (the game plays exactly as v143; the FIRE/HYPER glow-up is separate CSS)
 const MINE_MAX=3;                          // mines on the board at once. ↑ more
-const MINE_LIFE_SECONDS=21;                // how long a mine lasts in all, the warning flashes included. ↑ longer
+const MINE_LIFE_SECONDS=19;                // how long a mine lasts in all, the warning flashes included. ↑ longer
 const MINE_WARN_SECONDS=2.5;               // the last this-many seconds of its life it flashes white as a warning. ↑ an earlier warning
 const MINE_WARN_FLASHES=6;                 // how many white flashes in that time. ↑ more, quicker flashes
 const MINE_WARN_COLOR='#FFFFFF';           // the warning flash: a plain disc of this color (the owner's pure white)
-const MINE_SIZE=4.8775;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
+const MINE_SIZE=4.885;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
                                            //   bigger targets: an enemy sets one off sooner. The picture and the trigger are the same circle
 const MINE_TRIGGER_MARGIN=0;               // game pixels of extra reach for setting a mine off. 0 = the enemy's visible picture must touch the
                                            //   mine's disc (the owner's "pictures touch" rule). ↑ easier to set off. Never below 0
 const MINE_SPOT_FREE=1.0;                  // a new mine is not laid closer to another mine than this many MINE_SIZEs, center to center:
                                            //   1.0 = two mines may touch but never overlap (no stacking on one spot). ↓ allows overlap, 0 = anywhere
-const MINE_COLOR_FPS=140;                   // frames of the color cycle shown a second (64 frames: 2.1 s a full cycle at 30). ↑ faster swirling
+const MINE_COLOR_FPS=90;                   // frames of the color cycle shown a second (64 frames: 2.1 s a full cycle at 30). ↑ faster swirling
 const MINE_LAY_POP_SECONDS=0.5;           // a new mine grows from half size to full in this time (a small "plop"). 0 = it just appears
 const MINE_KILL_COOLDOWN_SECONDS=0;        // the owner's possible later rule, OFF for this trial: after a mine destroys an enemy, that slot stays
                                            //   closed this long before a new mine can be laid in it (like Hyperspace's wait). 0 = it opens at once.
@@ -3791,7 +3791,7 @@ const PILL_WARN_FLASHES=8;                 // how many white flashes in that tim
 const PILL_WARN_COLOR='#FFFFFF';
 const PILL_SIZE=9.0;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
                                            //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
-const PILL_COLOR_FPS=160;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
+const PILL_COLOR_FPS=90;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
 const PILL_POP_SECONDS=0;                  // (v145-v157: it grew from nothing to full size in this time; v158 drops it from the sky instead - PILL_DROP_*)
 // v158: a new pill DROPS FROM THE SKY: seen from above, it starts out of frame big (close to you) and falls - faster and faster, as things fall -
 // shrinking to its size on the road as it lands. It can't be picked up until it has landed.
@@ -3968,7 +3968,7 @@ const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his pictu
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
 const ALIEN_METER_COLORS=['#32FF32','#FFFD70','#FF2000']; // green, yellow, red: the owner's three (7 segments of each, left to right)
-const ALIEN_METER_POP_MS=170;            // it pops up to full size this fast when it first appears. 0 = it just appears
+const ALIEN_METER_POP_MS=180;            // it pops up to full size this fast when it first appears. 0 = it just appears
 const ALIEN_REGAIN_SECONDS=10;           // left alone this long, he regains one segment; a hit starts the wait over. 0 = he never heals
 let alienHits=0,alienHitT=-1e9,alienKnock=null,alienMeterT0=0,alienRegain=0; // v162: alienMeterT0 when his meter appeared, alienRegain frames left alone
  // alienKnock: {dx, dy, t0} - the direction he was knocked
@@ -4144,7 +4144,7 @@ const BLIND_BEACON_ON=true;            // false = the plain white vehicle, no be
 const BLIND_BEACON_SVG='svg/blind_beacon_large.svg'; // the beacon picture, in the vehicle's 6000 x 6000 space. v176: the owner's larger disc, with the swirl enlarged to fill it.
                                        //   The smaller one it replaces: 'svg/blind_beacon.svg', with BLIND_BEACON_CENTER=[3023.77,2765.28]
 const BLIND_BEACON_CENTER=[3004.71,2839.87];   // the point it turns around, in that space
-const BLIND_BEACON_TURNS_PER_SECOND=2.5; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
+const BLIND_BEACON_TURNS_PER_SECOND=2.25; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
 const BLIND_BEACON_LIVE=true;          // v176: true = the disc and swirl are drawn from their curves, at the exact angle, on every frame the screen shows: fluid at any
                                        //   speed, however slow. false = as before: one of BLIND_BEACON_STEPS ready-made angles (a slow swirl then moves in visible steps)
 const BLIND_BEACON_STEPS=90;           // only with BLIND_BEACON_LIVE=false: how many angles a turn is drawn at (60 = 6 degrees apart). ↑ smoother, ↓ less memory
@@ -4272,7 +4272,7 @@ enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enem
 // ============================================================================================================================
 const WHITE_FLASH_ON=true;             // false: no flashes, the beacon as in v176
 const WHITE_FLASH={
-  WHITE_FLASH_EVERY_SECONDS: 1.75,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
+  WHITE_FLASH_EVERY_SECONDS: 1.875,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
   WHITE_FLASH_LASTS_SECONDS: 0.725,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS (v177: 0.8). The swirl has its own clock: this never changes its speed
   WHITE_FLASH_SNAP: 2,                 // v178: how it is spread over that time. 1 = evenly, every keyframe as long as the next (v177). ↑ lingers on the small ones and shoots through the big ones
   WHITE_FLASH_PEAK_SECONDS: 0.0225,     // v178: how long the very brightest moment is held: 0.017 = one frame at 60 a second (v177: 0.035). ↑ longer
@@ -4798,13 +4798,13 @@ function dbgWatch(){
 // Self-contained: the only contact outside this block is drawTextScreens() in drawFx().
 const TEXT_SCREENS_ON=true;
 const TEXT_NAME='STARBUGGY';             // the game's name on the title screen (it is sized to fit, whatever its length)
-const TEXT_BACKGROUND='#2D002D';         // behind every text screen: near black, so the colors glow; was 0B0A1F
+const TEXT_BACKGROUND='#10000B';         // behind every text screen: near black, so the colors glow; was 0B0A1F
 const TEXT_CYAN='#00D9F5', TEXT_PINK='#FF0ACE', TEXT_WHITE='#FFFFFF'; // the three colors used on them (the owner's choice of cyan or 00F1E6) pink was F0309A
 const TEXT_SMALL_HEIGHT=0.70;            // how tall all text but the big 3D words is, against its natural height. ↓ shorter
 const TEXT_PLAYER_LINE_GAP=25;           // from the "1 PLAYER" line to the "2 PLAYERS" line, in game pixels. ↑ farther apart
-const TEXT_DEPTH=2.35;                  // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
+const TEXT_DEPTH=2.0;                  // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
 const TEXT_BLINK_MS=1100, TEXT_BLINK_ON=0.7; // INSERT COIN / PRESS START: one blink takes this long; it is lit for this share of it (1 = never off)
-const TYPE_ROWS=22, TYPE_LEAN=3;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
+const TYPE_ROWS=22, TYPE_LEAN=4;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
 // Each letter: its rows from the top, split by /, # = a block. A *3 after a row repeats it 3 times.
 const TYPE_GLYPHS={};for(const e of `
 A=..#####/.######/##...##*4/#######*2/##...##*3 B=######./#######/##...##*3/######.*2/##...##*2/#######/######.
@@ -4876,7 +4876,7 @@ function drawTextScreens(){ // over the original text, under the score display
 // contact outside this block: quarterCheck() in the once-per-step checks. Art: quarter_front.jpg, quarter_back.jpg (from the owner's photos).
 const QUARTER_ON=true;               // false = no falling quarter
 const QUARTER_FALL_MS=925;          // how long the fall takes, top to bottom, in ms (v166's 500 was too quick to tell what coin it was). ↑ slower, easier to see each side
-const QUARTER_SIZE=42;               // its diameter in game pixels (the board is 240 wide). ↑ bigger
+const QUARTER_SIZE=44;               // its diameter in game pixels (the board is 240 wide). ↑ bigger
 const QUARTER_TURNS=1.0;             // how many times it flips over on the way down (1 = front, edge, back, edge, front). ↑ wilder
 const QUARTER_TURNS_VARY=0.25;       // ... give or take this much, at random, on each drop. 0 = always the same
 const QUARTER_WOBBLE_MIN=50,QUARTER_WOBBLE_MAX=70; // degrees: 90 = a clean end-over-end flip; ↓ more twist and wobble in it (picked at random between)
