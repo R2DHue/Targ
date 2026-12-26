@@ -1002,6 +1002,7 @@ function moveGhost(g){ // advance one extra missile; returns false when it is sp
   while(g.acc>=1){g.acc-=1;g.x+=g.dx;g.y+=g.dy;g.trav++;
     if(g.x<0||g.x>0xd9||g.y<0||g.y>0xd9)return false; // the top lane is at y=0xd8 (the old limit, 0xd7, threw every extra missile away there)
     if(g.trav<4)continue;
+    if(extras.length&&extraHit(228-g.x,244-g.y,g.dx,g.dy)){g.dead=true;return false;} // v179: EXTRA ALIENS
     const col=((255-g.x)>>3)-2,row=((255-g.y)>>3)-1;if(row<0||row>31||col<0||col>31)return false;
     const a=row*32+col,t=m.vram[a];
     if(t===0x20||t===0x21)continue;
@@ -1047,6 +1048,7 @@ function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile 
 const CD_FRAMES=15*60;let cd=0,frozen=null,runLive=false;const hyBtn=document.getElementById('hyper'),hyT=document.getElementById('hyt'); // v145 runLive: a starbuggy was in play on the last step
 function pickSpot(){
   const en=[];for(let r=3;r<31;r++)for(let c=2;c<30;c++){const t=m.vram[r*32+c];if(isEnemy(t)||t===0x21)en.push([c,r]);}
+  for(const z of extras)en.push([Math.round((z.x+4)/8),Math.round((z.y-4)/8)]); // v179
   const px=((255-m.ram[0x1c])>>3)-2,py=((255-m.ram[0x1d])>>3)-1;
   let gx=0,gy=0;for(const [c,r] of en){gx+=c;gy+=r;}if(en.length){gx/=en.length;gy/=en.length;}
   const cands=[];
@@ -1109,7 +1111,7 @@ function fanEnd(){frozen=null;au.hold=false;fwStop();if(CLEAR_NEW_ON)clearCover=
 const CLEAR_NEW_ON=true;
 const CLEAR_SECONDS=5.6;                 // how long it lasts, its fade-out included (the fanfare's last note is at about 4.6). ↑ longer
 const CLEAR_FADE_SECONDS=0.5;            // the fade-out at its end
-const CLEAR_WORDS=['SCREEN','CLEAR!'];   // the first pops up letter by letter; the second skids in under it
+const CLEAR_WORDS=['LEVEL #','CLEAR!'];  // the first pops up letter by letter; the second skids in under it. v179: # is the level's number (it was SCREEN)
 const CLEAR_DARK=0.94;                   // how dark the rest of the page goes: 0 = not at all, 1 = black. ↓ see more of it
 const CLEAR_LETTERS_AT=0.35, CLEAR_LETTER_STEP=0.085; // when the first letter pops (seconds), and how long after it each next one does. ↓ faster
 const CLEAR_SKID_AT=0.95, CLEAR_SKID_SECONDS=0.5;     // when the second word comes skidding in, and how long it takes to stop
@@ -1171,13 +1173,14 @@ function clearPaint(g,t,W,H,bx,by,S){ // the whole picture at t seconds; the boa
   confetti(false);
   // the words
   const px=Math.max(1,Math.round(S*3.05)),cx=bx+bw/2,y1=by+bh*0.36,dep=Math.round(TEXT_DEPTH*px);
-  const [A,B]=CLEAR_WORDS,opA={u:1,px,color:TEXT_CYAN,side:TEXT_PINK},opB={u:1,px,color:TEXT_PINK,side:TEXT_CYAN};
+  const A=CLEAR_WORDS[0].replace('#',levelNow),B=CLEAR_WORDS[1],pxA=Math.max(1,Math.min(px,Math.floor(bw*0.94/(typeRuns(A,2).w+TEXT_DEPTH)))),opA={u:1,px:pxA,color:TEXT_CYAN,side:TEXT_PINK}, // a long number makes the first line a little smaller
+    opB={u:1,px,color:TEXT_PINK,side:TEXT_CYAN};
   const pu=CLEAR_PULSE_AT>0?(t-CLEAR_PULSE_AT)/CLEAR_PULSE_SECONDS:-1,Z=pu>0&&pu<1?1+(CLEAR_PULSE_SIZE-1)*Math.sin(Math.PI*Math.pow(pu,0.7)):1; // the swell: quick up, easier down
   const yc=y1+TYPE_ROWS*px+dep+S*3.5,at=()=>g.setTransform(Z,0,0,Z,cx*(1-Z),yc*(1-Z));at();
-  let x=cx-(typeRuns(A,2).w*px+dep)/2;
-  [...A].forEach((ch,i)=>{const L=typePic(ch,opA),adv=((TYPE_GLYPHS[ch]||[' '.repeat(3)])[0].length+2)*px,u=(t-CLEAR_LETTERS_AT-i*CLEAR_LETTER_STEP)/0.32;
+  let x=cx-(typeRuns(A,2).w*pxA+Math.round(TEXT_DEPTH*pxA))/2;const y1A=y1+TYPE_ROWS*(px-pxA);
+  [...A].forEach((ch,i)=>{const L=typePic(ch,opA),adv=((TYPE_GLYPHS[ch]||[' '.repeat(3)])[0].length+2)*pxA,u=(t-CLEAR_LETTERS_AT-i*CLEAR_LETTER_STEP)/0.32;
     if(u>0){const s=u>=1?1:Math.max(0.01,clearBack(u)*(1+0.35*Math.sin(Math.min(1,u)*Math.PI))),w=L.c.width,h=L.c.height;g.globalAlpha=out*Math.min(1,u*4);
-      if(s===1)g.drawImage(L.c,Math.round(x),Math.round(y1));else g.drawImage(L.c,x+w/2-w*s/2,y1+h/2-h*s/2,w*s,h*s);}
+      if(s===1)g.drawImage(L.c,Math.round(x),Math.round(y1A));else g.drawImage(L.c,x+w/2-w*s/2,y1A+h/2-h*s/2,w*s,h*s);}
     x+=adv;});
   const v=(t-CLEAR_SKID_AT)/CLEAR_SKID_SECONDS;
   if(v>0){const Q=typePic(B,opB),y2=y1+TYPE_ROWS*px+dep+S*7,X=u=>{u=Math.max(0,Math.min(1,u));return cx-Q.c.width/2-(bx+bw*1.1)*Math.pow(1-u,2.4)+S*9*Math.sin(u*Math.PI)*u;},still=v>=1.0;
@@ -1760,6 +1763,8 @@ function buildNest(S){ // each frame at exactly the building's yellow square, 14
 function drawNest(){ // called with the overlay at 1:1 canvas pixels, right after the building tops
   const i=nestLive();if(i<0||!nestOK){nestT0=-1;return;}
   if(nestT0<0)nestT0=animT; // every stirring starts at the loop's first frame; runs on the animation clock (stops while paused)
+  nestPaint(i,nestT0);}
+function nestPaint(i,nestT0){ // v179: the stirring building at screen memory index i, since nestT0 (also used by EXTRA ALIENS)
   const S=14*FXS;if(!nestSpr||nestS!==S)buildNest(S);
   const t=Math.floor((animT-nestT0)*NEST_FPS*NEST_SPEED/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1); v99: NEST_SPEED scales the time base (1.25 = 37.5 fps, every picture kept)
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
@@ -2121,12 +2126,12 @@ function drawFx(){
   if((fitTick++&31)===0)fitFx();
   {const now=performance.now();if(!paused&&!(frozen&&(frozen.type==='death'||frozen.type==='blink')))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
-  drawFrame();drawBuildings();drawNest();
+  drawFrame();drawBuildings();drawNest();extraNests();
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
   flashes=[];flashReds=[];if(m.hiEnemies)drawEnemies();
   if(WHITE_FLASH_ON)flashBuildings(); // v177: the buildings' sides catch the white enemies' light
-  if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar))); // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
+  if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar)));extraDraw(); /* v179 */ // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
   if(WHITE_FLASH_ON)flashDraw(); // v177: the light itself, under your missiles and the starbuggy
   drawMissiles();
   if(m.hiCar)drawCar();
@@ -2134,7 +2139,7 @@ function drawFx(){
   drawTextScreens(); // v168: the game's own text screens, over the original ones
   if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();glideAlien(drawAlienMeter);drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();glideAlien(drawAlienMeter);extraMeters();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -2253,6 +2258,9 @@ const PL=[newPlayerState(),newPlayerState()];
 let hiTotal=HISCORE_START,hudOn=false,hiOn=false; // hudOn / hiOn: the ROM's scores / high score are on the screen right now (so there is something to keep up to date)
 const activeIdx=()=>(m.ram[0xbf]>>1)&1;           // the ROM's PLYN: 1 = player 1, 2 = player 2 (0 in attract mode) -> 0 or 1
 const roundHalfUp=x=>Math.floor(x+0.5);
+// v179: LEVELS. A player's level is one more than the screens that player has cleared this game; it is counted anew from 1 in every game.
+const levelOf=p=>PL[p].clears+1;let levelNow=1; // levelNow: the level now (or last) being played
+function levelStart(){levelNow=levelOf(activeIdx());levelPlay=0;dbg('level',levelNow);} // a starbuggy starts on a board
 const enemyValue=p=>Math.min(ENEMY_VALUE_MAX,ENEMY_VALUE_FIRST+ENEMY_VALUE_STEP*PL[p].clears); // points one enemy is worth to player p right now
 const bonusFor=n=>Math.min(BONUS_MAX,BONUS_FIRST+BONUS_STEP*(n-1));                              // points for clearing the n-th screen (n = 1, 2, 3 ...)
 const rollsOf=pts=>Math.floor(pts/SCORE_WRAP);                                                      // how many times a score has gone past SCORE_WRAP
@@ -2702,7 +2710,7 @@ function carTouchesEnemy(){ // true if the car, as drawn, touches an enemy, as d
 
 // ---- the hooks (see HOW IT WORKS) ----
 {const H=m.cpu.hooks;
-  H[0x1ab8]=c=>{if(FAIR_CAR_HITS&&fairReady()&&carTouchesEnemy()){dbg('fairHit');return 0x3f69;}}; // every pass: a touch = the ROM's own car-lost routine
+  H[0x1ab8]=c=>{if(extraTouch()){dbg('extraTouch');return 0x3f69;}if(FAIR_CAR_HITS&&fairReady()&&carTouchesEnemy()){dbg('fairHit');return 0x3f69;}}; // every pass: a touch = the ROM's own car-lost routine
   H[0x1ac2]=c=>{if(!FAIR_CAR_HITS||!fairReady())return;                                              // the ROM's cell test
     const a=((m.ram[0x2b]<<8)|m.ram[0x2a])&0x3ff,t=m.vram[a];
     if(t<0x20||t===0x22)return 0x2d94;                        // an enemy (the fair test above decides) or a DESTROYED enemy ($22, v121): never lethal, the car carries on
@@ -2779,7 +2787,7 @@ function stompCheck(killed){ // once per game frame
   if(!boardUp()||!out)stompHatch=false;else if(play&&!stompOutWas)stompHatch=true; // he hatches: the flag comes on while we watch
   stompOutWas=out&&boardUp();
   if(killed||!play){if(stompOn||stompSeen||stompV.length)stompEnd();return;}
-  const here=stompHere();
+  const here=stompHere()||extras.length>0;
   if(!stompOn){if(here){if(++stompSeen>=STOMP_GATE){stompOn=true;stompF=0;stompN=0;stompGone=0;}}else stompSeen=0;return;}
   if(!here){if(++stompGone>STOMP_HIDE)stompEnd();return;}
   stompGone=0;
@@ -3973,10 +3981,12 @@ const AMETER_PLATE=[12,30,2790,379];
 const AMETER_SEGS=Array.from({length:21},(_,j)=>{const X=2848-(209+125*(20-j));return [[X,96],[X-77,96],[X-77+113,328],[X+113,328]];});
 function drawAlienMeter(){ // with the overlay at board pixels: his health meter, above his head
   if(!ALIEN_METER_ON||alienHits<1||!specPos||specDead||!specOut())return;
-  const lit=alienLit(alienHits),k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
   const cyc_=typeof cyc!=='undefined'&&cyc.on&&cyc.ok&&cyc.isThisOne,size=cyc_?CYCLOPS_SIZE:CREATURE_SIZE;
   let cx=specPos.x-4,cy=specPos.y+4;
   if(warpFrameNow()>=0){const w=warpOffset(specPos.x+4,specPos.y+4);cx+=w[0];cy+=w[1];} // rides along in Hyperspace, as he does
+  alienMeterPaint(alienHits,cx,cy,size,alienMeterT0);}
+function alienMeterPaint(hits,cx,cy,size,alienMeterT0){ // v179: a meter over an alien of this size centered on cx,cy (also used by EXTRA ALIENS)
+  const lit=alienLit(hits),k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
   let y=cy-size/2-ALIEN_METER_CLEARANCE-h/2;if(y-h/2<1)y=cy+size/2+ALIEN_METER_CLEARANCE+h/2; // no room above (the top lane): it goes below him
   const x=Math.min(240-ALIEN_METER_WIDTH/2-1,Math.max(ALIEN_METER_WIDTH/2+1,cx));
   const pop=ALIEN_METER_POP_MS>0?Math.min(1,(animT-alienMeterT0)/ALIEN_METER_POP_MS):1,sc=0.6+0.4*pop;
@@ -4347,6 +4357,95 @@ if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
 // ============================================================================================================================
+// v179 - EXTRA ALIENS: what happens if you linger
+// A level has a grace period. Stay longer - to farm pills and alien bonuses with one enemy left - and extra aliens start hatching, from any building,
+// each one sooner after the last, until the board is crawling with them and the sensible thing is to finish the level. They are on top of the usual
+// alien, who keeps coming and going as before. Clearing the level, or losing a starbuggy, sweeps them away and starts the clock over.
+// These are the first aliens that are entirely our own code: nothing here uses the 1980 program, so there can be any number of them, and they glide
+// instead of hopping. They take the same hits as he does (ALIEN_HITS_TO_KILL), have the same health meter, the same two looks, stick to mines as he
+// does and die as he does - but they pay only EXTRA_ALIEN_POINTS, not the alien lottery, or lingering would be the best-paid job in the game.
+// Contacts outside this block: step (extraTick, extraRunStart), moveGhost (their hits), the fair-hit hook at $1AB8, drawFx (extraDraw, extraMeters,
+// extraNests), hyperspace's pickSpot, stompCheck.
+// ============================================================================================================================
+const EXTRA_ALIENS_ON=true;            // false: linger as long as you like (v178)
+const LINGER_ENEMIES_LEFT=2;           // the grace period starts running once this few enemies are left ...
+const LINGER_GRACE_SECONDS=30;         // ... and lasts this long. ↑ more patience
+const LINGER_LEVEL_SECONDS=150;        // however many enemies are left, it is also over this long into the level. ↑ longer
+const EXTRA_FIRST_GAP_SECONDS=14;      // the first extra alien hatches as the grace period ends; the second this long after it ...
+const EXTRA_GAP_SHRINK=0.8;            // ... and every gap after that is this much of the one before: 14, 11.2, 9, 7.2 ... ↓ SMALLER = closes in faster
+const EXTRA_GAP_MIN_SECONDS=3;         // ... but never shorter than this
+const EXTRA_MAX_AT_ONCE=8;             // the most of them on the board together
+const EXTRA_HATCH_SECONDS=2.5;         // how long the building stirs before one comes out: your warning. ↑ longer
+const EXTRA_MIN_DISTANCE=70;           // never hatches closer to the starbuggy than this, in game pixels (the board is 240 wide)
+const EXTRA_START_CHASE=0.5;           // how surely the first one steers at you at each crossing: 0 = wanders, 1 = always after you
+const EXTRA_MORE_CHASE=0.05,EXTRA_TOP_CHASE=0.85; // each later one is this much surer, up to this
+const EXTRA_ALIEN_POINTS=100;          // what killing one pays
+let extras=[],extraEggs=[],extraClock=0,extraNext=-1,extraN=0; // extras: {x,y (center, screen game pixels), px,py (a step ago), dir 0 left 1 right 2 up 3 down, ...}; extraEggs: buildings about to hatch
+const extraDirs=[[-1,0],[1,0],[0,-1],[0,1]],extraLaneX=i=>12+24*i,extraLaneY=j=>28+24*j; // the centers of the 10 roads each way
+function extraRunStart(){extras=[];extraEggs=[];extraClock=0;extraNext=-1;extraN=0;} // a starbuggy starts on a board
+function extraEgg(){ // pick a building and let it stir
+  const [cx,cy]=mineCarCenter(),spots=[],busy=nestAt();
+  for(let a=0;a<9;a++)for(let b=0;b<9;b++){const i=(4+3*a)*32+3+3*b,x=20+24*b,y=extraLaneY(a);if(i===busy||m.vram[i]<0x80||extraEggs.some(e=>e.i===i)||Math.hypot(x-cx,y-cy)<EXTRA_MIN_DISTANCE)continue;spots.push({i,x,y});}
+  if(!spots.length)return false;const e=spots[Math.floor(Math.random()*spots.length)];
+  extraEggs.push({...e,left:Math.round(EXTRA_HATCH_SECONDS*60),t0:animT});extraN++;
+  if(au.has('announce')&&!(annV&&au.playing(annV))&&realGame)annV=au.sample('announce','warn',-ANNOUNCE_SKIP_S);
+  dbg('extraEgg',extraN+' at '+e.x+','+e.y);return true;}
+function extraTurn(z,i,j){ // at the crossing of roads i and j: which way now?
+  const open=[0,1,2,3].filter(d=>{const [dx,dy]=extraDirs[d];return i+dx>=0&&i+dx<10&&j+dy>=0&&j+dy<10;}),on=open.filter(d=>d!==(z.dir^1));let c=on.length?on:open;
+  const free=c.filter(d=>!extras.some(o=>o!==z&&Math.abs(o.x-z.x-extraDirs[d][0]*14)<11&&Math.abs(o.y-z.y-extraDirs[d][1]*14)<11));if(free.length)c=free; // not into the back of another
+  if(Math.random()<z.chase){const [cx,cy]=mineCarCenter();let best=1e9,pick=[];
+    for(const d of c){const q=Math.abs(z.x+extraDirs[d][0]*24-cx)+Math.abs(z.y+extraDirs[d][1]*24-cy);if(q<best-1e-6){best=q;pick=[d];}else if(q<best+1e-6)pick.push(d);}c=pick;}
+  z.dir=c[Math.floor(Math.random()*c.length)];}
+function extraMove(z){ // one step of the game (1/60 s)
+  z.px=z.x;z.py=z.y;z.age++;
+  if(z.mine){if(--z.stuck<=0||!mines.includes(z.mine)){const k=mines.indexOf(z.mine);if(k>=0)mines.splice(k,1);z.mine=null;}return;}
+  if(animT-z.hitT<ALIEN_HOLD_MS)return; // pinned by your missiles
+  for(const q of mines)if(!q.held&&mineTouchesSquare(q,z.x-4,z.y-4,null)){q.held=true;z.mine=q;z.stuck=Math.round(MINE_ALIEN_STUCK_SECONDS*60);if(au.has('mineStuck'))au.sample('mineStuck');dbg('extraStuck');return;}
+  const u=Math.min(1,z.age/Math.max(1,ALIEN_RAMP_SECONDS*60)),ticks=ALIEN_START_TICKS_PER_MOVE+(ALIEN_TOP_TICKS_PER_MOVE-ALIEN_START_TICKS_PER_MOVE)*u;let go=2/Math.max(1,ticks)*160/60; // the usual alien's own pace, build-up included, as a smooth glide
+  while(go>1e-6){const [dx,dy]=extraDirs[z.dir],along=dx?z.x-12:z.y-28,s=dx||dy,n=s>0?Math.floor(along/24+1e-6)+1:Math.ceil(along/24-1e-6)-1,room=Math.abs(n*24-along); // to the next crossing ahead
+    if(go<room){z.x+=dx*go;z.y+=dy*go;break;}
+    z.x+=dx*room;z.y+=dy*room;go-=room;extraTurn(z,Math.round((z.x-12)/24),Math.round((z.y-28)/24));}}
+function extraTick(){ // once per game step while the board is not held still
+  if(!EXTRA_ALIENS_ON)return;
+  if(!started||!realGame||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()||!alive()){extras=[];extraEggs=[];}return;}
+  if(m.ram[0xb1]===0){extraEggs=[];for(const z of extras){z.px=z.x;z.py=z.y;}return;} // the level is won: they stand still and are harmless
+  // the clock
+  if(extraNext<0){levelPlay++;if(m.ram[0xb1]<=LINGER_ENEMIES_LEFT)extraClock++;
+    if(extraClock>=LINGER_GRACE_SECONDS*60||levelPlay>=LINGER_LEVEL_SECONDS*60){extraNext=0;dbg('linger','grace over');}}
+  else if(extraNext>0)extraNext--;
+  if(extraNext===0){if(extras.length+extraEggs.length<EXTRA_MAX_AT_ONCE&&extraEgg())extraNext=Math.max(1,Math.round(60*Math.max(EXTRA_GAP_MIN_SECONDS,EXTRA_FIRST_GAP_SECONDS*Math.pow(EXTRA_GAP_SHRINK,extraN-1))));else extraNext=30;} // full, or nowhere far enough away: look again in half a second
+  for(let k=extraEggs.length-1;k>=0;k--){const e=extraEggs[k];if(--e.left>0)continue;extraEggs.splice(k,1);
+    extras.push({x:e.x,y:e.y,px:e.x,py:e.y,dir:Math.random()<0.5?0:1,age:0,hits:0,hitT:-1e9,kx:0,ky:0,meterT0:0,regain:0,mine:null,stuck:0,cyclops:cyc.on&&cyc.ok&&Math.random()<CYCLOPS_CHANCE,flip:false,face:0,
+      chase:Math.min(EXTRA_TOP_CHASE,EXTRA_START_CHASE+EXTRA_MORE_CHASE*(extraN-1))});dbg('extraHatch',extras.length+' out');}
+  for(const z of extras){extraMove(z);if(ALIEN_REGAIN_SECONDS>0&&z.hits>1&&++z.regain>=ALIEN_REGAIN_SECONDS*60){z.regain=0;const w=alienLit(z.hits)+1;while(z.hits>1&&alienLit(z.hits)<w)z.hits--;}} // left alone, he heals, as the usual one does
+  if(m.ram[0x31]&&extraHit(228-m.ram[0x22],244-m.ram[0x23],Math.sign(m.ram[0x24]<128?m.ram[0x24]:m.ram[0x24]-256),Math.sign(m.ram[0x25]<128?m.ram[0x25]:m.ram[0x25]-256))){m.ram[0x1A]|=0xF0;m.ram[0x31]=0;} // the game's own missile: spent
+}
+function extraHit(x,y,dx,dy){ // a missile centered on x,y (screen), flying dx,dy (the game's directions, which run the other way): true if it struck one of them
+  for(const z of extras){if(Math.abs(z.x-x)>5.5||Math.abs(z.y-y)>5.5)continue;
+    if(!z.hits)z.meterT0=animT;z.hits++;z.regain=0;z.hitT=animT;z.kx=-dx;z.ky=-dy;
+    if(z.hits>=Math.max(1,ALIEN_HITS_TO_KILL))extraDie(z);return true;}
+  return false;}
+function extraDie(z){extras.splice(extras.indexOf(z),1);if(z.mine)z.mine.held=false;
+  const was=cyc.isThisOne;cyc.isThisOne=z.cyclops;try{bloodBurst(z.x,z.y);}finally{cyc.isThisOne=was;} // his own color of blood
+  if(EXTRA_ALIEN_POINTS>0){const p=activeIdx();scoreCredit(p,EXTRA_ALIEN_POINTS,'extra alien');alienBonus={v:EXTRA_ALIEN_POINTS,k:0,x:z.x,y:z.y,t0:animT,f:flyAdd(p,EXTRA_ALIEN_POINTS,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[0])};}
+  extraKill=true;dbg('extraKilled',extras.length+' left');}
+let extraKill=false,levelPlay=0;       // extraKill: one died in this step - the scream and the hold follow, as for the usual alien (see step)
+function extraTouch(){ // does one of them touch the starbuggy? (their bodies, 8 x 8 as his is - never the legs, which are only drawn)
+  if(!extras.length||m.ram[0xb1]===0)return false;const pc=m.mol&15;if(pc>=4||m.hideP||!alive()||!started)return false;const [cx,cy]=mineCarCenter();
+  return extras.some(z=>Math.abs(z.x-cx)<7&&Math.abs(z.y-cy)<7);}
+function extraAt(z){const u=frozen||paused?1:Math.min(1,acc/(1000/60)),k=animT-z.hitT<ALIEN_KNOCK_MS?ALIEN_KNOCK_PX:0;let x=z.px+(z.x-z.px)*u+z.kx*k,y=z.py+(z.y-z.py)*u+z.ky*k; // between two steps of the game, for 120 Hz screens
+  if(z.mine){const P=MINE_ALIEN_TUG_SECONDS*1000,q=(animT%P)/P,pull=1-MINE_ALIEN_TUG_REST_SHARE,a=q<pull?Math.sin(q/pull*Math.PI)*MINE_ALIEN_TUG_PIXELS*((Math.floor(animT/P)&1)?-1:1):0;x+=extraDirs[z.dir][0]*a;y+=extraDirs[z.dir][1]*a;}
+  if(warpFrameNow()>=0){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];}return [x,y];}
+function extraDraw(){ // with the overlay at 1:1 canvas pixels
+  for(const z of extras){const [x,y]=extraAt(z);let spr;
+    if(z.cyclops&&cyc.ok){if(!cyc.spr||cyc.spr[0][0].width!==Math.round(CYCLOPS_SIZE*FXS))cyclopsBuild();if(z.dir===1)z.flip=true;else if(z.dir===0)z.flip=false;spr=cyc.spr[z.flip?1:0][((animT*CYCLOPS_FPS/1000)|0)%cyc.n];}
+    else{if(!specOK)continue;if(!specSpr)buildSpecSprites();spr=specSpr[z.dir][((animT/CREATURE_FRAME_MS)|0)%specN];}
+    const X=x*FXS-spr.width/2,Y=y*FXS-spr.height/2;fx.drawImage(spr,X,Y);flashLit(spr,X,Y);}}
+function extraNests(){if(nestOK)for(const e of extraEggs)nestPaint(e.i,e.t0);}
+function extraMeters(){for(const z of extras)if(ALIEN_METER_ON&&z.hits){const [x,y]=extraAt(z);alienMeterPaint(z.hits,x,y,z.cyclops?CYCLOPS_SIZE:CREATURE_SIZE,z.meterT0);}}
+// ================================================ end of EXTRA ALIENS =======================================================
+
+// ============================================================================================================================
 // v173 - SMOOTH MOTION: enemies, the alien and the starbuggy glide between the game's hops
 // The game moves an enemy (and the alien) 2 pixels at a time, and the starbuggy 1 pixel at a time, and in between they stand still. At 1980 speeds the
 // hops come fast enough to look like motion; a slow enemy makes only about 11 a second, which looks like a video at 11 frames a second. Here each
@@ -4492,7 +4591,7 @@ function step(){
   // v145 (the owner): the Hyperspace wait counts down only while the board is really in play - not on GET READY, bonus or game over screens,
   // not during a death or any other hold - and it is ready again the moment a starbuggy starts on a board: a new screen, or the same
   // screen again after one is lost.
-  {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();}runLive=live;}
+  {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();extraRunStart();levelStart();}runLive=live;}
   if(cd>0&&started&&alive()&&!frozen&&!romPaused)cd--;
   freeDuck();ohmCheck();locoCheck();
   if(frozen){fireOff();coinCheck();quarterCheck();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
@@ -4526,9 +4625,10 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
-  mineLiftTick();if(!frozen&&!romPaused){pillTick();redSightTick();alienTick();} // v149: RED PATROL's sight checks
+  mineLiftTick();if(!frozen&&!romPaused){pillTick();redSightTick();alienTick();extraTick();} // v149: RED PATROL's sight checks
   // v145: the mine-kill lift's timing; the four-way pill
   if(!frozen&&!romPaused)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
+  if(extraKill){extraKill=false;au.specKill=true;stompEnd();if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};} // v179: an extra alien died: the same scream and hold
   if(enemyBoomScan()&&!(frozen&&frozen.type==='blink'))au.hitSeen(); // a destroyed enemy: its burst, and its sound on this very frame
   if(alive())carPcLast=m.mol&3;
   // after the freeze the game runs its explosion (8-13) once more: the car stays hidden until it has, so it is only seen once
@@ -4752,13 +4852,13 @@ function drawTextScreens(){ // over the original text, under the score display
     if((animT%TEXT_BLINK_MS)/TEXT_BLINK_MS<TEXT_BLINK_ON)typeDraw(m.ram[0xA1]?'PRESS START':'INSERT COIN',99,{u:1.75,color:TEXT_WHITE});
     typeDraw('1 PLAYER 1 COIN',137,{u:1.25,color:TEXT_CYAN});typeDraw('2 PLAYERS 2 COINS',137+TEXT_PLAYER_LINE_GAP,{u:1.25,color:TEXT_CYAN});
     typeDraw('BEAT HIGH SCORE FOR FREE CREDIT',192,{u:1,color:TEXT_PINK});textEnemyPoints(219,ENEMY_VALUE_FIRST);}
-  else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),94,3);typeDraw('GET READY',154,{u:1.75,color:TEXT_WHITE});}
+  else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),78,3);typeDraw('LEVEL '+levelOf(num(r18)-1),126,{u:2,color:TEXT_PINK});typeDraw('GET READY',164,{u:1.75,color:TEXT_WHITE});}
   else if(/EXTRA POINTS/.test(r10)){const p=activeIdx();
     typeDraw('CLEAR BONUS',52,{u:1.75,color:TEXT_WHITE});textBig(PL[p].bonus.toLocaleString('en-US'),86,4);
-    typeDraw('NEXT SCREEN',158,{u:1.25,color:TEXT_CYAN});textEnemyPoints(182,enemyValue(p));}
+    typeDraw('LEVEL '+levelOf(p),158,{u:1.5,color:TEXT_CYAN});textEnemyPoints(182,enemyValue(p));}
   else if(/EXTRA CREDIT/.test(r16)){typeDraw('NEW HIGH SCORE',64,{u:1.5,color:TEXT_WHITE});typeDraw(hiTotal.toLocaleString('en-US'),89,{u:2,color:TEXT_PINK});textBig('FREE CREDIT',130,4);}
   else if(/EXTENDED PLAY/.test(r16+r18+r10)){textBig('EXTRA BUGGY',98,4);typeDraw('PLAYER '+num(r16+r18+r10),150,{u:1.5,color:TEXT_WHITE});}
-  else if(/END OF GAME/.test(r16)){textBig('GAME',78,4.4);textBig('OVER',142,4.4);}
+  else if(/END OF GAME/.test(r16)){textBig('GAME',66,4.4);textBig('OVER',130,4.4);typeDraw('YOU REACHED LEVEL '+levelNow,202,{u:1.25,color:TEXT_WHITE});}
   fx.restore();}
 
 // ==================================================== THE FALLING QUARTER (v166) ====================================================
