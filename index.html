@@ -2213,8 +2213,9 @@ function updHyperUI(){const ready=cd===0;hyBtn.classList.toggle('ready',ready&&s
 // ---- the numbers you can tune (points are whole points; every one must stay a multiple of 10 so a score always ends in 0) ----
 const SCORE_DIGITS=6;            // digits shown for a score. 6 = 000000-999990. Safe: 6 (the screen has room for exactly this; a 7th would run into the car icons)
 const SCORE_WRAP=Math.pow(10,SCORE_DIGITS); // points; the display starts again from 0 when the score reaches this, and a rollover dot is added (see ROLL_DOT_*)
-const ENEMY_VALUE_FIRST=50;      // points for an enemy on the first screen. Safe: 10-100, a multiple of 10
-const ENEMY_VALUE_STEP=50;       // points added to the enemy's value after every screen the player clears. Safe: 0-100 (0 = every enemy always worth the first value)
+const ENEMY_VALUE_FIRST=100;     // points for a RED enemy (it has seen you and is after you) on level 1. A multiple of 10. v184: was 50, for either color
+const ENEMY_VALUE_STEP=100;      // points added to that after every level the player clears: 100, 200, 300 ... 0 = never grows. A multiple of 10 (v184: was 50)
+const WHITE_ENEMY_VALUE_SHARE=0.5; // v184: a WHITE enemy (on patrol, unaware: easy prey) pays this share of a red one's points, to the nearest 10: 50, 100, 150 ... 1 = the same as a red one
 const ENEMY_VALUE_MAX=Infinity;  // points: the value stops growing here. Infinity = it never stops (1,000 on screen 100; the score has to fit SCORE_DIGITS, it just rolls over)
 const BONUS_FIRST=1000;          // points: the bonus for clearing the first screen. Safe: 1,000-10,000
 const BONUS_STEP=1000;           // points added to the bonus for each further screen. Safe: 0-5,000
@@ -2263,7 +2264,8 @@ const roundHalfUp=x=>Math.floor(x+0.5);
 // v179: LEVELS. A player's level is one more than the screens that player has cleared this game; it is counted anew from 1 in every game.
 const levelOf=p=>PL[p].clears+1;let levelNow=1; // levelNow: the level now (or last) being played
 function levelStart(){levelNow=levelOf(activeIdx());levelPlay=0;dbg('level',levelNow);} // a starbuggy starts on a board
-const enemyValue=p=>Math.min(ENEMY_VALUE_MAX,ENEMY_VALUE_FIRST+ENEMY_VALUE_STEP*PL[p].clears); // points one enemy is worth to player p right now
+const enemyValueAt=(level,white)=>{const v=Math.min(ENEMY_VALUE_MAX,ENEMY_VALUE_FIRST+ENEMY_VALUE_STEP*(level-1));return white?Math.round(v*WHITE_ENEMY_VALUE_SHARE/10)*10:v;}; // points one enemy pays on a level
+const enemyValue=(p,white)=>enemyValueAt(PL[p].clears+1,white); // ... to player p right now
 const bonusFor=n=>Math.min(BONUS_MAX,BONUS_FIRST+BONUS_STEP*(n-1));                              // points for clearing the n-th screen (n = 1, 2, 3 ...)
 const rollsOf=pts=>Math.floor(pts/SCORE_WRAP);                                                      // how many times a score has gone past SCORE_WRAP
 // the free-car thresholds, built as far as they are needed: freeThr[k-1] is the score that wins car number k. gapUnrounded(i) is the gap AFTER threshold i+1 (i = 0, 1, 2 ...).
@@ -2606,7 +2608,9 @@ function drawHeaderDisplay(){ // every frame, with the overlay in game pixels
   H[0x2a60]=c=>{cld(c);return RTS;};                                                  // DrawScoreX (nothing left calls it for a reason; this keeps any stray call harmless)
   H[0x18e2]=c=>{hiOn=true;hudDrawHi();cld(c);return RTS;};                             // DrawHiScore
   H[0x2a52]=c=>{const p=c.x>=0x18?1:0,pts=bcd(c.a)*10;if(pts)scoreCredit(p,pts,'spectar/other');cld(c);return RTS;}; // AddScore: A = amount in tens (BCD); X = 0 player 1, $18 player 2. Only the Spectar's value arrives here now
-  H[0x19e0]=c=>{const p=c.x>=0x18?1:0;scoreCredit(p,enemyValue(p),'enemy');return 0x19f2;}; // AwardPoints, enemy kill: JS value, then straight on to the ROM's code after its AddScore call
+  H[0x2d56]=()=>{if(!(m.ram[0xbf]&3))return;const i=redIdx(),w=RED_PATROL_ON&&i>=0&&!redChasing(i),p=activeIdx();scoreCredit(p,enemyValue(p,w),w?'white enemy':'red enemy');}; // v184, ObjHit: enemy i has just been hit, and is paid for here, by its color at that moment.
+                                                                                      //   (The ROM only raised a flag, so two enemies hit in the same tick were paid as one.) Nobody is playing in the demo: no points
+  H[0x19e0]=()=>0x19f2;                                                               // AwardPoints, enemy kill: already paid, above; straight on to the ROM's code after its AddScore call
   H[0x1e08]=c=>{hiCheck();return RTS;};                                               // CheckHiScore
   H[0x1cfc]=c=>{const p=c.x,pl=PL[p];pl.clears++;pl.bonus=bonusFor(pl.clears);scoreCredit(p,pl.bonus,'clear bonus');return 0x1d19;}; // LevelClear: the whole HSCORN / NPOINT / bonus block, on to the CLD that follows it
   H[0x1880]=c=>{m.ram[3]=0x3d;drawBonusBig(0x3d);return RTS;};                         // DrawBonusBig (first draw: red)
@@ -4838,7 +4842,7 @@ Z=#######*2/......./....##./...##../..##.../.##..../##.....*2/#######*2 0=.#####
 9=.#####./#######/.....##/##...##*2/#######/.######/.....##*2/#######/######. !=##*7/..*2/##*2
 ?=.#####./#######/.....##/##...##/.....##/..####./..###../...##..*2/......./...##.. .=..*9/##*2 ,=...*8/.##*2/##. -=.....*5/#####*2/.....*4
 :=..*3/##*2/..*3/##*2/.. '=##*3/..*8 +=......*3/..##..*2/######*2/..##..*2/......*2
-&=.####../##..##./##..##./.####../.###.../##.##.#/##.####/##..##./##..##./#######/.####.# x=......*3/##..##/.####./..##..*2/.####./##..##/......*2`.trim().split(/\s+/)){const rows=[];
+&=.####../##..##./##..##./.####../.###.../##.##.#/##.####/##..##./##..##./#######/.####.# ==......*3/######*2/......*2/######*2/......*2 x=......*3/##..##/.####./..##..*2/.####./##..##/......*2`.trim().split(/\s+/)){const rows=[];
   for(const r of e.slice(2).split('/')){const [a,n]=r.split('*');for(let i=0;i<(n||1);i++)rows.push(a);}TYPE_GLYPHS[e[0]]=rows;}
 const typePics=new Map();let typeFXS=0; // finished words, kept until the screen's size changes
 function typeRuns(s,gap){ // the blocks of a line of text: {runs: [x, row, length], w} in blocks
@@ -4855,12 +4859,29 @@ function typePic(s,o){ // a line of text as a picture. o: u = a block's size in 
   put(0,0,o.color);P={c,w:c.width/FXS,h:c.height/FXS};if(typePics.size>60)typePics.clear();typePics.set(key,P);return P;}
 function typeDraw(s,y,o,x=120){const P=typePic(s,o);fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));return P;} // centered on x, its top at y (game pixels)
 const textBig=(s,y,u,fit)=>typeDraw(s,y,{u,color:TEXT_CYAN,side:TEXT_PINK,fit});
-function textEnemyPoints(y,pts){ // an enemy and what one is worth
+// v184: what the two kinds of enemy pay: a white one = its points, a red one = its points. That the prizes grow is shown, not explained:
+// on the title screen they step through the first levels, with the level under them; after a level is cleared they step from the old prize to the new.
+const POINTS_LEVELS_SHOWN=4;             // the title screen counts through this many levels, then starts again at 1. 1 = just level 1, standing still
+const POINTS_LEVEL_SECONDS=1.5;          // ... and stays on each this long. ↑ slower (the title screen is up for about 6 seconds before the demo)
+const POINTS_NEW_PRIZE_AFTER=0.9;        // after a cleared level: seconds before the old prizes become the new ones
+const POINTS_POP=0.35,POINTS_POP_MS=260; // a number that has just changed starts this much larger, and settles in this long
+let textKind='',textT0=0;                // the text screen being shown, and since when (animation time)
+const textSince=k=>{if(k!==textKind){textKind=k;textT0=animT;}return (animT-textT0)/1000;}; // seconds since screen k came up
+function textEnemyPair(y,level,sincePop){ // y: the top of the line; sincePop: seconds since these numbers changed
+  const pop=1+POINTS_POP*Math.pow(1-Math.min(1,Math.max(0,sincePop)*1000/POINTS_POP_MS),2);
+  for(const [white,cx] of [[true,69],[false,171]]){
+    const eq=typePic('=',{u:1.15,color:TEXT_WHITE}),P=typePic(enemyValueAt(level,white).toLocaleString('en-US'),{u:1.5,color:TEXT_WHITE,fit:62}),icon=11,g1=3,g2=5,w=icon+g1+eq.w+g2+P.w,x=cx-w/2,my=y+P.h/2;
+    const A=white?(enemyPatrolSpr||enemySpr):enemySpr;
+    if(A&&A[0]&&A[0].length){const n=A[0].length,im=A[0][((Math.floor(animT/1000*n)%n)+n)%n],S=Math.round(im.width*1.35),X=(x+icon/2)*FXS,Y=my*FXS;
+      fx.drawImage(im,Math.round(X-S/2),Math.round(Y-S/2),S,S);if(A===enemyPatrolSpr&&blindLive)blindBeaconDraw(X,Y,8*FXS*1.35,ENEMY_ANGLE[0]);}
+    fx.drawImage(eq.c,Math.round((x+icon+g1)*FXS),Math.round((my-eq.h/2)*FXS));
+    const W=P.c.width*pop,H=P.c.height*pop,nx=(x+icon+g1+eq.w+g2+P.w/2)*FXS;fx.drawImage(P.c,Math.round(nx-W/2),Math.round(my*FXS-H/2),W,H);}}
+function textEnemyPoints(y,pts){ // (until v183: one kind of enemy, one prize) // an enemy and what one is worth
   const P=typePic(pts+' POINTS',{u:1.15,color:TEXT_WHITE}),x=120+8;fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));
   const A=enemyPatrolSpr||enemySpr;if(!A||!A[0]||!A[0].length)return;const n=A[0].length,im=A[0][((Math.floor(animT/1000*n)%n)+n)%n],S=Math.round(im.width*1.35);
   fx.drawImage(im,Math.round((x-P.w/2-9)*FXS-S/2),Math.round((y+P.h/2)*FXS-S/2),S,S);if(A===enemyPatrolSpr&&blindLive)blindBeaconDraw((x-P.w/2-9)*FXS,(y+P.h/2)*FXS,8*FXS*1.35,ENEMY_ANGLE[0]);}
 function drawTextScreens(){ // over the original text, under the score display
-  if(!TEXT_SCREENS_ON||boardUp())return;
+  if(!TEXT_SCREENS_ON||boardUp()){textKind='';return;}
   const row=r=>{let s='';for(let c=1;c<31;c++){const t=m.vram[r*32+c];s+=t>=0x20&&t<0x5b?String.fromCharCode(t):' ';}return s;},num=s=>(s.match(/\d/)||['1'])[0];
   const r6=row(6),r10=row(10),r16=row(16),r18=row(18),r26=row(26);
   fx.save();fx.setTransform(1,0,0,1,0,0);fx.globalAlpha=1;fx.imageSmoothingEnabled=true;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);
@@ -4868,11 +4889,13 @@ function drawTextScreens(){ // over the original text, under the score display
     textBig(TEXT_NAME,42,4);
     if((animT%TEXT_BLINK_MS)/TEXT_BLINK_MS<TEXT_BLINK_ON)typeDraw(m.ram[0xA1]?'PRESS START':'INSERT COIN',99,{u:1.75,color:TEXT_WHITE});
     typeDraw('1 PLAYER 1 COIN',137,{u:1.25,color:TEXT_CYAN});typeDraw('2 PLAYERS 2 COINS',137+TEXT_PLAYER_LINE_GAP,{u:1.25,color:TEXT_CYAN});
-    typeDraw('BEAT HIGH SCORE FOR FREE CREDIT',192,{u:1,color:TEXT_PINK});textEnemyPoints(219,ENEMY_VALUE_FIRST);}
+    typeDraw('BEAT HIGH SCORE FOR FREE CREDIT',188,{u:1,color:TEXT_PINK});
+    const t=textSince('title'),n=Math.max(1,POINTS_LEVELS_SHOWN),k=Math.floor(t/POINTS_LEVEL_SECONDS),L=k%n+1;textEnemyPair(209,L,k&&n>1?t-k*POINTS_LEVEL_SECONDS:9);
+    typeDraw('POINTS ON LEVEL '+L,230,{u:1,color:TEXT_CYAN});}
   else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),78,3);typeDraw('LEVEL '+levelOf(num(r18)-1),126,{u:2,color:TEXT_PINK});typeDraw('GET READY',164,{u:1.75,color:TEXT_WHITE});}
   else if(/EXTRA POINTS/.test(r10)){const p=activeIdx();
     typeDraw('CLEAR BONUS',52,{u:1.75,color:TEXT_WHITE});textBig(PL[p].bonus.toLocaleString('en-US'),86,4);
-    typeDraw('LEVEL '+levelOf(p),158,{u:1.5,color:TEXT_CYAN});textEnemyPoints(182,enemyValue(p));}
+    typeDraw('LEVEL '+levelOf(p),158,{u:1.5,color:TEXT_CYAN});const t=textSince('bonus'+PL[p].clears+p),L=levelOf(p),now=t>=POINTS_NEW_PRIZE_AFTER;textEnemyPair(184,now?L:L-1,now?t-POINTS_NEW_PRIZE_AFTER:9);typeDraw('POINTS',206,{u:1,color:TEXT_PINK});}
   else if(/EXTRA CREDIT/.test(r16)){typeDraw('NEW HIGH SCORE',64,{u:1.5,color:TEXT_WHITE});typeDraw(hiTotal.toLocaleString('en-US'),89,{u:2,color:TEXT_PINK});textBig('FREE CREDIT',130,4);}
   else if(/EXTENDED PLAY/.test(r16+r18+r10)){textBig('EXTRA BUGGY',98,4);typeDraw('PLAYER '+num(r16+r18+r10),150,{u:1.5,color:TEXT_WHITE});}
   else if(/END OF GAME/.test(r16)){textBig('GAME',66,4.4);textBig('OVER',130,4.4);typeDraw('YOU REACHED LEVEL '+levelNow,202,{u:1.25,color:TEXT_WHITE});}
