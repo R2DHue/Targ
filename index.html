@@ -41,7 +41,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 /* v144: THE MINE BUTTON - the owner's photo-real arcade button (mine_button.png), just southeast of HYPER, between HYPER and FIRE.
    Its size and place follow FIRE's: --fd is FIRE's diameter, --md the MINE button's (0.52 of FIRE's: 78 px beside a 150 px FIRE).
    Its center sits --fd x 0.61 to the right of FIRE's center and the same distance above it (the owner's mockup). The whole picture,
-   the red ring included, is the button; #mineZone adds a thin invisible ring (--mine-zone) that counts too. Below it, three small
+   the red ring included, is the button; #mineZone adds a thin invisible ring (--mine-zone) that counts too. Above it, three small
    lights: one lit for each mine that can be laid right now (v146: the Mac's red, yellow and green window buttons - see THE MINE LIGHTS). */
 #mine{--fd:min(16vw,150px);--md:calc(var(--fd) * .52);position:absolute;width:var(--md);height:var(--md);border-radius:50%;
   left:calc(max(10px,env(safe-area-inset-left)) + var(--fd) / 2 + var(--fd) * .61 - var(--md) / 2);
@@ -55,9 +55,11 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
 /* v146: THE MINE LIGHTS - (v146-v147 an homage to the Mac's window buttons, red, yellow, green; v148: all three red again)
    colors. Ornament only: the colors mean nothing - a LIT light is a mine that can be laid now, as before. Skeuomorphic and convex, like
    Aqua: a domed glass lens with a highlight on top and light pooling at the bottom, set in a thin dark ring. Unlit = the same lens with
-   no light behind it (dark, a hint of its color). --ml: the lights' size; --ml-gap: the space between them. */
-:root{--ml:9px;--ml-gap:5px}
-#minePips{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);display:flex;gap:var(--ml-gap);pointer-events:none}
+   no light behind it (dark, a hint of its color). --ml: the lights' size; --ml-gap: the space between them.
+   v181: they stand in a column centered ABOVE the button (they were a row under it); --ml-lift: the space between the lowest one and the button.
+   They go out from the top down, like a gauge emptying. */
+:root{--ml:9px;--ml-gap:10px;--ml-lift:14px} /* ↑ larger, ↑ farther apart, ↑ higher above the button */
+#minePips{position:absolute;left:50%;bottom:calc(100% + var(--ml-lift));transform:translateX(-50%);display:flex;flex-direction:column-reverse;gap:var(--ml-gap);pointer-events:none}
 #minePips i{display:block;width:var(--ml);height:var(--ml);border-radius:50%;--c:#ff5f57;--rim:#e0443e;--deep:#a3231d;
   background:radial-gradient(ellipse 58% 34% at 50% 24%,rgba(255,255,255,.9),rgba(255,255,255,0) 100%),
              radial-gradient(circle at 50% 88%,rgba(255,255,255,.35),rgba(255,255,255,0) 45%),
@@ -4058,7 +4060,7 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
 let alienAge=0,alienAcc=0,alienWasOut=false; // alienAge: frames this alien has been out, in play
 function alienRamp(a,b){const u=Math.min(1,alienAge/Math.max(1,ALIEN_RAMP_SECONDS*60));return a+(b-a)*Math.pow(u,Math.max(0.05,ALIEN_RAMP_CURVE));}
 function alienTick(){ // once per game step while the board is not held still
-  const out=started&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;alienHits=0;alienKnock=null;alienHitT=-1e9;alienRegain=0;}alienWasOut=out;if(out)alienAge++;
+  const out=(started||RED_PATROL_IN_DEMO&&alive())&&specOut()&&!specDead;if(out&&!alienWasOut){alienAge=0;alienAcc=0;alienHits=0;alienKnock=null;alienHitT=-1e9;alienRegain=0;}alienWasOut=out;if(out)alienAge++;
   if(out&&ALIEN_HEAL_AFTER_SECONDS>0&&alienHits>0&&animT-alienHitT>ALIEN_HEAL_AFTER_SECONDS*1000&&alienAge%60===0)alienHits--; // v156: his hits wear off
   if(out&&ALIEN_REGAIN_SECONDS>0&&alienHits>1&&++alienRegain>=ALIEN_REGAIN_SECONDS*60){alienRegain=0; // v162: left alone long enough - one segment back
     const want=alienLit(alienHits)+1;let h=alienHits;while(h>1&&alienLit(h)<want)h--;alienHits=h;dbg('alienRegain',alienLit(h)+' lit, '+h+' hits');}}
@@ -4128,7 +4130,8 @@ const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = a
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
                                        //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
                                        //   it sees you, and back when it loses you. false = every enemy red and flashing, as before v153.
-                                       //   (The attract-mode demo always shows them red and flashing.)
+const RED_PATROL_IN_DEMO=true;         // v181: the attract-mode demo's enemies patrol, spot, chase and look just as in a real game. Before, until the first START, their brain was
+                                       //   reset on every frame, which canceled a white enemy's wait between moves: a kicked hornets' nest, all drawn red.
 const RED_PATROL_LOOK='svg/enemy_blind.svg'; // v157: the patrol ("blind") enemy - the owner's plain, solid white vehicle (an SVG, drawn sharp at any size).
                                        //   Earlier looks, all in svg/: enemy_patrol_E_white_body_black_eye.svg (v156), enemy_patrol_F_white_body_red_center.svg,
                                        //   enemy_patrol_B_thicker_red_ring_outline2x.svg (v155), enemy_patrol_A/B/C/D_*.svg (v154). With one of those, set BLIND_BEACON_ON false.
@@ -4184,7 +4187,7 @@ const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST
 function redReset(){patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 function redSightTick(){ // once per game step, after the game has run
   if(!RED_PATROL_ON)return;let carTurn=null; // v163: the turn the starbuggy made this step, if any: {c, r, h}
-  if(!started||!alive()){redReset();redCarPrev=null;redHead=null;return;}
+  if(!(started||RED_PATROL_IN_DEMO)||!alive()){redReset();redCarPrev=null;redHead=null;return;}
   const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
   if(redCarPrev){const dx=Math.sign(X-redCarPrev[0]),dy=Math.sign(Y-redCarPrev[1]);
     if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead){redTurns++;carTurn={c:Math.floor((X+8)/8),r:Math.floor(Y/8),h};}redHead=h;}} // a change of heading = a turn
@@ -4210,7 +4213,7 @@ function redSightTick(){ // once per game step, after the game has run
     redDir[i]=d;}
   redHops=redHops.filter(h=>animT-h.t0<RED_SEEN_HOP_MS);}
 function redBeaconCells(){ // drawEnemies: the cells of every enemy whose beacon is lit, or null = all lit
-  if(!RED_PATROL_ON||!RED_BEACON_SHOWS_CHASE||!started)return null;const S=new Set();
+  if(!RED_PATROL_ON||!RED_BEACON_SHOWS_CHASE||!(started||RED_PATROL_IN_DEMO))return null;const S=new Set();
   for(let i=0;i<10;i++){if(!redChasing(i))continue;const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023;for(const q of [a,a+1,a-1,a+32,a-32])S.add(q&1023);}
   return S;}
 function redHopScale(x,y){ // drawEnemies: the size to draw an enemy centered at (x, y) - 1 unless it is in its surprised hop
