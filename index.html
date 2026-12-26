@@ -3241,19 +3241,19 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 const RED_ENEMY_EXPLOSION_ON=true;        // false = the ROM's own blocky enemy explosion instead of this one
 const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
                                           //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
-const RED_ENEMY_EXPLOSION_MAX_BLOCKS=100; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=70; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
 // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 100, 
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 70, 
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
-  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.85,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.625,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
   RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4375,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
-  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.5,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
+  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.25,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
-  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.125,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
+  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.025,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
                                                            //   ↑ rounder. The square came from every block flying to a scaled-up copy of where it started.
-  RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:               1.7,  // v140: how ragged the edge is: each block gets its own random reach, from (1 - this) of its full distance up to all of it,
+  RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:               1.75,  // v140: how ragged the edge is: each block gets its own random reach, from (1 - this) of its full distance up to all of it,
                                                            //   so the outermost blocks never line up into an outline. 0 = every block exactly as far as its place says (a clean edge).
                                                            //   ↑ more ragged. Safe: 0-0.7. (The edge fade follows each block's own reach, so far-flung blocks still fade out.)
   RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
@@ -3261,14 +3261,14 @@ const RED_ENEMY_EXPLOSION={
   // ---- how they move ----
   RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.625,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           2.00,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           2.50,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
-  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.2125,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
-  RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.25,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
-  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.10,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.175,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
+  RED_ENEMY_EXPLOSION_FADE_SECONDS:               0.75,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.075,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
   RED_ENEMY_EXPLOSION_FADE_CURVE:                   2.0,  
 // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
@@ -3316,13 +3316,13 @@ const RED_ENEMY_EXPLOSION={
   // They never travel with the red blocks: each one flies only a little past WHITE_SPARK_GONE_AT and has faded to nothing by then,
   // leaving the rest of the burst to the red blocks. They have their own, gentler flight: on the red blocks' hard flight they would cross
   // the first quarter in about 1-2 frames and never be seen.
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 5,          // how many. 0 = none. ↑ more
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 1.35,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 8,          // how many. 0 = none. ↑ more
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 1.25,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
   RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT: 0.35,       // where they have faded to nothing, as a share of the way from the center to the edge (EDGE_AT) (0.25 = a quarter)
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START: 0.15,    // where they start to fade (fully white until then); the fade speeds up, like the edge fade's
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS: 0.35, // v133: was 0.45 - slowed by 25% with the red blocks (0.45 / 0.75). Their fade is by distance, so they also stay visible a third longer. Seconds a spark would take to reach the end of its flight (just past GONE_AT).
                                                        //   ↓ SMALLER = faster sparks, gone sooner. ↑ BIGGER = they linger
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.75,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.0,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
   // ---- v174/v175: THE CUBES (see TUMBLING CUBES below) ----
   RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED: 0.8,   // the whole burst's speed, flight and fade together: 1 = as it was with the flat boxes. ↑ faster (a mine kill keeps its own, MINE_KILL_TOTAL_MS)
   RED_ENEMY_EXPLOSION_CUBE_SIZE: 1.5,          // a cube's side, as a multiple of BLOCK_SIZE. ↑ bigger cubes
@@ -3402,8 +3402,8 @@ const eexKind=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v161: each bur
 const ENEMY_CUBES_ON=true;             // false: the flat square boxes, at their old size and speed
 // Their size, speed and tumble are the ..._CUBE_... lines at the end of the RED_ENEMY_EXPLOSION block above (v175), so ?tune=burst has sliders for them too.
 const ENEMY_CUBE_LAMP=[-0.45,-0.75,0.65]; // where the light comes from: [left - / right +, up - / down +, toward you +]. Only the direction counts
-const ENEMY_CUBE_DARKEST=0.775;         // brightness of a face turned away from the lamp. ↓ more contrast between faces (0 = black)
-const ENEMY_CUBE_SHINE=0.775;           // how much white is mixed into a face that looks straight at the lamp. ↑ shinier
+const ENEMY_CUBE_DARKEST=0.85;         // brightness of a face turned away from the lamp. ↓ more contrast between faces (0 = black)
+const ENEMY_CUBE_SHINE=0.875;           // how much white is mixed into a face that looks straight at the lamp. ↑ shinier
 const CUBE_L=(()=>{const n=Math.hypot(...ENEMY_CUBE_LAMP)||1;return ENEMY_CUBE_LAMP.map(v=>v/n);})(),CUBE_SHADES=64;
 const cubeShades=eexColsRgb.map(p=>p.map(c=>Array.from({length:CUBE_SHADES},(_,i)=>{const u=i/(CUBE_SHADES-1),b=ENEMY_CUBE_DARKEST+(1-ENEMY_CUBE_DARKEST)*Math.min(1,u/0.8),w=ENEMY_CUBE_SHINE*Math.max(0,(u-0.8)/0.2);
   return `rgb(${c.map(v=>Math.round(v*b+(255-v*b)*w)).join()})`;}))); // [red or white enemy][main or accent color][how much light]
@@ -3566,17 +3566,17 @@ function drawWhiteBlocks(X,Y,t,ext,k){
 // ---- the numbers you can tune ----
 const MINES_ON=true;                       // false: no MINE button and no mines at all (the game plays exactly as v143; the FIRE/HYPER glow-up is separate CSS)
 const MINE_MAX=3;                          // mines on the board at once. ↑ more
-const MINE_LIFE_SECONDS=20;                // how long a mine lasts in all, the warning flashes included. ↑ longer
+const MINE_LIFE_SECONDS=21;                // how long a mine lasts in all, the warning flashes included. ↑ longer
 const MINE_WARN_SECONDS=2.5;               // the last this-many seconds of its life it flashes white as a warning. ↑ an earlier warning
 const MINE_WARN_FLASHES=6;                 // how many white flashes in that time. ↑ more, quicker flashes
 const MINE_WARN_COLOR='#FFFFFF';           // the warning flash: a plain disc of this color (the owner's pure white)
-const MINE_SIZE=4.975;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
+const MINE_SIZE=4.9875;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
                                            //   bigger targets: an enemy sets one off sooner. The picture and the trigger are the same circle
 const MINE_TRIGGER_MARGIN=0;               // game pixels of extra reach for setting a mine off. 0 = the enemy's visible picture must touch the
                                            //   mine's disc (the owner's "pictures touch" rule). ↑ easier to set off. Never below 0
 const MINE_SPOT_FREE=1.0;                  // a new mine is not laid closer to another mine than this many MINE_SIZEs, center to center:
                                            //   1.0 = two mines may touch but never overlap (no stacking on one spot). ↓ allows overlap, 0 = anywhere
-const MINE_COLOR_FPS=80;                   // frames of the color cycle shown a second (64 frames: 2.1 s a full cycle at 30). ↑ faster swirling
+const MINE_COLOR_FPS=120;                   // frames of the color cycle shown a second (64 frames: 2.1 s a full cycle at 30). ↑ faster swirling
 const MINE_LAY_POP_SECONDS=0.5;           // a new mine grows from half size to full in this time (a small "plop"). 0 = it just appears
 const MINE_KILL_COOLDOWN_SECONDS=0;        // the owner's possible later rule, OFF for this trial: after a mine destroys an enemy, that slot stays
                                            //   closed this long before a new mine can be laid in it (like Hyperspace's wait). 0 = it opens at once.
@@ -3704,15 +3704,15 @@ function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none
 // (No shatter frames: the lift takes their place.) Missile kills are not touched.
 // Its own sound: sounds/mine_kill.wav (or .m4a / .mp3), played the instant the mine goes off, in place of the usual enemy-hit sound.
 // Until that file exists, the usual enemy-hit sound plays instead - at the moment it bursts, after the lift.
-const MINE_KILL_LIFT_MS=800;               // how long the enemy rises before it bursts. v158: 700 (v156: 550, v145: 300). ↑ a slower, higher-seeming lift
-const MINE_KILL_LIFT_SCALE=6.5;            // how big it has grown when it bursts (1 = not lifted at all). v158: 5 (v156: 3.2, v145: 2). ↑ higher in the air
-const MINE_KILL_LIFT_SPIN=1.365;            // turns it makes while rising (0 = none, 1 = a full turn). v158: 1.25 (v156: 0.6, v145: 0.15). ↑ more of a tumble
+const MINE_KILL_LIFT_MS=700;               // how long the enemy rises before it bursts. v158: 700 (v156: 550, v145: 300). ↑ a slower, higher-seeming lift
+const MINE_KILL_LIFT_SCALE=6.0;            // how big it has grown when it bursts (1 = not lifted at all). v158: 5 (v156: 3.2, v145: 2). ↑ higher in the air
+const MINE_KILL_LIFT_SPIN=0.775;           // turns it makes while rising (0 = none, 1 = a full turn). v158: 1.25 (v156: 0.6, v145: 0.15). ↑ more of a tumble
 const MINE_KILL_TOTAL_MS=1900;             // the whole kill - lift and burst, to the last block faded - within this; the burst is sped up to fit. v158: 1900 (v156: 1600)
                                            //   (the usual burst takes about 1.9 s to fade: v156's 1600 runs it about 1.8 times as fast; v145's 950, 2.9). ↑ a slower burst
-const MINE_KILL_FLASH_SIZE=27.5;             // the flash's widest reach, game pixels (an enemy is 8, a mine 5). ↑ a bigger blast
+const MINE_KILL_FLASH_SIZE=35.0;             // the flash's widest reach, game pixels (an enemy is 8, a mine 5). ↑ a bigger blast
 const MINE_KILL_FLASH_POINTS=05;           // its spikes. ↑ more, finer jags
-const MINE_KILL_FLASH_MS=480;              // how long the flash lasts, from the moment the mine goes off. v156: 480 (was 330). ↑ longer
-const MINE_KILL_FLASH_FLICKER_MS=80;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
+const MINE_KILL_FLASH_MS=599;              // how long the flash lasts, from the moment the mine goes off. v156: 480 (was 330). ↑ longer
+const MINE_KILL_FLASH_FLICKER_MS=100;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
 const MINE_KILL_FLASH_COLORS=['#F2FF4E','#FFC21A','#FF6A00']; // the flash: center, middle, tips (yellow to orange) F2FF4E, FFF8B0
 const MINE_KILL_SOUND=['sounds/mine_kill.wav','sounds/mine_kill.m4a','sounds/mine_kill.mp3'];
 const MINE_KILL_GAIN=1.0;                  // its volume. ↑ louder
@@ -3778,20 +3778,20 @@ window.__mines={get mines(){return mines;},get lifts(){return mineLifts;},get st
 // It appears on open road (never on a building), at least PILL_MIN_DISTANCE from the starbuggy and clear of mines and enemies.
 // Four-way fire ends early if the starbuggy is lost or the screen is cleared.
 const PILL_ON=true;                        // false: no pills at all (the game plays exactly as v144)
-const PILL_FIRST_AFTER_SECONDS=6;          // the earliest a pill can come in a run, in seconds of play. ↑ later. (Measured: an all-out first screen
+const PILL_FIRST_AFTER_SECONDS=7;          // the earliest a pill can come in a run, in seconds of play. ↑ later. (Measured: an all-out first screen
                                            //   can be cleared in about 10 s, so much more than this and the pill would hardly ever be seen)
 const PILL_FIRST_SPREAD_SECONDS=10;        // ... plus a random 0 to this many seconds, so its moment can't be predicted. ↑ less predictable
 const PILL_CHANCE_PER_RUN=0.5;             // the share of runs that get a pill at all: 0.5 = about half. ↓ rarer, 1 = every run (if it lasts long enough)
 const PILL_GAP_SECONDS=20;                 // after a pill, at least this long before another in the same run. ↑ a longer gap
 const PILL_GAP_SPREAD_SECONDS=15;          // ... plus a random 0 to this many seconds
-const PILL_MAX_PER_RUN=2;                  // at most this many pills in one run. 0 = no limit
+const PILL_MAX_PER_RUN=0;                  // at most this many pills in one run. 0 = no limit
 const PILL_STAY_SECONDS=50;                // how long a pill waits on the road, its white warning flashes included. v152: 30 (was 10 - far too short in testing). ↑ more time to reach it
 const PILL_WARN_SECONDS=4.5;               // the last this-many seconds it flashes white before it vanishes (v152: 3, was 2). ↑ an earlier warning
 const PILL_WARN_FLASHES=8;                 // how many white flashes in that time (v152: 6, was 4 - same pace over the longer warning)
 const PILL_WARN_COLOR='#FFFFFF';
 const PILL_SIZE=9.0;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
                                            //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
-const PILL_COLOR_FPS=30;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
+const PILL_COLOR_FPS=120;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
 const PILL_POP_SECONDS=0;                  // (v145-v157: it grew from nothing to full size in this time; v158 drops it from the sky instead - PILL_DROP_*)
 // v158: a new pill DROPS FROM THE SKY: seen from above, it starts out of frame big (close to you) and falls - faster and faster, as things fall -
 // shrinking to its size on the road as it lands. It can't be picked up until it has landed.
@@ -3800,7 +3800,7 @@ const PILL_DROP_START_SCALE=10;             // how big it starts, times its size
 const PILL_APPEAR_SOUND_AT_LANDING=false;  // false: its "appear" sound (sounds/pill_appear.*) starts as it begins to fall; true: as it lands
 // v158: taking a pill scores PILL_TAKE_POINTS, shown where it was: each digit runs white -> bright colors -> white, one after another, then it fades.
 const PILL_TAKE_POINTS=500;                // points for driving over a pill. 0 = none (and no number shown)
-const PILL_POINTS_SIZE=15;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
+const PILL_POINTS_SIZE=13;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
 const PILL_POINTS_SHOW_SECONDS=1.75;        // how long it stays on screen, its fade included (when POINTS_FLY_ON is false). ↑ longer
 const PILL_POINTS_HOLD_SECONDS=0.85;        // v165: with POINTS_FLY_ON: how long it sits where you took the pill before flying up to your score. ↑ longer
 const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last
@@ -3932,8 +3932,8 @@ const ALIEN_EXTRA_MISSILES_HIT=true;  // true: every missile can kill him. false
 // spaced 4 and 5 ticks apart in the right mix to average exactly that. Its aggression: the chance that it chases you even when it is far away
 // (the 1980 rule chases only within about 7 tiles, or with 3 or fewer red enemies left), rising from 0 to 1.
 const ALIEN_BEAST_MODE=true;          // true: the build-up below. false: the ROM's own speed and chasing rules all the time (v147 and before)
-const ALIEN_START_TICKS_PER_MOVE=7;   // its speed as it comes out: one 2-pixel move every this many ticks (145 a second). 6 = the 1980 start. v171: 7
-const ALIEN_TOP_TICKS_PER_MOVE=5;     // its speed at the end of the build-up. ↓ SMALLER = faster: v171: 5 (v148-v170's beast mode: 3, and faster still near you); 2 = missile speed
+const ALIEN_START_TICKS_PER_MOVE=6;   // its speed as it comes out: one 2-pixel move every this many ticks (145 a second). 6 = the 1980 start. v171: 7
+const ALIEN_TOP_TICKS_PER_MOVE=6;     // its speed at the end of the build-up. ↓ SMALLER = faster: v171: 5 (v148-v170's beast mode: 3, and faster still near you); 2 = missile speed
 const ALIEN_START_CHASE=0;            // how surely it steers at you, at each tile, when FAR from you (over about 7 tiles), as it comes out: 0 = never ... 1 = every time
 const ALIEN_TOP_CHASE=0.25;           // ... and at the end of the build-up. v171: 0.25 (v148-v170: 1, always after you wherever you are)
 const ALIEN_NEAR_CHASE=0.5;           // v171: ... and when it is NEAR you (within about 7 tiles), at any time. 1 = every time (v170 and before). ↑ fiercer
@@ -3950,10 +3950,10 @@ const ALIEN_RAMP_CURVE=1;             // 1 = a steady build-up. ↑ ABOVE 1 (1.5
 // makes the 1980 code kill him as if he were a red enemy: no red-enemy points, no silent vanishing, and - the cause of screens
 // "cleared" with an enemy still on them - no taking one off the count of red enemies left.)
 const FIX_1980_WRONG_SIDE_TURN=true; // v165: true = a hunting enemy or alien never turns into a wall or the border (the 1980 code's own bug - see the fix by the ALIEN hooks)
-const ALIEN_HITS_TO_KILL=21;         // missiles it takes to kill him. 1 = the first hit kills (v148-v155). ↑ tougher
+const ALIEN_HITS_TO_KILL=23;         // missiles it takes to kill him. 1 = the first hit kills (v148-v155). ↑ tougher
 const ALIEN_KNOCK_PX=5;              // how far each hit knocks him back, in game pixels (2 = one "click", one step of his walk). ↑ a bigger jolt
-const ALIEN_KNOCK_MS=40;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
-const ALIEN_HOLD_MS=220;             // he stays stopped this long after the last hit, then runs on. ↑ he stays pinned longer by a stream
+const ALIEN_KNOCK_MS=50;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
+const ALIEN_HOLD_MS=260;             // he stays stopped this long after the last hit, then runs on. ↑ he stays pinned longer by a stream
 const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second after this long. v162: the HEALTH METER's regaining, below, does this job - keep 0)
 // ---- v162: HIS HEALTH METER - the owner's design (svg/alien_health_meter.svg): 21 slanted segments, 7 green, 7 yellow, 7 red, on a black plate ----
 // Hidden until a missile first hits him; then it rides above his head (an overlay, over buildings and everything else), all 21 lit.
@@ -3963,8 +3963,8 @@ const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second a
 // unlit segments of the score display. Left alone, he regains one segment every ALIEN_REGAIN_SECONDS (right to left: red, then yellow,
 // then green, up to full), counted only while the game is running; any hit starts that wait over.
 const ALIEN_METER_ON=true;               // false = no meter (his hits still count the same)
-const ALIEN_METER_WIDTH=26;              // its width, in game pixels (he is 29 across; a lane is 10). ↑ bigger
-const ALIEN_METER_CLEARANCE=1.25;           // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
+const ALIEN_METER_WIDTH=25;              // its width, in game pixels (he is 29 across; a lane is 10). ↑ bigger
+const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
 const ALIEN_METER_COLORS=['#32FF32','#FFFD70','#FF2000']; // green, yellow, red: the owner's three (7 segments of each, left to right)
@@ -4002,11 +4002,11 @@ function alienMeterPaint(hits,cx,cy,size,alienMeterT0){ // v179: a meter over an
 function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
   if(!alienKnock||animT-alienKnock.t0>=ALIEN_KNOCK_MS||!(alienKnock.dx||alienKnock.dy)){draw();return;}
   fx.save();fx.translate(alienKnock.dx*ALIEN_KNOCK_PX*FXS,alienKnock.dy*ALIEN_KNOCK_PX*FXS);draw();fx.restore();}
-const ALIEN_BONUS_HOLD_SECONDS=1.0; // v165: with POINTS_FLY_ON: how long his bonus sits where he died before flying up to your score. ↑ longer
-const ALIEN_BONUS_POINTS=[500,1000,2000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
-const ALIEN_BONUS_CHANCES=[65,32,8];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
-const ALIEN_BONUS_COLORS=['#FFFFFF','#FFD21A','#FF4DF0']; // the shown number's color for each
-const ALIEN_BONUS_SIZES=[12,16,20];        // ... its height in game pixels (the starbuggy is 8)
+const ALIEN_BONUS_HOLD_SECONDS=1.75; // v165: with POINTS_FLY_ON: how long his bonus sits where he died before flying up to your score. ↑ longer
+const ALIEN_BONUS_POINTS=[500,2000,3000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
+const ALIEN_BONUS_CHANCES=[63,30,7];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
+const ALIEN_BONUS_COLORS=['#00E90A','#D4C000','#FF1F92']; // the shown number's color for each; 1st was #FFFFFF
+const ALIEN_BONUS_SIZES=[11,15,18];        // ... its height in game pixels (the starbuggy is 8)
 const ALIEN_BONUS_SHOW_SECONDS=1.75;         // how long the number stays on screen. ↑ longer
 let alienBonus=null; // {v, k (which tier), x, y (board pixels, where he died), t0}
 function alienKilled(how){ // a missile has just hit him (its hit mark is already stamped): his death, as the ROM's $2DEC did it
@@ -4096,16 +4096,16 @@ function drawAlienBonus(){ // with the overlay at board pixels
 //  - Each enemy keeps its own state: one can be chasing you while the others still patrol.
 // The alien (the creature from the nest) is not affected: it has its own rules (see ALIEN).
 const RED_PATROL_ON=true;              // false: the 1980 rules (chase within 7 tiles, everybody chases with 3 or fewer left, ROM speeds)
-const RED_PATROL_TICKS_PER_MOVE=13;    // white (patrol) speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. v171: 13 (was 7), sluggish
-const RED_CHASE_TICKS_PER_MOVE=7;      // red (chase) speed. v171: 7 (was 5, and nearer 4 with the lunge). ↓ SMALLER = faster: 5 = the 1980 pack's speed; 2 = missile speed
+const RED_PATROL_TICKS_PER_MOVE=15;    // white (patrol) speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. v171: 13 (was 7), sluggish
+const RED_CHASE_TICKS_PER_MOVE=6;      // red (chase) speed. v171: 7 (was 5, and nearer 4 with the lunge). ↓ SMALLER = faster: 5 = the 1980 pack's speed; 2 = missile speed
 const RED_CHASE_FRENZY=false;          // false: a seen enemy pursues the 1980 way (above). true: it hunts you everywhere, every tile (v149-v150's hornets)
 const RED_CHASE_LUNGE=false;           // true: a chasing enemy gets the 1980 quick extra move at every tile within about 7 tiles of you. v171: false (it made them frantic)
-const RED_CHASE_AIM=0.6;               // v171: how surely a red enemy steers at you, at each tile, when within about 7 tiles: 1 = every time (v151-v170), 0 = never. ↑ fiercer
+const RED_CHASE_AIM=0.5;               // v171: how surely a red enemy steers at you, at each tile, when within about 7 tiles: 1 = every time (v151-v170), 0 = never. ↑ fiercer
 const RED_CHASE_AIM_FAR=0.25;          // ... and when it is farther away than that
 const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it is driving). false: it sees both ways along its lane
-const RED_FORGET_SECONDS=4.0,RED_FORGET_TURNS=4; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
+const RED_FORGET_SECONDS=7.0,RED_FORGET_TURNS=5; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
 const RED_LOSE_FORKS_AHEAD=5;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
-const RED_LOSE_WRONG_TURNS=3;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
+const RED_LOSE_WRONG_TURNS=4;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
 // ---- v165: THE PATROL BRAIN (the owner: "truly on patrol ... canvassing every street, every alley, every nook and cranny") ----
 // A white enemy on patrol no longer drifts toward you the 1980 way. At every tile the 1980 code still works out which ways are open (and still
 // carries out the move), but the CHOICE is ours: the game remembers when every bit of road was last driven by any enemy, and a patrol takes
@@ -4114,14 +4114,14 @@ const RED_LOSE_WRONG_TURNS=3;          // ... or it has turned wrong this many t
 // included, the way a beat is worked. Now and then one stops at a crossing for a moment, or turns back. Seeing you is unchanged: it turns
 // red and pursues you the 1980 way until you shake it off. (PATROL_BRAIN_ON false: the 1980 wandering - kept, not deleted.)
 const PATROL_BRAIN_ON=true;            // false = patrols wander the 1980 way (straight on, a random turn now and then, drifting your way)
-const PATROL_CHANCE=0.3;               // how much chance there is in a patrol's choice (0 = always the longest-unwatched road, 1 = pure chance). ↑ less predictable
-const PATROL_AVOID_OTHERS=0.35;        // a road another enemy is on counts this much as attractive (1 = no difference, 0 = never go there). ↓ spread out more
+const PATROL_CHANCE=0.3333333333333;   // how much chance there is in a patrol's choice (0 = always the longest-unwatched road, 1 = pure chance). ↑ less predictable
+const PATROL_AVOID_OTHERS=0.25;        // a road another enemy is on counts this much as attractive (1 = no difference, 0 = never go there). ↓ spread out more
 const PATROL_FORGET_SECONDS=40;        // road unwatched this long counts as "never watched" (they all look equally overdue). ↑ longer memory
-const PATROL_PAUSE_CHANCE=0.05;        // at a crossing, the chance it stops a moment as if looking around. 0 = never
+const PATROL_PAUSE_CHANCE=0.25;        // at a crossing, the chance it stops a moment as if looking around. 0 = never
 const PATROL_PAUSE_SECONDS=0.5;        // ... for this long
-const PATROL_TURN_BACK_CHANCE=0.03;    // at a crossing, the chance it turns back the way it came. 0 = only at dead ends
+const PATROL_TURN_BACK_CHANCE=0.05;    // at a crossing, the chance it turns back the way it came. 0 = only at dead ends
 // v171: INDECISION - each white enemy, on its own, stops wherever it is now and then, as if making up its mind, and may then go back the way it came
-const PATROL_STOP_EVERY_SECONDS=5;     // on average, how long a white enemy drives between stops. ↓ stops more often. 0 = never stops
+const PATROL_STOP_EVERY_SECONDS=7;     // on average, how long a white enemy drives between stops. ↓ stops more often. 0 = never stops
 const PATROL_STOP_MIN_SECONDS=0.5,PATROL_STOP_MAX_SECONDS=1.6; // each stop lasts a random time between these two
 const PATROL_STOP_TURN_BACK=0.35;      // the chance that it turns back after a stop
 const PATROL_MEET_TILES=1;             // two enemies coming at each other: a white one turns around while there are still this many tiles between them. 0 = only when nose to nose (1980)
@@ -4144,14 +4144,14 @@ const BLIND_BEACON_ON=true;            // false = the plain white vehicle, no be
 const BLIND_BEACON_SVG='svg/blind_beacon_large.svg'; // the beacon picture, in the vehicle's 6000 x 6000 space. v176: the owner's larger disc, with the swirl enlarged to fill it.
                                        //   The smaller one it replaces: 'svg/blind_beacon.svg', with BLIND_BEACON_CENTER=[3023.77,2765.28]
 const BLIND_BEACON_CENTER=[3004.71,2839.87];   // the point it turns around, in that space
-const BLIND_BEACON_TURNS_PER_SECOND=1.25; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
+const BLIND_BEACON_TURNS_PER_SECOND=1.0; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
 const BLIND_BEACON_LIVE=true;          // v176: true = the disc and swirl are drawn from their curves, at the exact angle, on every frame the screen shows: fluid at any
                                        //   speed, however slow. false = as before: one of BLIND_BEACON_STEPS ready-made angles (a slow swirl then moves in visible steps)
-const BLIND_BEACON_STEPS=60;           // only with BLIND_BEACON_LIVE=false: how many angles a turn is drawn at (60 = 6 degrees apart). ↑ smoother, ↓ less memory
+const BLIND_BEACON_STEPS=90;           // only with BLIND_BEACON_LIVE=false: how many angles a turn is drawn at (60 = 6 degrees apart). ↑ smoother, ↓ less memory
 const RED_BEACON_OFF_FRAME=0;          // only if the patrol picture cannot load: the frame of enemy.png shown instead (0 = the black circle, v153)
 const RED_SEEN_HOP=false;               // the little surprised hop when it sees you (it jumps up in size and back). false = no sign at all
-const RED_SEEN_HOP_SCALE=2.00;         // how big it jumps (1 = not at all). ↑ bigger
-const RED_SEEN_HOP_MS=250;             // how long the hop takes, up and down. ↑ slower
+const RED_SEEN_HOP_SCALE=1.00;         // how big it jumps (1 = not at all). ↑ bigger
+const RED_SEEN_HOP_MS=0;             // how long the hop takes, up and down. ↑ slower
 const redChase=new Array(10).fill(false),redSeenAt=new Array(10).fill(-1e9),redTurnsAt=new Array(10).fill(0);
 const redCrumbs=Array.from({length:10},()=>[]),redWrong=new Array(10).fill(0),redDir=new Array(10).fill(-1); // v163: its trail of you, wrong guesses, last heading
 const RED_HEAD=['0,-1','0,1','1,0','-1,0']; // an enemy's heading (0 up, 1 down, 2 right, 3 left) in the starbuggy's terms
@@ -4272,11 +4272,11 @@ enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enem
 // ============================================================================================================================
 const WHITE_FLASH_ON=true;             // false: no flashes, the beacon as in v176
 const WHITE_FLASH={
-  WHITE_FLASH_EVERY_SECONDS: 1.85,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
-  WHITE_FLASH_LASTS_SECONDS: 0.65,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS (v177: 0.8). The swirl has its own clock: this never changes its speed
+  WHITE_FLASH_EVERY_SECONDS: 1.75,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
+  WHITE_FLASH_LASTS_SECONDS: 0.725,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS (v177: 0.8). The swirl has its own clock: this never changes its speed
   WHITE_FLASH_SNAP: 2,                 // v178: how it is spread over that time. 1 = evenly, every keyframe as long as the next (v177). ↑ lingers on the small ones and shoots through the big ones
   WHITE_FLASH_PEAK_SECONDS: 0.025,     // v178: how long the very brightest moment is held: 0.017 = one frame at 60 a second (v177: 0.035). ↑ longer
-  WHITE_FLASH_SIZE: 1,                 // how far the light reaches. 1 = as in the keyframes. ↑ wider
+  WHITE_FLASH_SIZE: 1.5,                 // how far the light reaches. 1 = as in the keyframes. ↑ wider
   WHITE_FLASH_BRIGHTNESS: 1,           // how strong the light is, 0 to 1. ↓ more see-through
   WHITE_FLASH_LIGHTS_THINGS: 1.0,      // how strongly things nearby catch it, 0 to 1. 0 = not at all
   WHITE_FLASH_LIGHT_REACH: 35,         // ... and how far away they still do, in game pixels (from one road to the next is 24). ↑ farther
@@ -4798,13 +4798,13 @@ function dbgWatch(){
 // Self-contained: the only contact outside this block is drawTextScreens() in drawFx().
 const TEXT_SCREENS_ON=true;
 const TEXT_NAME='STARBUGGY';             // the game's name on the title screen (it is sized to fit, whatever its length)
-const TEXT_BACKGROUND='#2E063D';         // behind every text screen: near black, so the colors glow; was 0B0A1F
+const TEXT_BACKGROUND='#2B003F';         // behind every text screen: near black, so the colors glow; was 0B0A1F
 const TEXT_CYAN='#00D9F5', TEXT_PINK='#FF0ACE', TEXT_WHITE='#FFFFFF'; // the three colors used on them (the owner's choice of cyan or 00F1E6) pink was F0309A
-const TEXT_SMALL_HEIGHT=0.70;            // how tall all text but the big 3D words is, against its natural height. ↓ shorter
-const TEXT_PLAYER_LINE_GAP=24;           // from the "1 PLAYER" line to the "2 PLAYERS" line, in game pixels. ↑ farther apart
-const TEXT_DEPTH=2.25;                    // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
+const TEXT_SMALL_HEIGHT=0.72;            // how tall all text but the big 3D words is, against its natural height. ↓ shorter
+const TEXT_PLAYER_LINE_GAP=25;           // from the "1 PLAYER" line to the "2 PLAYERS" line, in game pixels. ↑ farther apart
+const TEXT_DEPTH=2.375;                  // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
 const TEXT_BLINK_MS=1100, TEXT_BLINK_ON=0.7; // INSERT COIN / PRESS START: one blink takes this long; it is lit for this share of it (1 = never off)
-const TYPE_ROWS=11, TYPE_LEAN=3;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
+const TYPE_ROWS=10, TYPE_LEAN=3;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
 // Each letter: its rows from the top, split by /, # = a block. A *3 after a row repeats it 3 times.
 const TYPE_GLYPHS={};for(const e of `
 A=..#####/.######/##...##*4/#######*2/##...##*3 B=######./#######/##...##*3/######.*2/##...##*2/#######/######.
@@ -4886,8 +4886,8 @@ const QUARTER_REEDS=119;             // ridges around the edge: a real quarter h
 const QUARTER_COPPER_SHARE=0.6;      // how much of the edge's height is the copper core, between the two nickel skins. ↑ more copper
 const QUARTER_SHINE=0.8;             // the band of light that slides over its faces as it turns (0 = none, 1 = strongest)
 const QUARTER_SHADE=0.5;             // how dark a face goes when turned away from the light (0 = never, 1 = black)
-const QUARTER_FLASH_MS=150;          // how long the one flash lasts. 0 = no flash
-const QUARTER_FLASH_SIZE=3.775;        // how far the flash's rays reach, in coin radiuses. ↑ bigger
+const QUARTER_FLASH_MS=160;          // how long the one flash lasts. 0 = no flash
+const QUARTER_FLASH_SIZE=3.875;        // how far the flash's rays reach, in coin radiuses. ↑ bigger
 const QUARTER_MAX_AT_ONCE=8;         // this many can be falling at the same time (tapping COIN quickly)
 const quarterEl=document.createElement('canvas');
 quarterEl.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001;display:none';
@@ -5010,14 +5010,14 @@ function turnStep(){ // called once per game frame
 // locoCheck, ghostStep, hyperspace, drawCar. BRAKE_ON=false turns it all off, and the stick is exactly as it was before v172.
 // ============================================================================================================================
 const BRAKE_ON=true;                   // false: no brake
-const BRAKE_DOUBLE_TAP_MS=425;         // the two taps must land within this many milliseconds. ↑ allows slower double taps
-const BRAKE_BALL_SIZE=1.25;            // how much of the stick counts as the ball. 1 = exactly the ball. ↑ easier to hit, but less room to steer from
+const BRAKE_DOUBLE_TAP_MS=500;         // the two taps must land within this many milliseconds. ↑ allows slower double taps
+const BRAKE_BALL_SIZE=1.0;             // how much of the stick counts as the ball. 1 = exactly the ball. ↑ easier to hit, but less room to steer from
 const BRAKE_STEER_WAIT_MS=160;         // a finger resting on the ball, off center, starts to steer after this long. ↓ sooner, but slow taps may steer
-const BRAKE_SLIDE=0.045;               // ... or as soon as it has slid this far (1 = the width of the stick). ↓ sooner
+const BRAKE_SLIDE=0.0425;               // ... or as soon as it has slid this far (1 = the width of the stick). ↓ sooner
 const BRAKE_LIGHTS=true;               // red brake lights on the back of the starbuggy while it is held
-const BRAKE_LIGHT_SIZE=1.25;            // ↑ bigger lights and glow
+const BRAKE_LIGHT_SIZE=1.275;          // ↑ bigger lights and glow
 const BRAKE_SOUND=true;                // a short tire chirp as it stops
-const BRAKE_SOUND_FROM_S=0.2;          // where in sounds/starbuggy_reverse.wav (its squeal) the chirp starts
+const BRAKE_SOUND_FROM_S=0;          // where in sounds/starbuggy_reverse.wav (its squeal) the chirp starts
 const BRAKE_SOUND_SECONDS=0.35,BRAKE_SOUND_TOP_SECONDS=0.8; // how long it lasts: braking from a crawl ... and from top speed
 const BRAKE_SKID_PIXELS=8;            // v173: how far it skids before it stops, braking from top speed (a block is 24 pixels). Slower = much less, as with a
                                        //   real car: half the speed, a quarter of the skid. ↑ longer, 0 = stops dead at any speed (v172)
