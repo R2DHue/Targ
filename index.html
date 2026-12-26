@@ -4260,7 +4260,9 @@ enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enem
 const WHITE_FLASH_ON=true;             // false: no flashes, the beacon as in v176
 const WHITE_FLASH={
   WHITE_FLASH_EVERY_SECONDS: 2.4,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
-  WHITE_FLASH_LASTS_SECONDS: 0.8,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS
+  WHITE_FLASH_LASTS_SECONDS: 0.5,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS (v177: 0.8). The swirl has its own clock: this never changes its speed
+  WHITE_FLASH_SNAP: 2,                 // v178: how it is spread over that time. 1 = evenly, every keyframe as long as the next (v177). ↑ lingers on the small ones and shoots through the big ones
+  WHITE_FLASH_PEAK_SECONDS: 0.017,     // v178: how long the very brightest moment is held: 0.017 = one frame at 60 a second (v177: 0.035). ↑ longer
   WHITE_FLASH_SIZE: 1,                 // how far the light reaches. 1 = as in the keyframes. ↑ wider
   WHITE_FLASH_BRIGHTNESS: 1,           // how strong the light is, 0 to 1. ↓ more see-through
   WHITE_FLASH_LIGHTS_THINGS: 0.9,      // how strongly things nearby catch it, 0 to 1. 0 = not at all
@@ -4276,8 +4278,9 @@ const flashRay=Array.from({length:FLASH_RAYS},(_,i)=>{const h=v=>{v=Math.sin(v*1
 const flashOf=(T,k)=>{const i=Math.max(0,Math.min(9,Math.floor(k))),u=Math.max(0,Math.min(1,k-i));return T[i]+(T[i+1]-T[i])*u;}; // a number between two keyframes
 let flashes=[],flashReds=[];           // this frame's lit beacons [x,y,keyframe,size], and the red enemies drawn, for the light to fall on
 function flashKey(i){ // which keyframe (0-10, and between) enemy i is at; -1 to 0: just coming on or going off; null: dark
-  const E=Math.max(0.1,WHITE_FLASH.WHITE_FLASH_EVERY_SECONDS),t=((animT/1000/E+(i+1)*0.618034)%1)*E/Math.max(0.05,WHITE_FLASH.WHITE_FLASH_LASTS_SECONDS)*23;
-  return t>=23?null:t<=11?t-1:t<12?10:22-t;} // up through 0..10, one step at the peak, and back
+  const F=WHITE_FLASH,E=Math.max(0.1,F.WHITE_FLASH_EVERY_SECONDS),L=Math.max(0.05,F.WHITE_FLASH_LASTS_SECONDS),H=Math.max(0,Math.min(L*0.9,F.WHITE_FLASH_PEAK_SECONDS)),
+    t=((animT/1000/E+(i+1)*0.618034)%1)*E,rise=(L-H)/2;if(t>=L)return null;
+  const u=t<rise?t/rise:t<=rise+H?1:(L-t)/rise;return -1+11*Math.pow(Math.max(0,u),Math.max(0.2,F.WHITE_FLASH_SNAP));} // up through 0..10, a moment at the peak, and back the same way
 function flashNote(i,X,Y,size,angle){ // drawEnemies: white enemy i is centered here
   if(!WHITE_FLASH_ON||!blindLive)return;const k=flashKey(i);if(k===null)return;
   const q=size/6000,dx=(blindLive.disc[0]-3000)*q,dy=(blindLive.disc[1]-3000)*q,C=Math.cos(angle),S=Math.sin(angle);
@@ -4329,7 +4332,7 @@ function flashLit(spr,X,Y,W,turn){ // something drawn from picture spr, its top 
     if(turn){fx.save();fx.translate(cx,cy);fx.rotate(turn);fx.drawImage(flashC,-w*s/2,-h*s/2,w*s,h*s);fx.restore();}else fx.drawImage(flashC,X,Y,w*s,h*s);}
 }
 TUNERS.flash={title:'White enemy flash',obj:WHITE_FLASH,block:'WHITE_FLASH',prefix:'WHITE_FLASH_',
-  ranges:{WHITE_FLASH_EVERY_SECONDS:[0.3,10,0.1],WHITE_FLASH_LASTS_SECONDS:[0.1,4,0.05],WHITE_FLASH_SIZE:[0.3,3,0.05],WHITE_FLASH_BRIGHTNESS:[0,1,0.05],WHITE_FLASH_LIGHTS_THINGS:[0,1,0.05],WHITE_FLASH_LIGHT_REACH:[0,100,1]}};
+  ranges:{WHITE_FLASH_EVERY_SECONDS:[0.3,10,0.1],WHITE_FLASH_LASTS_SECONDS:[0.1,4,0.05],WHITE_FLASH_SNAP:[0.5,6,0.1],WHITE_FLASH_PEAK_SECONDS:[0,0.3,0.001],WHITE_FLASH_SIZE:[0.3,3,0.05],WHITE_FLASH_BRIGHTNESS:[0,1,0.05],WHITE_FLASH_LIGHTS_THINGS:[0,1,0.05],WHITE_FLASH_LIGHT_REACH:[0,100,1]}};
 // ================================================ end of WHITE FLASH ========================================================
 var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
 if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
