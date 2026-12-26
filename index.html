@@ -367,7 +367,7 @@ const ENEMY_HIT_GAIN=0.775;  // v101: the volume of sounds/enemy_hit.wav (the en
 const STOMP_MASTER_GAIN=2.0;   // stomp_master.wav (v89; about -14.2 LUFS, peak -1 dBFS, 92% below 80 Hz), every 2 s while the Spectar is out
 const STOMP_LOWER_GAIN=3.0;    // stomp_lower.wav (v89; about -13.7 LUFS, the very low one: 60% below 40 Hz), every 1 s. 0.7 each (-3 dB): on the even
                                // seconds the two start together, and at 1.0 their peaks would add to 1.7 and be squashed by the output's soft limiter
-const PLAYER_HIT_GAIN=0.075; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
+const PLAYER_HIT_GAIN=0.0625; /* v99: was 0.5 - the user: cut the player-car death explosion in half (gain x 0.5 = about -6 dB). The last car's Game Over boom is a different sound (LAST_CAR_SOUND='gameover', loaded at gain 0.8) and is not touched. v91: was 1.0, cut about in half */
 // v93: which sound the LAST car's death makes, from the collision frame (nothing else plays with it): 'gameover' = Game_Over.mp3 (the
 // loud low boom that was the last car's sound in v82-v87: what the user's iPad clip of v92 shows them calling the "thunderous rumble"), or
 // 'carDies' = car_dies.m4a (the flat noise rumble v91/v92 played at the hit, ahead of the Game Over sound). Change here if the other is wanted.
@@ -1808,9 +1808,9 @@ const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.125; // ↓ SMALLER = a harder, faster op
 const SPECTAR_BLOOD_ROUND_DROPS=true;        // v125: true = round drops (both creatures, red and green). false = the square drops of v124 and before.
 const SPECTAR_BLOOD_ROUND_DROP_SIZE=1.3333333333333333333333333333333333;    // (round drops) each drop's diameter as a multiple of the old square's side (2 or 3 board pixels).
                                             //   1.13 = the same amount of color as the squares had. ↑ bigger drops. ↓ smaller.
-const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=40, SPECTAR_BLOOD_SPLAT_MAX_NUMBER=80; // how many splats land on the glass: a random number between these two (v156: more; was 120-240)
+const SPECTAR_BLOOD_SPLAT_MIN_NUMBER=30, SPECTAR_BLOOD_SPLAT_MAX_NUMBER=60; // how many splats land on the glass: a random number between these two (v156: more; was 120-240)
 const SPECTAR_BLOOD_SPLAT_RUN_DISTANCE=225;  // how far a splat runs down the glass, in game pixels (each one 1-1.8 times this). ↑ longer trickles.
-const SPECTAR_BLOOD_SPLAT_OPACITY=0.75;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
+const SPECTAR_BLOOD_SPLAT_OPACITY=0.775;      // how solid the splats are: 0 = invisible, 1 = solid. ↑ more solid.
 const SPECTAR_BLOOD_SPLAT_TAIL_LENGTH=1.225;  // the teardrop's tail above its head, at rest, as a multiple of the head's radius. ↑ longer tail. Safe: 1-3
 const SPECTAR_BLOOD_SPLAT_TAIL_STRETCH=1.0; // extra tail while it runs down. ↑ more stretch. Safe: 0-2
 const SPECTAR_BLOOD_SPLAT_HEAD_WIDTH=0.425;  // the head's width: 1 = round. ↓ narrower. Safe: 0.6-1
@@ -3789,23 +3789,23 @@ const PILL_STAY_SECONDS=50;                // how long a pill waits on the road,
 const PILL_WARN_SECONDS=4.5;               // the last this-many seconds it flashes white before it vanishes (v152: 3, was 2). ↑ an earlier warning
 const PILL_WARN_FLASHES=8;                 // how many white flashes in that time (v152: 6, was 4 - same pace over the longer warning)
 const PILL_WARN_COLOR='#FFFFFF';
-const PILL_SIZE=095;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
+const PILL_SIZE=9.5;                        // its diameter in game pixels. v147: 11 (was 6.5, too small to notice) - the owner: bigger, never mind the margins.
                                            //   The road is 10 wide and the starbuggy 8, so it now fills the road and just overlaps the buildings. ↑ bigger
-const PILL_COLOR_FPS=70;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
+const PILL_COLOR_FPS=30;                   // frames of its 64-frame color cycle a second (2.1 s round). ↑ faster
 const PILL_POP_SECONDS=0;                  // (v145-v157: it grew from nothing to full size in this time; v158 drops it from the sky instead - PILL_DROP_*)
 // v158: a new pill DROPS FROM THE SKY: seen from above, it starts out of frame big (close to you) and falls - faster and faster, as things fall -
 // shrinking to its size on the road as it lands. It can't be picked up until it has landed.
-const PILL_DROP_SECONDS=0.45;              // how long the fall takes. 0 = it just appears. ↑ a slower fall
+const PILL_DROP_SECONDS=0.425;              // how long the fall takes. 0 = it just appears. ↑ a slower fall
 const PILL_DROP_START_SCALE=10;             // how big it starts, times its size on the road (9 x 11 = 99 game pixels, wider than 1/3 of the board). ↑ from higher up
 const PILL_APPEAR_SOUND_AT_LANDING=false;  // false: its "appear" sound (sounds/pill_appear.*) starts as it begins to fall; true: as it lands
 // v158: taking a pill scores PILL_TAKE_POINTS, shown where it was: each digit runs white -> bright colors -> white, one after another, then it fades.
 const PILL_TAKE_POINTS=500;                // points for driving over a pill. 0 = none (and no number shown)
 const PILL_POINTS_SIZE=15;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
-const PILL_POINTS_SHOW_SECONDS=1.625;        // how long it stays on screen, its fade included (when POINTS_FLY_ON is false). ↑ longer
-const PILL_POINTS_HOLD_SECONDS=0.8;        // v165: with POINTS_FLY_ON: how long it sits where you took the pill before flying up to your score. ↑ longer
+const PILL_POINTS_SHOW_SECONDS=1.75;        // how long it stays on screen, its fade included (when POINTS_FLY_ON is false). ↑ longer
+const PILL_POINTS_HOLD_SECONDS=0.85;        // v165: with POINTS_FLY_ON: how long it sits where you took the pill before flying up to your score. ↑ longer
 const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last
 const PILL_POINTS_COLOR_MS=80;            // how long each color shows. ↑ slower
-const PILL_POINTS_DIGIT_DELAY_MS=90;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple
+const PILL_POINTS_DIGIT_DELAY_MS=100;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple
 const PILL_MIN_DISTANCE=40;                // never closer to the starbuggy than this, game pixels (the board is 240 wide). ↑ farther away
 const FOUR_WAY_SECONDS=15;                 // how long four-way fire lasts, its white blinks included. ↑ longer
 const FOUR_WAY_WARN_SECONDS=2.5;           // in its last this-many seconds the starbuggy blinks white. ↑ an earlier warning
