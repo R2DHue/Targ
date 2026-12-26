@@ -2227,7 +2227,7 @@ const HISCORE_START=10000;       // points: the high score when the game starts 
 const FREE_FIRST=1250;           // points: the score that wins the first free car. Safe: 500-10,000, a multiple of FREE_ROUND_TO
 const FREE_GAP_FIRST=1000;       // points: the gap from the first car to the second. Safe: 500-10,000
 const FREE_GAP_GROWTH=1.5;       // times: each gap is this many times the last one (1.5 = 50% more). Safe: 1.0 (all gaps equal) - 2.0; above 2 the later cars are out of reach
-const FREE_ROUND_TO=00;          // points: each gap is rounded to a multiple of this (10 keeps the score ending in 0; the user's examples: 15,187.5 -> 15,190 and 22,781.25 -> 22,780)
+const FREE_ROUND_TO=00;          // points: each gap is rounded to a multiple of this (10 keeps the score ending in 0; the user's examples: 15,187.5 -> 15,190 and 22,781.25 -> 22,780). 0 = no rounding
 const FREE_CARS_MAX=6;           // the game cannot hold more cars than this (a car won while holding this many is lost)
 const FREE_DUCK=0.22;let freeVs=[]; // extra-car sound: full volume in play, this fraction while the fanfare or the bonus-screen sound plays
 // checked every frame: the extra-car sound is turned down while the screen-clear fanfare or the bonus-screen fanfare /
@@ -2271,7 +2271,7 @@ const rollsOf=pts=>Math.floor(pts/SCORE_WRAP);                                  
 // the free-car thresholds, built as far as they are needed: freeThr[k-1] is the score that wins car number k. gapUnrounded(i) is the gap AFTER threshold i+1 (i = 0, 1, 2 ...).
 const freeThr=[];
 const gapUnrounded=i=>FREE_GAP_FIRST*Math.pow(FREE_GAP_GROWTH,i);
-const gapApplied=i=>roundHalfUp(gapUnrounded(i)/FREE_ROUND_TO)*FREE_ROUND_TO;
+const gapApplied=i=>{const r=FREE_ROUND_TO>0?FREE_ROUND_TO:1;return roundHalfUp(gapUnrounded(i)/r)*r;}; // v185: 0 = whole points (it used to divide by zero, and no free car came after the first)
 function freeThreshold(k){while(freeThr.length<k){const i=freeThr.length;freeThr.push(i===0?FREE_FIRST:freeThr[i-1]+gapApplied(i-1));}return freeThr[k-1];}
 function freeReached(sc){let k=0;while(freeThreshold(k+1)<=sc)k++;return k;}      // how many cars a score has earned in all
 
