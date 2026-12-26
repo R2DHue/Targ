@@ -2599,6 +2599,7 @@ function drawHeaderDisplay(){ // every frame, with the overlay in game pixels
   const u=hdrCache.u;fx.drawImage(u.c,HEADER_LEFT-u.pad,HEADER_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);}
 // ---- the hooks themselves (the list at the top says what each one retires) ----
 {const H=m.cpu.hooks,RTS='rts',cld=c=>{c.p&=~8;}; // cld: the ROM's AddScore / DrawScoreX ended with CLD (decimal mode off); keep that
+  H[0x3468]=()=>{newGame();};                                                         // v183: START was pressed. The first GET READY is drawn before GameStart, so the counts must already be back to 0 here (it showed the last game's LEVEL)
   H[0x3030]=()=>{newGame();};                                                         // GameStart: a new game begins - both scores and counts start from 0 (the ROM zeroes its own copies)
   H[0x2340]=()=>{hudOn=false;hiOn=false;};                                            // ClearScreen: the screen is wiped, so the scores are no longer on it until drawn again
   H[0x2a3b]=c=>{hudOn=true;hudDrawScores();cld(c);return RTS;};                       // DrawScores
