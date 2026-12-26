@@ -4363,7 +4363,7 @@ window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;
 // alien, who keeps coming and going as before. Clearing the level, or losing a starbuggy, sweeps them away and starts the clock over.
 // These are the first aliens that are entirely our own code: nothing here uses the 1980 program, so there can be any number of them, and they glide
 // instead of hopping. They take the same hits as he does (ALIEN_HITS_TO_KILL), have the same health meter, the same two looks, stick to mines as he
-// does and die as he does - but they pay only EXTRA_ALIEN_POINTS, not the alien lottery, or lingering would be the best-paid job in the game.
+// does, die as he does and (v180) pay as he does, by the alien lottery: the danger is the price of lingering, not a smaller prize.
 // Contacts outside this block: step (extraTick, extraRunStart), moveGhost (their hits), the fair-hit hook at $1AB8, drawFx (extraDraw, extraMeters,
 // extraNests), hyperspace's pickSpot, stompCheck.
 // ============================================================================================================================
@@ -4379,7 +4379,8 @@ const EXTRA_HATCH_SECONDS=2.5;         // how long the building stirs before one
 const EXTRA_MIN_DISTANCE=70;           // never hatches closer to the starbuggy than this, in game pixels (the board is 240 wide)
 const EXTRA_START_CHASE=0.5;           // how surely the first one steers at you at each crossing: 0 = wanders, 1 = always after you
 const EXTRA_MORE_CHASE=0.05,EXTRA_TOP_CHASE=0.85; // each later one is this much surer, up to this
-const EXTRA_ALIEN_POINTS=100;          // what killing one pays
+const EXTRA_ALIEN_LOTTERY=true;        // v180: true = killing one pays by the usual alien's lottery, same prizes and odds (ALIEN_BONUS_POINTS, ALIEN_BONUS_CHANCES). false = a flat ...
+const EXTRA_ALIEN_POINTS=100;          // ... this much (v179)
 let extras=[],extraEggs=[],extraClock=0,extraNext=-1,extraN=0; // extras: {x,y (center, screen game pixels), px,py (a step ago), dir 0 left 1 right 2 up 3 down, ...}; extraEggs: buildings about to hatch
 const extraDirs=[[-1,0],[1,0],[0,-1],[0,1]],extraLaneX=i=>12+24*i,extraLaneY=j=>28+24*j; // the centers of the 10 roads each way
 function extraRunStart(){extras=[];extraEggs=[];extraClock=0;extraNext=-1;extraN=0;} // a starbuggy starts on a board
@@ -4427,7 +4428,8 @@ function extraHit(x,y,dx,dy){ // a missile centered on x,y (screen), flying dx,d
   return false;}
 function extraDie(z){extras.splice(extras.indexOf(z),1);if(z.mine)z.mine.held=false;
   const was=cyc.isThisOne;cyc.isThisOne=z.cyclops;try{bloodBurst(z.x,z.y);}finally{cyc.isThisOne=was;} // his own color of blood
-  if(EXTRA_ALIEN_POINTS>0){const p=activeIdx();scoreCredit(p,EXTRA_ALIEN_POINTS,'extra alien');alienBonus={v:EXTRA_ALIEN_POINTS,k:0,x:z.x,y:z.y,t0:animT,f:flyAdd(p,EXTRA_ALIEN_POINTS,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[0])};}
+  const k=EXTRA_ALIEN_LOTTERY?alienBonusPick():0,v=EXTRA_ALIEN_LOTTERY?ALIEN_BONUS_POINTS[k]:EXTRA_ALIEN_POINTS;
+  if(v>0){const p=activeIdx();scoreCredit(p,v,'extra alien');alienBonus={v,k,x:z.x,y:z.y,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};}
   extraKill=true;dbg('extraKilled',extras.length+' left');}
 let extraKill=false,levelPlay=0;       // extraKill: one died in this step - the scream and the hold follow, as for the usual alien (see step)
 function extraTouch(){ // does one of them touch the starbuggy? (their bodies, 8 x 8 as his is - never the legs, which are only drawn)
