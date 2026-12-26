@@ -1544,7 +1544,7 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     if(d===1)y=(r-odd)*8+2*k;else if(d===0)y=(r-odd)*8+8-2*k;else if(d===2)x=(c-odd)*8+2*k;else x=(c-odd)*8+8-2*k;
     const key=d|(x<<2)|(y<<13);if(seen.has(key))continue;seen.add(key); // both cells of a pair give the same position: draw once
     list.push(d,x,y,i);}
-  updateRedMode();
+  updateRedMode();flashReds=[]; // v177: WHITE FLASH
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(),gl=glideEnemies(),gt=glideNow(); // gl: v173, SMOOTH MOTION; v153: RED PATROL - only a pursuing enemy's beacon is lit
   for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],on=!lit||lit.has(list[j+3]),pat=!on&&enemyPatrolSpr; // v154: patrol = the white picture
     const sd=pat?enemyPatrolSpr:set,f=pat?(((Math.floor(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length)+enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length):on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
@@ -1553,11 +1553,11 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
     const g=gl.get(glideKey(d,x,y));if(g){ // v173: SMOOTH MOTION - where the glide has it, swinging round if it has just turned
       const [sx,sy]=glideAt(g,gt),turn=glideTurn(g,gt),w=warpOffset(sx+4,sy+4),W=sd[d][f].width*hs,X=(sx-4+w[0])*FXS,Y=(sy+4+w[1])*FXS;
       if(turn){fx.save();fx.translate(X,Y);fx.rotate(turn);fx.drawImage(sd[d][f],-W/2,-W/2,W,W);fx.restore();}
-      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);if(pat&&blindLive)blindBeaconDraw(X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);continue;}
+      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);if(pat&&blindLive){blindBeaconDraw(X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);flashNote(glides.indexOf(g),X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);}else if(!pat)flashReds.push([sd[d][f],X-W/2,Y-W/2,W,turn]);continue;}
     const wo=warpOffset(x+4,y+4);
     if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
     else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);
-    if(pat&&blindLive)blindBeaconDraw((x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    if(pat&&blindLive){blindBeaconDraw((x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);flashNote(0,(x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);}} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -1617,7 +1617,7 @@ function drawSpectar(){ // centered on the Spectar's 8x8 square, drawn CREATURE_
   if(cyclopsDrawn())return; /* CYCLOPS hook (1 of 2): delete this line with the CYCLOPS block */
   if(!specSpr)buildSpecSprites();
   const spr=specSpr[specFace][((animT/CREATURE_FRAME_MS)|0)%specN],o=(spr.width-8*FXS)/2;
-  fx.drawImage(spr,(specPos.x-8)*FXS-o,specPos.y*FXS-o);
+  fx.drawImage(spr,(specPos.x-8)*FXS-o,specPos.y*FXS-o);flashLit(spr,(specPos.x-8)*FXS-o,specPos.y*FXS-o); // v177
 }
 // ========== CYCLOPS (v115): the second Spectar creature - QUARANTINED, self-contained ===========
 // The one-eyed runner (creature_cyclops.png). Each time a Spectar leaves the nest, a coin is tossed: CYCLOPS_CHANCE of the time it is
@@ -1690,7 +1690,7 @@ function cyclopsDrawn(){ // hook 1: draws this Spectar as the cyclops and return
     const spr=cyc.spr[cyc.flip?1:0][((animT*CYCLOPS_FPS/1000)|0)%cyc.n],o=(spr.width-8*FXS)/2;
     let x=(specPos.x-8)*FXS-o,y=specPos.y*FXS-o;
     if(warpFrameNow()>=0){const w=warpOffset(specPos.x+4,specPos.y+4);x+=Math.round(w[0]*FXS);y+=Math.round(w[1]*FXS);} // rides along in Hyperspace
-    fx.drawImage(spr,x,y);return true;
+    fx.drawImage(spr,x,y);flashLit(spr,x,y);return true;
   }catch(e){cyclopsFail('draw',e);return false;}}
 // ==================== END CYCLOPS ====================
 
@@ -2029,7 +2029,7 @@ function drawCar(){ // called with the overlay at 1:1 canvas pixels
   const [gx,gy]=glideCar(),X=Math.round((224-gx)*FXS);let Y=Math.round((240-gy)*FXS); // v173: SMOOTH MOTION (was m.s1x, m.s1y)
   if(CAR_TRAIL)carTrail((224-m.s1x)*FXS,(240-m.s1y)*FXS,pc,8*FXS);
   if(CAR_BOB&&(Math.floor(carDist/CAR_BOB_EVERY_PX)&1))Y-=1;
-  fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y);brakeLights(X,Y,pc); // v3: capped tread clock (see TIRE_MAX_STEP)
+  fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y);flashLit(carSpr[pc][Math.floor(carTread)%carN],X,Y);brakeLights(X,Y,pc); // v3: capped tread clock (see TIRE_MAX_STEP)
 }
 
 // ---------- missile pictures (see MISSILE_ART) ----------
@@ -2124,8 +2124,10 @@ function drawFx(){
   drawFrame();drawBuildings();drawNest();
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
-  if(m.hiEnemies)drawEnemies();
+  flashes=[];flashReds=[];if(m.hiEnemies)drawEnemies();
+  if(WHITE_FLASH_ON)flashBuildings(); // v177: the buildings' sides catch the white enemies' light
   if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar))); // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
+  if(WHITE_FLASH_ON)flashDraw(); // v177: the light itself, under your missiles and the starbuggy
   drawMissiles();
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
@@ -4243,12 +4245,99 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   H[0x280B]=c=>{if(redIsAlien()&&!ALIEN_BEAST_MODE)return;m.ram[0xB2]=0xFF;return 'rts';};
 }
 enemyPatrolImg.src=RED_PATROL_LOOK; // v154 (the image is declared with the enemy art; its file is chosen here)
+// ============================================================================================================================
+// v177 - WHITE FLASH: the beacon of a white (patrolling, "blind") enemy flashes white light
+// The light swells out of the beacon to a glare that all but hides the enemy, then shrinks back the same way. It follows the owner's 11 keyframes
+// (w_enemy_flash_000 to 010, then 009 back to 000), but it is math, not frames: how bright, how wide and how spiky it is are worked out for the exact
+// moment being drawn, so it is fluid at any speed. The swirl keeps turning underneath and shows for as long as the light lets it.
+// IT IS ONLY LIGHT. Nothing here is read by the game: it cannot touch, hide from the rules, block or kill anything, and it passes over buildings and
+// the rim. Only the body of an enemy counts as touching you. The starbuggy and your missiles are drawn on top of the light, so they are never hidden.
+// What is near a flash catches some of it on the side that faces it: the sides of buildings, the starbuggy, the alien and red enemies.
+// Each enemy flashes at its own moment (they would otherwise all go off together). An enemy that has seen you turns red and stops doing this.
+// TUNING BY EYE: open the game with ?tune=flash at the end of the address.
+// Contacts outside this block: drawEnemies (two lines: notes where each one is), drawFx (flashBuildings, flashDraw), drawCar, drawSpectar, cyclopsDrawn.
+// ============================================================================================================================
+const WHITE_FLASH_ON=true;             // false: no flashes, the beacon as in v176
+const WHITE_FLASH={
+  WHITE_FLASH_EVERY_SECONDS: 2.4,      // from one flash of an enemy to its next. ↑ rarer (the red enemies' beacons go round every 1.05 s)
+  WHITE_FLASH_LASTS_SECONDS: 0.8,      // one whole flash, out and back. ↑ slower, ↓ snappier. Keep it below EVERY_SECONDS
+  WHITE_FLASH_SIZE: 1,                 // how far the light reaches. 1 = as in the keyframes. ↑ wider
+  WHITE_FLASH_BRIGHTNESS: 1,           // how strong the light is, 0 to 1. ↓ more see-through
+  WHITE_FLASH_LIGHTS_THINGS: 0.9,      // how strongly things nearby catch it, 0 to 1. 0 = not at all
+  WHITE_FLASH_LIGHT_REACH: 30,         // ... and how far away they still do, in game pixels (from one road to the next is 24). ↑ farther
+};
+// The keyframes as numbers, measured from the owner's pictures: the light in each, in beacon radii (1 = the edge of the black disc)
+const FLASH_CORE= [0.55,0.55,0.60,0.65,0.70,0.75,0.85,1.00,1.60,2.20,2.40], // solid white out to here
+      FLASH_REACH=[0.70,1.05,1.30,1.40,1.80,1.95,2.25,2.95,4.70,5.10,5.40], // faded out by here (the points of the star)
+      FLASH_HALO= [0,   0,   0,   0,   0,   0,   0,   0.05,0.14,0.22,0.50], // the wide soft glow round it at the peak
+      FLASH_SWIRL=[1,   1,   1,   0.95,0.90,0.75,0.45,0.12,0,   0,   0   ]; // how much of the swirl still shows through
+const FLASH_STAR=12,FLASH_RAYS=50;     // points of the star, and the fine rays between them (also counted from the pictures)
+const flashRay=Array.from({length:FLASH_RAYS},(_,i)=>{const h=v=>{v=Math.sin(v*127.1)*43758.5453;return v-Math.floor(v);};return [(i+0.5*(h(i+1)-0.5))*2*Math.PI/FLASH_RAYS,0.80+0.24*h(i+51),0.022+0.016*h(i+101)];}); // each: direction, length, half its width
+const flashOf=(T,k)=>{const i=Math.max(0,Math.min(9,Math.floor(k))),u=Math.max(0,Math.min(1,k-i));return T[i]+(T[i+1]-T[i])*u;}; // a number between two keyframes
+let flashes=[],flashReds=[];           // this frame's lit beacons [x,y,keyframe,size], and the red enemies drawn, for the light to fall on
+function flashKey(i){ // which keyframe (0-10, and between) enemy i is at; -1 to 0: just coming on or going off; null: dark
+  const E=Math.max(0.1,WHITE_FLASH.WHITE_FLASH_EVERY_SECONDS),t=((animT/1000/E+(i+1)*0.618034)%1)*E/Math.max(0.05,WHITE_FLASH.WHITE_FLASH_LASTS_SECONDS)*23;
+  return t>=23?null:t<=11?t-1:t<12?10:22-t;} // up through 0..10, one step at the peak, and back
+function flashNote(i,X,Y,size,angle){ // drawEnemies: white enemy i is centered here
+  if(!WHITE_FLASH_ON||!blindLive)return;const k=flashKey(i);if(k===null)return;
+  const q=size/6000,dx=(blindLive.disc[0]-3000)*q,dy=(blindLive.disc[1]-3000)*q,C=Math.cos(angle),S=Math.sin(angle);
+  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle]);}
+const flashPower=k=>k<=2?0:Math.pow((k-2)/8,1.6); // how much light it throws on other things
+function flashDraw(){ // the light itself, over the enemies, the buildings and the alien
+  if(flashReds.length){for(const [spr,X,Y,W,turn] of flashReds)flashLit(spr,X,Y,W,turn);}
+  const F=WHITE_FLASH,al=Math.max(0,Math.min(1,F.WHITE_FLASH_BRIGHTNESS));
+  for(const [x,y,k,size,X,Y,angle] of flashes){
+    const on=k<0?1+k:1,u=blindLive.disc[2]/6000*size,z=u*(1+(F.WHITE_FLASH_SIZE-1)*Math.max(0,Math.min(1,k/8))),c=flashOf(FLASH_CORE,k)*z*on,R=flashOf(FLASH_REACH,k)*z*on,h=flashOf(FLASH_HALO,k);
+    if(R<0.3)continue;
+    const grad=(r,stops)=>{const g=fx.createRadialGradient(x,y,0,x,y,r);for(const [o,a] of stops)g.addColorStop(Math.max(0,Math.min(1,o)),`rgba(255,255,255,${(a*al).toFixed(3)})`);return g;};
+    fx.save();
+    if(h>0){const r=7.4*z;fx.fillStyle=grad(r,[[0,h],[0.35,h*0.9],[0.6,h*0.42],[0.8,h*0.12],[1,0]]);fx.beginPath();fx.arc(x,y,r,0,7);fx.fill();}
+    const e=c/R; // the body of the light: solid, then a soft slope
+    fx.fillStyle=grad(R*0.92,[[0,1],[e,0.97],[e+(1-e)*0.3,0.55],[e+(1-e)*0.6,0.18],[1,0]]);fx.beginPath();fx.arc(x,y,R*0.92,0,7);fx.fill();
+    if(k>0){const w=Math.min(1,k); // the star, twice (wide and faint, narrow and bright: its edges look soft), then the fine rays
+      for(const [out,inn,a] of [[1,1.25,0.42],[0.94,0.95,0.42]]){fx.fillStyle=grad(R*1.04,[[0,a*w],[e,a*w],[e+(1-e)*0.45,a*0.55*w],[e+(1-e)*0.75,a*0.16*w],[1,0]]);fx.beginPath();
+        for(let i=0;i<FLASH_STAR*2;i++){const t=i*Math.PI/FLASH_STAR+0.13,q=(i&1)?Math.max(c*inn,R*0.42*inn):R*1.04*out;fx.lineTo(x+q*Math.cos(t),y+q*Math.sin(t));}fx.closePath();fx.fill();}
+      fx.fillStyle=grad(R*1.02,[[0,0.5*w],[e*0.9,0.5*w],[e+(1-e)*0.35,0.34*w],[e+(1-e)*0.7,0.12*w],[1,0]]);fx.beginPath();
+      for(const [t,l,hw] of flashRay){const q=R*l,b=c*0.5;fx.moveTo(x+b*Math.cos(t-hw*2),y+b*Math.sin(t-hw*2));fx.lineTo(x+q*Math.cos(t-hw*0.35),y+q*Math.sin(t-hw*0.35));fx.lineTo(x+q*Math.cos(t+hw*0.35),y+q*Math.sin(t+hw*0.35));fx.lineTo(x+b*Math.cos(t+hw*2),y+b*Math.sin(t+hw*2));fx.closePath();}
+      fx.fill();}
+    fx.restore();
+    const sw=flashOf(FLASH_SWIRL,k);if(sw>0.01)blindBeaconDraw(X,Y,size,angle,sw);} // the swirl, still turning, over the light until that drowns it
+}
+function flashBuildings(){ // the sides of the buildings that face a flash
+  const P=Math.max(0,Math.min(1,WHITE_FLASH.WHITE_FLASH_LIGHTS_THINGS)),R=WHITE_FLASH.WHITE_FLASH_LIGHT_REACH*FXS;if(!flashes.length||P<=0||R<=0||!boardUp()||warpFrameNow()>=0)return;
+  const v=m.vram,B=14*FXS;
+  for(const f of flashes){const pw=flashPower(f[2])*P*0.42;if(pw<0.01)continue;
+    const g=fx.createRadialGradient(f[0],f[1],0,f[0],f[1],R);g.addColorStop(0,`rgba(255,255,255,${pw.toFixed(3)})`);g.addColorStop(0.3,`rgba(255,255,255,${(pw*0.75).toFixed(3)})`);g.addColorStop(0.65,`rgba(255,255,255,${(pw*0.25).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
+    fx.fillStyle=g;
+    for(let a=4;a<29;a+=3)for(let b=3;b<30;b+=3){const x=(b*8-7)*FXS,y=(a*8+1)*FXS;if(x>f[0]+R||x+B<f[0]-R||y>f[1]+R||y+B<f[1]-R)continue;
+      const t=v[a*32+b];if(t<0x80||v[a*32+b+1]!==t+1)continue; // no building there (now)
+      for(const w of [0.5,1,1.6,2.3,3.1,4,5]){const d=w*FXS; // thin bands, one over another: brightest along the edge itself, gone a third of the way in
+        if(f[0]<x)fx.fillRect(x,y,d,B);else if(f[0]>x+B)fx.fillRect(x+B-d,y,d,B);
+        if(f[1]<y)fx.fillRect(x,y,B,d);else if(f[1]>y+B)fx.fillRect(x,y+B-d,B,d);}}}
+}
+const flashC=document.createElement('canvas'),flashG=flashC.getContext('2d');
+function flashLit(spr,X,Y,W,turn){ // something drawn from picture spr, its top left corner at X,Y (W: shown this wide; turn: turned by this): its side toward each flash brightens
+  const P=Math.max(0,Math.min(1,WHITE_FLASH.WHITE_FLASH_LIGHTS_THINGS)),R=WHITE_FLASH.WHITE_FLASH_LIGHT_REACH*FXS;if(!flashes.length||P<=0||R<=0)return;
+  const w=spr.width,h=spr.height,s=W?W/w:1,cx=X+w*s/2,cy=Y+h*s/2;
+  for(const f of flashes){let dx=f[0]-cx,dy=f[1]-cy;const D=Math.hypot(dx,dy);if(D>=R||D<1)continue;
+    const a=Math.min(1,flashPower(f[2])*P*1.15*Math.pow(1-D/R,0.8));if(a<0.03)continue;
+    dx/=D;dy/=D;if(turn){const C=Math.cos(-turn),S=Math.sin(-turn);[dx,dy]=[dx*C-dy*S,dx*S+dy*C];}
+    if(flashC.width!==w||flashC.height!==h){flashC.width=w;flashC.height=h;}
+    const G=flashG,q=Math.min(w,h)/2;G.globalCompositeOperation='copy';G.drawImage(spr,0,0);G.globalCompositeOperation='source-in'; // only where the picture is
+    const g=G.createLinearGradient(w/2+dx*q,h/2+dy*q,w/2-dx*q*0.7,h/2-dy*q*0.7);g.addColorStop(0,`rgba(255,255,255,${a.toFixed(3)})`);g.addColorStop(0.45,`rgba(255,255,255,${(a*0.5).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
+    G.fillStyle=g;G.fillRect(0,0,w,h);
+    if(turn){fx.save();fx.translate(cx,cy);fx.rotate(turn);fx.drawImage(flashC,-w*s/2,-h*s/2,w*s,h*s);fx.restore();}else fx.drawImage(flashC,X,Y,w*s,h*s);}
+}
+TUNERS.flash={title:'White enemy flash',obj:WHITE_FLASH,block:'WHITE_FLASH',prefix:'WHITE_FLASH_',
+  ranges:{WHITE_FLASH_EVERY_SECONDS:[0.3,10,0.1],WHITE_FLASH_LASTS_SECONDS:[0.1,4,0.05],WHITE_FLASH_SIZE:[0.3,3,0.05],WHITE_FLASH_BRIGHTNESS:[0,1,0.05],WHITE_FLASH_LIGHTS_THINGS:[0,1,0.05],WHITE_FLASH_LIGHT_REACH:[0,100,1]}};
+// ================================================ end of WHITE FLASH ========================================================
 var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
 if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
   blindLive={disc:[n('cx'),n('cy'),n('r'),c.getAttribute('fill')],swirl:new Path2D(p.getAttribute('d')),color:p.getAttribute('fill')};enemySpr=null;}).catch(()=>{}); // (not found: the ready-made angles)
-function blindBeaconDraw(X,Y,size,angle){ // over a vehicle centered on X,Y (overlay pixels), size pixels across, turned by angle
+function blindBeaconDraw(X,Y,size,angle,swirl){ // swirl: v177, only the swirl, this strongly (0 to 1)
+  // over a vehicle centered on X,Y (overlay pixels), size pixels across, turned by angle
   const b=blindLive,k=size/6000;fx.save();fx.translate(X,Y);fx.rotate(angle);fx.scale(k,k);fx.translate(b.disc[0]-3000,b.disc[1]-3000);
-  fx.fillStyle=b.disc[3];fx.beginPath();fx.arc(0,0,b.disc[2],0,7);fx.fill();
+  if(swirl)fx.globalAlpha*=swirl;else{fx.fillStyle=b.disc[3];fx.beginPath();fx.arc(0,0,b.disc[2],0,7);fx.fill();}
   fx.rotate(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*2*Math.PI);fx.translate(-b.disc[0],-b.disc[1]);fx.fillStyle=b.color;fx.fill(b.swirl,'evenodd');fx.restore();}
 if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the beacon, one picture (it is turned, not swapped)
   im.onload=()=>{enemyBlindOK=true;enemySpr=null;};im.src=BLIND_BEACON_SVG;} // loaded: the patrol pictures are made again, now with it. (Missing: the plain vehicle)
