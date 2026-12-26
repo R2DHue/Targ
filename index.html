@@ -58,7 +58,7 @@ html,body{margin:0;height:100%;height:100dvh;-webkit-text-size-adjust:100%;backg
    no light behind it (dark, a hint of its color). --ml: the lights' size; --ml-gap: the space between them.
    v181: they stand in a column centered ABOVE the button (they were a row under it); --ml-lift: the space between the lowest one and the button.
    They go out from the top down, like a gauge emptying. */
-:root{--ml:9px;--ml-gap:10px;--ml-lift:14px} /* ↑ larger, ↑ farther apart, ↑ higher above the button */
+:root{--ml:9px;--ml-gap:10px;--ml-lift:19px} /* ↑ larger, ↑ farther apart, ↑ higher above the button */
 #minePips{position:absolute;left:50%;bottom:calc(100% + var(--ml-lift));transform:translateX(-50%);display:flex;flex-direction:column-reverse;gap:var(--ml-gap);pointer-events:none}
 #minePips i{display:block;width:var(--ml);height:var(--ml);border-radius:50%;--c:#ff5f57;--rim:#e0443e;--deep:#a3231d;
   background:radial-gradient(ellipse 58% 34% at 50% 24%,rgba(255,255,255,.9),rgba(255,255,255,0) 100%),
@@ -932,7 +932,7 @@ const SKID_FADE_S=0.1; // seconds of fade-out at the end of SKID_MAX_S. ↑ BIGG
 // The file is 6.55 s, 24-bit stereo; it starts quietly (about -35 dB for its first 1.75 s) and ends while still sounding (about -23 dB),
 // so its loop is closed with a crossfade: its last LOCOMOTION_SEAM_S are blended into its start once, when it is first used.
 const LOCOMOTION_SOUND_ON=true;        // false: the game's own tone-generator music, exactly as before v142
-const LOCOMOTION_GAIN=4.0;             // volume. 1.0 = the file as it is. ↑ louder (it peaks at -0.1 dBFS; above about 1.0 its loudest moments are limited)
+const LOCOMOTION_GAIN=1.5;             // volume. 1.0 = the file as it is. ↑ louder, but it buzzes: the file already peaks at full scale, so more only squashes it (v182: was 4.0, with a third of the sound distortion). Keep it under 2
 const LOCOMOTION_REF_NOTES_PER_S=4.7;  // the note rate at which the file plays at its own tempo (4.7 = cruising speed). ↓ SMALLER = faster at every speed. ↑ slower
 const LOCOMOTION_KEEP_PITCH=true;      // true: faster or slower without changing pitch. false: like a record or an engine - faster is also higher
 const LOCOMOTION_RATE_MIN=0.5;         // the slowest tempo, as a multiple of the file's own. ↓ allows slower
@@ -4145,6 +4145,7 @@ const BLIND_BEACON_SVG='svg/blind_beacon_large.svg'; // the beacon picture, in t
                                        //   The smaller one it replaces: 'svg/blind_beacon.svg', with BLIND_BEACON_CENTER=[3023.77,2765.28]
 const BLIND_BEACON_CENTER=[3004.71,2839.87];   // the point it turns around, in that space
 const BLIND_BEACON_TURNS_PER_SECOND=2.25; // full turns a second (the owner's frames, 6 degrees each at 60 a second, = 1). ↑ a faster swirl; negative = turns the other way
+const BLIND_BEACON_COLOR='#CDFDFF';     // v182: the swirl's color (it was #5FE0FF). '' = the color in the SVG. (Used with BLIND_BEACON_LIVE)
 const BLIND_BEACON_LIVE=true;          // v176: true = the disc and swirl are drawn from their curves, at the exact angle, on every frame the screen shows: fluid at any
                                        //   speed, however slow. false = as before: one of BLIND_BEACON_STEPS ready-made angles (a slow swirl then moves in visible steps)
 const BLIND_BEACON_STEPS=90;           // only with BLIND_BEACON_LIVE=false: how many angles a turn is drawn at (60 = 6 degrees apart). ↑ smoother, ↓ less memory
@@ -4349,7 +4350,7 @@ TUNERS.flash={title:'White enemy flash',obj:WHITE_FLASH,block:'WHITE_FLASH',pref
 // ================================================ end of WHITE FLASH ========================================================
 var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
 if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
-  blindLive={disc:[n('cx'),n('cy'),n('r'),c.getAttribute('fill')],swirl:new Path2D(p.getAttribute('d')),color:p.getAttribute('fill')};enemySpr=null;}).catch(()=>{}); // (not found: the ready-made angles)
+  blindLive={disc:[n('cx'),n('cy'),n('r'),c.getAttribute('fill')],swirl:new Path2D(p.getAttribute('d')),color:BLIND_BEACON_COLOR||p.getAttribute('fill')};enemySpr=null;}).catch(()=>{}); // (not found: the ready-made angles)
 function blindBeaconDraw(X,Y,size,angle,swirl){ // swirl: v177, only the swirl, this strongly (0 to 1)
   // over a vehicle centered on X,Y (overlay pixels), size pixels across, turned by angle
   const b=blindLive,k=size/6000;fx.save();fx.translate(X,Y);fx.rotate(angle);fx.scale(k,k);fx.translate(b.disc[0]-3000,b.disc[1]-3000);
@@ -4375,7 +4376,8 @@ const LINGER_ENEMIES_LEFT=2;           // the grace period starts running once t
 const LINGER_GRACE_SECONDS=45;         // ... and lasts this long. ↑ more patience
 const LINGER_LEVEL_SECONDS=175;        // however many enemies are left, it is also over this long into the level. ↑ longer
 const EXTRA_FIRST_GAP_SECONDS=20;      // the first extra alien hatches as the grace period ends; the second this long after it ...
-const EXTRA_GAP_SHRINK=10.0;            // ... and every gap after that is this much of the one before: 14, 11.2, 9, 7.2 ... ↓ SMALLER = closes in faster
+const EXTRA_GAP_SHRINK=0.8;             // ... and every gap after that is this much of the one before: 20, 16, 12.8, 10.2 ... ↓ SMALLER = closes in faster. 1 = always the same gap.
+                                       //   Above 1 the gaps GROW, so the crowd never builds. (v182: every gap is counted from the last alien of ANY kind, the usual one included)
 const EXTRA_GAP_MIN_SECONDS=4;         // ... but never shorter than this
 const EXTRA_MAX_AT_ONCE=8;             // the most of them on the board together
 const EXTRA_HATCH_SECONDS=2.675;         // how long the building stirs before one comes out: your warning. ↑ longer
@@ -4386,7 +4388,7 @@ const EXTRA_ALIEN_LOTTERY=true;        // v180: true = killing one pays by the u
 const EXTRA_ALIEN_POINTS=100;          // ... this much (v179)
 let extras=[],extraEggs=[],extraClock=0,extraNext=-1,extraN=0; // extras: {x,y (center, screen game pixels), px,py (a step ago), dir 0 left 1 right 2 up 3 down, ...}; extraEggs: buildings about to hatch
 const extraDirs=[[-1,0],[1,0],[0,-1],[0,1]],extraLaneX=i=>12+24*i,extraLaneY=j=>28+24*j; // the centers of the 10 roads each way
-function extraRunStart(){extras=[];extraEggs=[];extraClock=0;extraNext=-1;extraN=0;} // a starbuggy starts on a board
+function extraRunStart(){extraSince=1e9;extraUsual=false;extras=[];extraEggs=[];extraClock=0;extraNext=-1;extraN=0;} // a starbuggy starts on a board
 function extraEgg(){ // pick a building and let it stir
   const [cx,cy]=mineCarCenter(),spots=[],busy=nestAt();
   for(let a=0;a<9;a++)for(let b=0;b<9;b++){const i=(4+3*a)*32+3+3*b,x=20+24*b,y=extraLaneY(a);if(i===busy||m.vram[i]<0x80||extraEggs.some(e=>e.i===i)||Math.hypot(x-cx,y-cy)<EXTRA_MIN_DISTANCE)continue;spots.push({i,x,y});}
@@ -4407,20 +4409,24 @@ function extraMove(z){ // one step of the game (1/60 s)
   for(const q of mines)if(!q.held&&mineTouchesSquare(q,z.x-4,z.y-4,null)){q.held=true;z.mine=q;z.stuck=Math.round(MINE_ALIEN_STUCK_SECONDS*60);if(au.has('mineStuck'))au.sample('mineStuck');dbg('extraStuck');return;}
   const u=Math.min(1,z.age/Math.max(1,ALIEN_RAMP_SECONDS*60)),ticks=ALIEN_START_TICKS_PER_MOVE+(ALIEN_TOP_TICKS_PER_MOVE-ALIEN_START_TICKS_PER_MOVE)*u;let go=2/Math.max(1,ticks)*160/60; // the usual alien's own pace, build-up included, as a smooth glide
   while(go>1e-6){const [dx,dy]=extraDirs[z.dir],along=dx?z.x-12:z.y-28,s=dx||dy,n=s>0?Math.floor(along/24+1e-6)+1:Math.ceil(along/24-1e-6)-1,room=Math.abs(n*24-along); // to the next crossing ahead
-    if(go<room){z.x+=dx*go;z.y+=dy*go;break;}
-    z.x+=dx*room;z.y+=dy*room;go-=room;extraTurn(z,Math.round((z.x-12)/24),Math.round((z.y-28)/24));}}
+    if(go<room-1e-4){z.x+=dx*go;z.y+=dy*go;break;} // v182: as good as there counts as there. At 6 ticks a move he takes exactly 27 steps from crossing to crossing, and a rounding error
+    //   of a millionth of a millionth of a pixel made him miss the turn - and the next, and the next, off the board and away
+    const i=Math.max(0,Math.min(9,Math.round((z.x+dx*room-12)/24))),j=Math.max(0,Math.min(9,Math.round((z.y+dy*room-28)/24)));z.x=extraLaneX(i);z.y=extraLaneY(j);go-=room;extraTurn(z,i,j);}} // exactly on the crossing, and never one that is not on the board
+const extraSane=z=>z.x>=11&&z.x<=229&&z.y>=27&&z.y<=245&&z.dir>=0&&z.dir<=3; // false (NaN included): not a place an alien can be
 function extraTick(){ // once per game step while the board is not held still
   if(!EXTRA_ALIENS_ON)return;
-  if(!started||!realGame||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()||!alive()){extras=[];extraEggs=[];}return;}
+  if(!started||!realGame||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()||!alive()){extraRunStart();levelPlay=0;}return;} // v182: the clock too, or it ticked once more on the next starbuggy's first frame
   if(m.ram[0xb1]===0){extraEggs=[];for(const z of extras){z.px=z.x;z.py=z.y;}return;} // the level is won: they stand still and are harmless
+  {const u=specOut()||nestAt()>=0;if(u&&!extraUsual)extraSince=0;else extraSince++;extraUsual=u;}
   // the clock
   if(extraNext<0){levelPlay++;if(m.ram[0xb1]<=LINGER_ENEMIES_LEFT)extraClock++;
     if(extraClock>=LINGER_GRACE_SECONDS*60||levelPlay>=LINGER_LEVEL_SECONDS*60){extraNext=0;dbg('linger','grace over');}}
   else if(extraNext>0)extraNext--;
-  if(extraNext===0){if(extras.length+extraEggs.length<EXTRA_MAX_AT_ONCE&&extraEgg())extraNext=Math.max(1,Math.round(60*Math.max(EXTRA_GAP_MIN_SECONDS,EXTRA_FIRST_GAP_SECONDS*Math.pow(EXTRA_GAP_SHRINK,extraN-1))));else extraNext=30;} // full, or nowhere far enough away: look again in half a second
+  if(extraNext===0){if(extraSince>=extraGap()&&extras.length+extraEggs.length<EXTRA_MAX_AT_ONCE&&extraEgg()){extraSince=0;extraNext=Math.max(1,Math.round(extraGap()));}else extraNext=15;} // too soon after another, full, or nowhere far enough away: look again in a moment
   for(let k=extraEggs.length-1;k>=0;k--){const e=extraEggs[k];if(--e.left>0)continue;extraEggs.splice(k,1);
     extras.push({x:e.x,y:e.y,px:e.x,py:e.y,dir:Math.random()<0.5?0:1,age:0,hits:0,hitT:-1e9,kx:0,ky:0,meterT0:0,regain:0,mine:null,stuck:0,cyclops:cyc.on&&cyc.ok&&Math.random()<CYCLOPS_CHANCE,flip:false,face:0,
       chase:Math.min(EXTRA_TOP_CHASE,EXTRA_START_CHASE+EXTRA_MORE_CHASE*(extraN-1))});dbg('extraHatch',extras.length+' out');}
+  extras=extras.filter(extraSane);
   for(const z of extras){extraMove(z);if(ALIEN_REGAIN_SECONDS>0&&z.hits>1&&++z.regain>=ALIEN_REGAIN_SECONDS*60){z.regain=0;const w=alienLit(z.hits)+1;while(z.hits>1&&alienLit(z.hits)<w)z.hits--;}} // left alone, he heals, as the usual one does
   if(m.ram[0x31]&&extraHit(228-m.ram[0x22],244-m.ram[0x23],Math.sign(m.ram[0x24]<128?m.ram[0x24]:m.ram[0x24]-256),Math.sign(m.ram[0x25]<128?m.ram[0x25]:m.ram[0x25]-256))){m.ram[0x1A]|=0xF0;m.ram[0x31]=0;} // the game's own missile: spent
 }
@@ -4434,6 +4440,9 @@ function extraDie(z){extras.splice(extras.indexOf(z),1);if(z.mine)z.mine.held=fa
   const k=EXTRA_ALIEN_LOTTERY?alienBonusPick():0,v=EXTRA_ALIEN_LOTTERY?ALIEN_BONUS_POINTS[k]:EXTRA_ALIEN_POINTS;
   if(v>0){const p=activeIdx();scoreCredit(p,v,'extra alien');alienBonus={v,k,x:z.x,y:z.y,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};}
   extraKill=true;dbg('extraKilled',extras.length+' left');}
+let extraSince=1e9,extraUsual=false; // v182: frames since an alien of any kind last began to hatch; is the usual one out or hatching?
+const extraGap=()=>60*Math.max(EXTRA_GAP_MIN_SECONDS,EXTRA_FIRST_GAP_SECONDS*Math.pow(EXTRA_GAP_SHRINK,Math.max(0,extraN-1))); // the gap now due, in frames
+if(EXTRA_ALIENS_ON)m.cpu.hooks[0x2AB3]=()=>{if(realGame&&extraN>0&&extraSince<extraGap()){m.ram[0x16]=0;return 'rts';}}; // the usual one is about to stir too soon after an extra: not yet (he tries again within seconds)
 let extraKill=false,levelPlay=0;       // extraKill: one died in this step - the scream and the hold follow, as for the usual alien (see step)
 function extraTouch(){ // does one of them touch the starbuggy? (their bodies, 8 x 8 as his is - never the legs, which are only drawn)
   if(!extras.length||m.ram[0xb1]===0)return false;const pc=m.mol&15;if(pc>=4||m.hideP||!alive()||!started)return false;const [cx,cy]=mineCarCenter();
@@ -4804,7 +4813,9 @@ const TEXT_SMALL_HEIGHT=0.70;            // how tall all text but the big 3D wor
 const TEXT_PLAYER_LINE_GAP=25;           // from the "1 PLAYER" line to the "2 PLAYERS" line, in game pixels. ↑ farther apart
 const TEXT_DEPTH=2.0;                  // how deep the big 3D words are, in their own blocks. 0 = flat. ↑ deeper
 const TEXT_BLINK_MS=1100, TEXT_BLINK_ON=0.7; // INSERT COIN / PRESS START: one blink takes this long; it is lit for this share of it (1 = never off)
-const TYPE_ROWS=22, TYPE_LEAN=4;         // rows in a letter; it steps right by one block every TYPE_LEAN rows. ↑ more upright
+const TYPE_LEAN=4;                       // the slant: a letter steps right by one block every this many rows. ↑ more upright
+const TYPE_ROWS=11;                      // NOT A SETTING: how many rows the letters below are drawn with. Any other number and no text can be drawn at all.
+                                         //   Taller or shorter text: TEXT_SMALL_HEIGHT, above.
 // Each letter: its rows from the top, split by /, # = a block. A *3 after a row repeats it 3 times.
 const TYPE_GLYPHS={};for(const e of `
 A=..#####/.######/##...##*4/#######*2/##...##*3 B=######./#######/##...##*3/######.*2/##...##*2/#######/######.
@@ -4965,7 +4976,10 @@ document.body.appendChild(hitFlashEl);
 const hitFlashOnF=()=>Math.max(1,Math.round(HIT_FLASH_FRAMES/Math.max(1,HIT_FLASH_COUNT))),hitFlashGapF=()=>HIT_FLASH_GAP_FRAMES>=0?HIT_FLASH_GAP_FRAMES:hitFlashOnF();
 const hitFlashTotal=()=>HIT_FLASH_FRAMES<=0?0:hitFlashOnF()*Math.max(1,HIT_FLASH_COUNT)+hitFlashGapF()*(Math.max(1,HIT_FLASH_COUNT)-1);
 function hitFlashShow(){const T=hitFlashTotal(),p=T-hitFlashLeft,on=hitFlashLeft>0&&(p%(hitFlashOnF()+hitFlashGapF()))<hitFlashOnF();if(on!==hitFlashOn){hitFlashOn=on;hitFlashEl.style.display=on?'block':'none';}}
-function loop(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
+// v182: whatever goes wrong inside a frame, the next one is always asked for. Before, one error ended the game's picture for good while its sounds looped on.
+let loopFaults=0;
+function loop(t){try{loopBody(t);}catch(e){if(loopFaults++<20)console.error(e);acc=0;extras=extras.filter(extraSane);requestAnimationFrame(loop);}}
+function loopBody(t){sndDbgUpdate(t);acc+=Math.min(100,t-last);last=t;
   if(!paused)while(acc>=1000/60){step();if(hitFlashLeft>0&&!hitFlashNew)hitFlashLeft--;hitFlashNew=false;if(warpPreview>=0&&++warpPreview>=HY_DUR)warpPreview=warpLoop?0:-1;acc-=1000/60;} else acc=0; // warpPreview: the ?tune panel's preview runs on the game's clock
   m.extra=ghosts.map(g=>[g.code,g.x,g.y,g.col,g.art]);
   m.hiEnemies=enemiesReady();m.hiCar=carReady();m.hiSpec=specReady();
@@ -5016,12 +5030,15 @@ const BRAKE_STEER_WAIT_MS=160;         // a finger resting on the ball, off cent
 const BRAKE_SLIDE=0.0425;               // ... or as soon as it has slid this far (1 = the width of the stick). ↓ sooner
 const BRAKE_LIGHTS=true;               // red brake lights on the back of the starbuggy while it is held
 const BRAKE_LIGHT_SIZE=1.275;          // ↑ bigger lights and glow
+const BRAKE_LIGHT_BLINK_MS=1000;       // v182: the brake lights blink while it is held: one blink, on and off, takes this long. ↑ slower. 0 = steadily on
+const BRAKE_LIGHT_BLINK_ON=0.5;        // ... and they are lit for this share of it, starting lit
 const BRAKE_SOUND=true;                // a short tire chirp as it stops
 const BRAKE_SOUND_FROM_S=0;          // where in sounds/starbuggy_reverse.wav (its squeal) the chirp starts
 const BRAKE_SOUND_SECONDS=0.35,BRAKE_SOUND_TOP_SECONDS=0.8; // how long it lasts: braking from a crawl ... and from top speed
 const BRAKE_SKID_PIXELS=8;            // v173: how far it skids before it stops, braking from top speed (a block is 24 pixels). Slower = much less, as with a
                                        //   real car: half the speed, a quarter of the skid. ↑ longer, 0 = stops dead at any speed (v172)
 let brakeSkid=0,brakeSkidAll=0,brakeSkidTicks=2; // the skid: pixels still to go, pixels in all, ticks per pixel when it began
+let brakeAt=0; // when the brake went on (animation time)
 let brakeOn=false,brakeFlip=null,brakeQuiet=0,brakeTapAt=-1e9,brakeFinger=null; // brakeFlip: driving off backward, held until the game has turned it round
 const BRAKE_TICKS=[10,9,8,6,5,4,4,3,3,3,2,2,2,2,2]; // the game's own speed steps (ticks per pixel)
 const brakeCan=()=>BRAKE_ON&&started&&alive()&&!deathScreen&&!(frozen&&frozen.type!=='hold');
@@ -5032,7 +5049,7 @@ function brakeToggle(){
   if(brakeOn){brakeOn=false;brakeLook();feedDir();return;}
   const moving=!brakeFlip&&(performance.now()-brakeMovedAt<200);
   const T=Math.max(2,m.ram[0x20]&63),hard=(2/T)**2;brakeSkidTicks=T;brakeSkid=brakeSkidAll=moving?Math.round(BRAKE_SKID_PIXELS*hard):0; // hard: 1 = from top speed
-  brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');
+  brakeAt=animT;brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');
   if(BRAKE_SOUND&&moving&&au.has('skid')){const v=au.sample('skid',null,-BRAKE_SOUND_FROM_S);if(v)setTimeout(()=>au.stop(v,0.15),Math.max(0,BRAKE_SOUND_SECONDS+(BRAKE_SOUND_TOP_SECONDS-BRAKE_SOUND_SECONDS)*hard-0.15)*1000);}
 }
 function brakePush(d){ // the stick was pushed while the starbuggy is held: let it go
@@ -5070,7 +5087,7 @@ function brakeHoldsStick(e){ // true: this finger is (still) tapping the ball, n
   return true;
 }
 function brakeLights(X,Y,pc){ // X,Y: the top left corner of the starbuggy's picture, in overlay pixels
-  if(!brakeOn||!BRAKE_LIGHTS)return;
+  if(!brakeOn||!BRAKE_LIGHTS)return;if(BRAKE_LIGHT_BLINK_MS>0&&((animT-brakeAt)/BRAKE_LIGHT_BLINK_MS)%1>=BRAKE_LIGHT_BLINK_ON)return;
   const S=8*FXS,b=[[0,1],[0,-1],[-1,0],[1,0]][pc],cx=X+S/2+b[0]*S*0.46,cy=Y+S/2+b[1]*S*0.46,k=FXS*BRAKE_LIGHT_SIZE; // b: toward its back
   fx.save();
   for(const q of [-1,1]){const x=cx+(b[0]?0:q*S*0.3),y=cy+(b[1]?0:q*S*0.3),g=fx.createRadialGradient(x,y,0,x,y,2.6*k);
