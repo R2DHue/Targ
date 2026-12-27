@@ -2145,6 +2145,7 @@ function drawFx(){
   drawFrame();drawBuildings();drawNest();extraNests();
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
+  drawHuman();
   flashes=[];flashReds=[];if(m.hiEnemies)drawEnemies();
   if(WHITE_FLASH_ON||RED_FLASH_ON)flashBuildings(); // v177: the buildings' sides catch the white enemies' light
   if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar)));extraDraw(); /* v179 */ // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
@@ -4625,6 +4626,105 @@ function blindBeaconDraw(X,Y,size,angle,swirl){ // swirl: v177, only the swirl, 
   fx.rotate(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*2*Math.PI);fx.translate(-b.disc[0],-b.disc[1]);fx.fillStyle=b.color;fx.fill(b.swirl,'evenodd');fx.restore();}
 if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the beacon, one picture (it is turned, not swapped)
   im.onload=()=>{enemyBlindOK=true;enemySpr=null;};im.src=BLIND_BEACON_SVG;} // loaded: the patrol pictures are made again, now with it. (Missing: the plain vehicle)
+// ==================== v198: HUMANS - the infant ====================
+// Self-contained. Outside this block: humanTick() and humanRunStart() in step(), drawHuman() in drawFx(), and one line in extraMove() (an extra alien turning back).
+// An infant appears on a horizontal road, at a random time and place, and crawls slowly along it. Drive into him and he hops aboard: a prize, drawn at random.
+// Your missiles pass over him. Nothing on the board can hurt him: every enemy and alien that comes upon him turns back, and he turns back from a mine.
+// Clear the level while he is out and he is forfeited, and his prize with him. Left alone long enough, he flashes and is gone.
+const HUMANS_ON=true;                      // false = no humans at all
+const HUMAN_FIRST_MIN_SECONDS=8, HUMAN_FIRST_MAX_SECONDS=30; // the first one comes this long after a starbuggy starts, somewhere in between. ↑ later
+const HUMAN_NEXT_MIN_SECONDS=25, HUMAN_NEXT_MAX_SECONDS=60;  // ... and the next one this long after the last was rescued or left. ↑ rarer
+const HUMAN_STAY_SECONDS=22;               // how long he stays. ↑ longer
+const HUMAN_WARN_SECONDS=5, HUMAN_WARN_FLASHES=7; // before he goes, his outline flashes this long, this many times
+const HUMAN_FADE_SECONDS=0.7;              // then he fades away over this long (a stork is planned)
+const HUMAN_WARN_COLOR='#FFFFFF';
+const HUMAN_PRIZES       =[1000,2000,3000,5000,10000]; // what rescuing him can be worth
+const HUMAN_PRIZE_CHANCES=[  45,  27,  16,   9,    3]; // ... and how often each, in percent (they are shares: they need not add up to 100). ↑ more often
+const HUMAN_POINTS_HOLD_SECONDS=1.2;       // how long the points stay where he was before they fly up to your score
+const HUMAN_MIN_DISTANCE=72;               // he never appears closer to the starbuggy than this, in game pixels (the board is 240 wide)
+const HUMAN_PICKUP_REACH=2;                // he is aboard this many game pixels before the starbuggy would touch him. ↑ sooner
+const HUMAN_HOP_SECONDS=0.28, HUMAN_HOP_HEIGHT=9; // his hop into the starbuggy: how long, and how high in game pixels
+const HUMAN_RESCUE_SOUND='pillTake';       // for now the pill's pickup sound. '' = silent
+const HUMAN_ENEMY_KEEPS_OFF=8;             // enemies turn back this many game pixels short of him, or more (they decide once per tile, 8 pixels). ↑ farther
+const HUMAN_ALIEN_KEEPS_OFF=14;            // the same for the aliens, who are bigger
+const HUMAN_TURN_BACK_CHANCE=0.06;         // at each pause between crawls: how likely he is to turn around for no reason. 0 = never
+const INFANT_PIXEL=0.5;                    // one pixel of his picture, in game pixels: 0.5 makes him 12 long and 7 high (a road is 10 wide). ↑ bigger
+const INFANT_CRAWL_SPEED=1;                // 1 = as drawn: 20 pictures and 5 pictures' rest per stride, 2.5 game pixels a second. ↑ faster; his hands and knees keep their grip on the road
+const INFANT_FAR_SLEEVE='#E8C8F4';         // his far arm and leg (as drawn they were #4389BD, which sank into the blue road)
+const INFANT_FAR_SKIN='#FBC6B0';           // ... and that hand and foot
+const INFANT_COLORS={a:'#FFE0CC',b:'#FBC6B0',c:'#F5B3A2',d:'#E99C90',e:INFANT_FAR_SKIN,f:'#F08F91',g:'#382B32',h:'#FFF8E8',i:'#B8E7FC',j:'#8FD3F4',k:'#6FB8E8',l:'#4A90C2',m:INFANT_FAR_SLEEVE};
+// His pictures, as drawn by the owner: 28 x 15 pixels, facing left. A letter is a pixel's color (above), '.' is empty, '/' ends a row. The head and back are the same in all 16.
+const INFANT_TOP='/......aaaaa/.....aaaaaaab/....aaaaaaaacb/....aaaaaaaacb/....aagaaaaacb/....aagaaaabdb/...bafaaaaaacbiiiiiiii/....bbaaaaaacbijjjjjjjji/.....bbbbbbbbhjjjjjjjjjj';
+const INFANT_LIMBS=[
+  '.......mmmiijjjjjjliijjk/.....mmm...iijjjjlijjkjk/...mmm....aabbkklijjjkee/..ee......bbbdllllihabee/..ee..............khbd',
+  '.......mmmiijjjjjjliijjk/.....mmm..iijjjjjlijjkjk/...mmm...aabbjkklijjjkee/..ee.....bbbdlllllihabee/..ee..............khbd',
+  '.......mmmiijjjjjliijjjk/.....mmm..iijjjjlijjkjjk/....mm...aabbjklijjjkmmee/...ee....bbbdllllihabmmee/...ee............khbd',
+  '.......mmmiijjjjjliijjjk/.....mmm.iijjjjjlijjkjjk/....mm..aabbjjklijjjkmmee/...ee...bbbd.llllihabmmee/...ee............khbd',
+  '.......mmmiijjjjliijjjjk/......mm.iijjjjlijjkjjjk/.....mm.aabbjjlijjjkmmmmee/....ee..bbbd.lllihabmmmmee/....ee..........khbd',
+  '.......mmmiijjjjliijjjjk/......mm.iijjjjlijjkjjjk/.....mmaabb.jjlijjjkmmmmee/....ee.bbbd..lllihabmmmmee/....ee..........khbd',
+  '........mmiijjjliijjjjjk/.......mmiijjjlijjkjjjjk/......maabb.jlijjjkkmmmmmee/.....eebbbd..llihabllmmmmee/.....ee........khbd',
+  '........mmiijjjliijjjjjk/.......mmiijjjlijjkjjjjk/......mmijk.jlijjjkkmmmmmee/.....eeaabb..llihabllmmmmee/.....eebbbd....khbd',
+  '........mmiijjjliijjjjjk/.......mmiijjjlijjkjjjjk/.....eemijk.jlijjjkkmmmmmee/.....eeaabb..llihabllmmmmee/.......bbbd....khbd',
+  '.......mmmiijjjliijjjjjk/......mm.iijjjlijjkjjjjk/....eem.ijk.jlijjjkkmmmmmee/....ee.aabb..llihabllmmmmee/.......bbbd....khbd',
+  '.......mmmiijjjjliijjjjk/......mm.iijjjjlijjkjjjk/....eem..ijjjjlijjjkmmmmee/....ee..aabb.lllihabmmmmee/........bbbd....khbd',
+  '.......mmmiijjjjliijjjjk/.....mmm.iijjjjlijjkjjjk/...eem...ijjjjlijjjkmmmmee/...ee...aabb.lllihabmmmmee/........bbbd....khbd',
+  '.......mmmiijjjjjliijjjk/.....mmm..iijjjjlijjkjjk/...eem....ijkjklijjjkmmee/...ee....aabbllllihabmmee/.........bbbd....khbd',
+  '.......mmmiijjjjjliijjjk/.....mmm..iijjjjlijjkjjk/..eemm....ijkjklijjjkmmee/..ee.....aabbllllihabmmee/.........bbbd....khbd',
+  '.......mmmiijjjjjjliijjk/.....mmm...iijjjjlijjkjk/..eemm.....ijkkklijjjkee/..ee......aabbllllihabee/..........bbbd....khbd',
+  '.......mmmiijjjjjjliijjk/.....mmm...iijjjjlijjkjk/...mmm.....ijkkklijjjkee/..ee......aabbllllihabee/..ee......bbbd....khbd'];
+const INFANT_LOOP=[0,1,2,3,4,5,6,7,7,7,7,7,8,9,10,11,12,13,14,15,15,15,15,15];   // the loop, 20 a second: a stride (8), a rest (4), the other stride (8), a rest (4)
+const INFANT_STEPS=[2,4,6,14,16,18];       // the pictures at which he moves ahead one pixel of his picture
+let human=null,humanDue=-1,humanHop=null;  // human: {x, y (his center, game pixels), dir (-1 left, 1 right), t (pictures so far), age (game steps), gone}
+const humanSoon=(a,b)=>Math.round((a+Math.random()*(b-a))*60);
+function humanRunStart(){human=null;humanHop=null;humanDue=humanSoon(HUMAN_FIRST_MIN_SECONDS,HUMAN_FIRST_MAX_SECONDS);}
+const humanLong=()=>12*INFANT_PIXEL,humanTall=()=>7*INFANT_PIXEL; // half his length and height
+function humanSpot(){ // open road on one of the ten horizontal roads, away from the starbuggy, the enemies, the aliens and the mines
+  const [cx,cy]=mineCarCenter(),near=mineEnemies().map(e=>[e.x+4,e.y+4]),v=m.vram,L=[];if(specOut()&&specPos)near.push([specPos.x-4,specPos.y+4]);
+  for(const z of extras)near.push([z.x,z.y]);for(const q of mines)near.push([q.x,q.y]);if(pill)near.push([pill.x,pill.y]);
+  for(let j=0;j<10;j++)for(let c=4;c<=27;c++){const x=8*c-4,y=28+24*j,a=(3+3*j)*32+c;if(v[a]!==0x20||v[a-1]!==0x20||v[a+1]!==0x20)continue;
+    if(Math.hypot(x-cx,y-cy)<HUMAN_MIN_DISTANCE||near.some(([ex,ey])=>Math.hypot(ex-x,ey-y)<32))continue;L.push([x,y]);}
+  return L.length?L[Math.floor(Math.random()*L.length)]:null;}
+function humanPrize(){let q=Math.random()*HUMAN_PRIZE_CHANCES.reduce((a,b)=>a+b,0);for(let k=0;k<HUMAN_PRIZES.length;k++){q-=HUMAN_PRIZE_CHANCES[k];if(q<0)return HUMAN_PRIZES[k];}return HUMAN_PRIZES[0];}
+function humanTick(){ // once per game step while the board is not held still
+  if(!HUMANS_ON||!realGame||!started||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()){human=null;humanHop=null;}return;}
+  if(m.ram[0xb1]===0){if(human&&!human.lost){human.lost=true;dbg('humanLost','level cleared');}return;} // forfeited: he stays put until the board goes
+  if(!human){if(humanDue>=0&&--humanDue<=0){const q=humanSpot();if(q){human={x:q[0],y:q[1],dir:Math.random()<0.5?-1:1,t:0,age:0,gone:0,t0:animT};humanDue=-1;dbg('humanAppears',q.join());}else humanDue=30;}return;}
+  const h=human,[cx,cy]=mineCarCenter(),rx=humanLong()+4+HUMAN_PICKUP_REACH,ry=humanTall()+4+HUMAN_PICKUP_REACH;h.age++;
+  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const v=humanPrize(),p=activeIdx();scoreCredit(p,v,'human');pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
+    if(HUMAN_RESCUE_SOUND&&au.has(HUMAN_RESCUE_SOUND))au.sample(HUMAN_RESCUE_SOUND);humanHop={h,t0:animT};human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanRescued','+'+v);return;}
+  if(h.age>=HUMAN_STAY_SECONDS*60){if(++h.gone>=HUMAN_FADE_SECONDS*60){human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanLeaves');}return;}
+  if(mineEnemies().some(e=>{const d=(e.x+4-h.x)*h.dir;return Math.abs(e.y+4-h.y)<humanTall()+5&&d>0&&d<humanLong()+7;}))return; // somebody is right in front of him: he waits
+  const f0=Math.floor(h.t);h.t+=INFANT_CRAWL_SPEED*20/60;
+  for(let f=f0+1;f<=Math.floor(h.t);f++){const k=f%24;if(INFANT_STEPS.includes(k))h.x+=h.dir*INFANT_PIXEL;
+    if(k===8||k===20){const ahead=o=>{const d=(o.x-h.x)*h.dir;return Math.abs(o.y-h.y)<10&&d>0&&d<humanLong()+14;}; // a rest: does he go on this way?
+      if(h.x+h.dir*(humanLong()+4)<8||h.x+h.dir*(humanLong()+4)>232||mines.some(ahead)||Math.random()<HUMAN_TURN_BACK_CHANCE)h.dir=-h.dir;}}}
+function humanAhead(x,y,dx,dy,off){ // is he on the road just ahead of something at x, y that is heading dx, dy?
+  if(!human)return false;const ax=human.x-x,ay=human.y-y,along=ax*dx+ay*dy,side=Math.abs(ax*dy)+Math.abs(ay*dx);
+  return along>0&&along<=(dx?humanLong():humanTall())+4+off+8&&side<(dx?humanTall():humanLong())+5;}
+{const H=m.cpu.hooks,was=H[0x28B0],D=[[0,-1],[0,1],[1,0],[-1,0]]; // about to look ahead at a tile, whoever it is: turn back ($28C1) if a human is there. D: headings up, down, right, left
+  H[0x28B0]=c=>{if(human&&HUMANS_ON){const [dx,dy]=D[(m.ram[0x0C]>>3)&3];
+      if(redIsAlien()){if(specPos&&humanAhead(specPos.x-4,specPos.y+4,dx,dy,HUMAN_ALIEN_KEEPS_OFF)){dbg('humanTurns','alien');return 0x28C1;}}
+      else{const i=redIdx();if(i>=0){const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,q=a&31;
+        if(humanAhead(dx?q*8:q*8-4,dx?r*8+4:r*8+8,dx,dy,HUMAN_ENEMY_KEEPS_OFF)){dbg('humanTurns','enemy '+i);return 0x28C1;}}}}
+    return was?was(c):undefined;};}
+const infantCache=new Map();
+function infantPicture(k,dir,white){ // picture k at the overlay's own resolution, every pixel of it a clean block; white: only his shape and a rim around it, for the warning
+  const u=INFANT_PIXEL*FXS,key=k+','+dir+','+(white?1:0)+','+u;let c=infantCache.get(key);if(c)return c;if(infantCache.size>200)infantCache.clear();
+  c=document.createElement('canvas');const o=Math.ceil(u*2);c.width=Math.round(28*u)+2*o;c.height=Math.round(15*u)+2*o;c.pad=o;const g=c.getContext('2d');
+  (INFANT_TOP+'/'+INFANT_LIMBS[k]).split('/').forEach((row,y)=>{for(let x=0;x<row.length;x++){if(row[x]==='.')continue;const X=dir<0?x:27-x,x0=Math.round(X*u),x1=Math.round((X+1)*u),y0=Math.round(y*u),y1=Math.round((y+1)*u),e=white?Math.max(1,Math.round(u)):0;
+    g.fillStyle=white?HUMAN_WARN_COLOR:INFANT_COLORS[row[x]];g.fillRect(o+x0-e,o+y0-e,x1-x0+2*e,y1-y0+2*e);}});
+  infantCache.set(key,c);return c;}
+function drawInfant(h,x,y,size,alpha,rim){const k=INFANT_LOOP[Math.floor(h.t)%24];if(warpFrameNow()>=0){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];}
+  for(const white of rim?[true,false]:[false]){const c=infantPicture(k,h.dir,white),w=c.width*size,H=c.height*size;fx.globalAlpha=alpha;fx.drawImage(c,Math.round(x*FXS-w/2),Math.round(y*FXS-H/2),w,H);}}
+function drawHuman(){ // with the overlay at 1:1 canvas pixels, on the road, under everything that moves
+  if(!human&&!humanHop)return;fx.save();fx.setTransform(1,0,0,1,0,0);fx.imageSmoothingEnabled=false;
+  if(human){const h=human,left=HUMAN_STAY_SECONDS*60-h.age,W=HUMAN_WARN_SECONDS*60,per=W/Math.max(1,HUMAN_WARN_FLASHES);
+    drawInfant(h,h.x,h.y,1,Math.min(1,(animT-h.t0)/300)*Math.max(0,1-h.gone/(HUMAN_FADE_SECONDS*60)),left>0&&left<=W&&((W-left)%per)<per/2);}
+  if(humanHop){const u=(animT-humanHop.t0)/1000/Math.max(0.01,HUMAN_HOP_SECONDS),h=humanHop.h;if(u>=1)humanHop=null;
+    else{const [cx,cy]=mineCarCenter();drawInfant(h,h.x+(cx-h.x)*u,h.y+(cy-h.y)*u-HUMAN_HOP_HEIGHT*4*u*(1-u),1-0.6*u*u,1,false);}}
+  fx.restore();}
+window.__human={get h(){return human;},get due(){return humanDue;},force(){humanDue=1;}};
+// ==================================================== end of HUMANS =====================================================
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
 // ============================================================================================================================
@@ -4675,6 +4775,7 @@ function extraMove(z){ // one step of the game (1/60 s)
   if(animT-z.hitT<ALIEN_HOLD_MS)return; // pinned by your missiles
   for(const q of mines)if(!q.held&&mineTouchesSquare(q,z.x-4,z.y-4,null)){q.held=true;z.mine=q;z.stuck=Math.round(MINE_ALIEN_STUCK_SECONDS*60);if(au.has('mineStuck'))au.sample('mineStuck');dbg('extraStuck');return;}
   const u=Math.min(1,z.age/Math.max(1,ALIEN_RAMP_SECONDS*60)),ticks=ALIEN_START_TICKS_PER_MOVE+(ALIEN_TOP_TICKS_PER_MOVE-ALIEN_START_TICKS_PER_MOVE)*u;let go=2/Math.max(1,ticks)*160/60; // the usual alien's own pace, build-up included, as a smooth glide
+  if(humanAhead(z.x,z.y,...extraDirs[z.dir],HUMAN_ALIEN_KEEPS_OFF)){z.dir^=1;dbg('humanTurns','extra alien');} // v198: back the way he came
   while(go>1e-6){const [dx,dy]=extraDirs[z.dir],along=dx?z.x-12:z.y-28,s=dx||dy,n=s>0?Math.floor(along/24+1e-6)+1:Math.ceil(along/24-1e-6)-1,room=Math.abs(n*24-along); // to the next crossing ahead
     if(go<room-1e-4){z.x+=dx*go;z.y+=dy*go;break;} // v182: as good as there counts as there. At 6 ticks a move he takes exactly 27 steps from crossing to crossing, and a rounding error
     //   of a millionth of a millionth of a pixel made him miss the turn - and the next, and the next, off the board and away
@@ -4872,7 +4973,7 @@ function step(){
   // v145 (the owner): the Hyperspace wait counts down only while the board is really in play - not on GET READY, bonus or game over screens,
   // not during a death or any other hold - and it is ready again the moment a starbuggy starts on a board: a new screen, or the same
   // screen again after one is lost.
-  {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();extraRunStart();levelStart();}runLive=live;}
+  {const live=started&&alive();if(live&&!runLive){cd=0;pillRunStart();extraRunStart();humanRunStart();levelStart();}runLive=live;}
   if(cd>0&&started&&alive()&&!frozen&&!romPaused)cd--;
   freeDuck();ohmCheck();locoCheck();
   if(frozen){fireOff();coinCheck();quarterCheck();au.frame([],FCYC);if(frozen.type==='hyper')hyperTick(frozen);
@@ -4906,7 +5007,7 @@ function step(){
   if((wasAlive||blankFromAlive)&&boardUp()&&pc>=8&&pc<=13){fireOff();
     deathHit(pc);}
   blankFromAlive=boardUp()&&pc===14&&(wasAlive||blankFromAlive);
-  mineLiftTick();if(!frozen&&!romPaused){pillTick();redSightTick();alienTick();extraTick();} // v149: RED PATROL's sight checks
+  mineLiftTick();if(!frozen&&!romPaused){pillTick();redSightTick();alienTick();extraTick();humanTick();} // v149: RED PATROL's sight checks
   // v145: the mine-kill lift's timing; the four-way pill
   if(!frozen&&!romPaused)mineTick(); // v144: MINES - laid mines age, catch the Spectar, set off enemies (an enemy set off here bursts in enemyBoomScan just below)
   if(extraKill){extraKill=false;au.specKill=true;stompEnd();if(!frozen)frozen={type:'hold',f:0,dur:SPEC_KILL_HOLD,spec:true};} // v179: an extra alien died: the same scream and hold
