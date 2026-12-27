@@ -4085,6 +4085,9 @@ const ALIEN_METER_HEIGHT=6.25;           // v190: its height, in game pixels (it
 const ALIEN_METER_SEGMENTS=15;           // v191: how many bars: a multiple of 3 (a third each green, yellow, red). It was 21. ↓ fewer, wider bars
 const ALIEN_METER_GAP=0.44;              // v191: the black between two bars, as a share of a bar and its gap together (it was 0.38). ↑ wider black, thinner bars. It is never allowed to
                                          //   be as wide as a bar: 0.47 at most
+const ALIEN_METER_PARTIAL=true;          // v192 (the owner's idea): every hit shows, and all count the same: the bar he is losing gets narrower, from left to right, before it goes dark.
+                                         //   false = whole bars only (with 15 bars and 23 hits, about every third hit changed nothing)
+const ALIEN_METER_THINNEST=0.3;          // the narrowest a lit bar gets before it goes dark, as a share of its width, so it can still be seen
 const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
@@ -4113,16 +4116,18 @@ function drawAlienMeter(){ // with the overlay at board pixels: his health meter
   if(warpFrameNow()>=0){const w=warpOffset(specPos.x+4,specPos.y+4);cx+=w[0];cy+=w[1];} // rides along in Hyperspace, as he does
   alienMeterPaint(alienHits,cx,cy,size,alienMeterT0);}
 function alienMeterPaint(hits,cx,cy,size,alienMeterT0){ // v179: a meter over an alien of this size centered on cx,cy (also used by EXTRA ALIENS)
-  const lit=alienLit(hits),k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
+  const N=Math.max(1,ALIEN_HITS_TO_KILL),full=Math.max(0,AMETER_N*(N-hits)/N),lit=alienLit(hits),part=ALIEN_METER_PARTIAL&&lit>full+1e-6?Math.max(ALIEN_METER_THINNEST,full-(lit-1)):1, // part: how much is left of the leftmost lit bar
+    k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
   let y=cy-size/2-ALIEN_METER_CLEARANCE-h/2;if(y-h/2<1)y=cy+size/2+ALIEN_METER_CLEARANCE+h/2; // no room above (the top lane): it goes below him
   const x=Math.min(240-ALIEN_METER_WIDTH/2-1,Math.max(ALIEN_METER_WIDTH/2+1,cx));
   const pop=ALIEN_METER_POP_MS>0?Math.min(1,(animT-alienMeterT0)/ALIEN_METER_POP_MS):1,sc=0.6+0.4*pop;
   fx.save();fx.translate(x,y);fx.scale(sc*k,sc*k);fx.translate(-(AMETER_PLATE[0]+AMETER_PLATE[2]/2),-(AMETER_PLATE[1]+AMETER_PLATE[3]/2));
   fx.globalAlpha=Math.min(1,0.3+pop);fx.fillStyle='#000000';fx.fillRect(...AMETER_PLATE);
-  for(let j=0;j<AMETER_N;j++){const on=j>=AMETER_N-lit;if(!on&&!ALIEN_METER_GHOSTS)continue;const q=AMETER_SEGS[j];
-    fx.beginPath();fx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)fx.lineTo(q[i][0],q[i][1]);fx.closePath();
-    if(on){fx.globalAlpha=1;fx.fillStyle=ALIEN_METER_COLORS[Math.min(2,Math.floor(j*3/AMETER_N))];}else{fx.globalAlpha=ALIEN_METER_GHOST_BRIGHTNESS;fx.fillStyle=ALIEN_METER_GHOST_COLOR;}
-    fx.fill();}
+  const bar=(q,from,a,col)=>{const w=(q[0][0]-q[1][0])*from;fx.globalAlpha=a;fx.fillStyle=col; // from: 0 = the whole bar, 0.5 = its right half
+    fx.beginPath();fx.moveTo(q[0][0],q[0][1]);fx.lineTo(q[1][0]+w,q[1][1]);fx.lineTo(q[2][0]+w,q[2][1]);fx.lineTo(q[3][0],q[3][1]);fx.closePath();fx.fill();};
+  for(let j=0;j<AMETER_N;j++){const first=AMETER_N-lit,q=AMETER_SEGS[j];
+    if(ALIEN_METER_GHOSTS&&(j<first||(j===first&&part<1)))bar(q,0,ALIEN_METER_GHOST_BRIGHTNESS,ALIEN_METER_GHOST_COLOR);
+    if(j>=first)bar(q,j===first?1-part:0,1,ALIEN_METER_COLORS[Math.min(2,Math.floor(j*3/AMETER_N))]);}
   fx.restore();}
 function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
   if(!alienKnock||animT-alienKnock.t0>=ALIEN_KNOCK_MS||!(alienKnock.dx||alienKnock.dy)){draw();return;}
