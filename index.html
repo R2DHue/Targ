@@ -1552,17 +1552,17 @@ function drawEnemies(){ // called with the overlay at 1:1 canvas pixels
   updateRedMode();flashReds=[]; // v177: WHITE FLASH
   const set=redMode&&enemyRedSpr?enemyRedSpr:enemySpr,lit=redBeaconCells(),gl=glideEnemies(),gt=glideNow(); // gl: v173, SMOOTH MOTION; v153: RED PATROL - only a pursuing enemy's beacon is lit
   for(let j=0;j<list.length;j+=4){const d=list[j],x=list[j+1],y=list[j+2],on=!lit||lit.has(list[j+3]),pat=!on&&enemyPatrolSpr; // v154: patrol = the white picture
-    const sd=pat?enemyPatrolSpr:set,f=pat?(((Math.floor(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length)+enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length):on?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
+    const sd=pat?enemyPatrolSpr:set,f=pat?(((Math.floor(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length)+enemyPatrolSpr[0].length)%enemyPatrolSpr[0].length):on&&!RED_FLASH_ON?fr:Math.min(enemyN-1,Math.max(0,RED_BEACON_OFF_FRAME)),o=(sd[d][f].width-8*FXS)/2;
     if(shatters.length&&shatters.some(q=>Math.abs(q.x-(x-4))<6&&Math.abs(q.y-(y+4))<6))continue; // v107: this enemy has just been hit - its shatter frames show instead
     const hs=RED_SEEN_HOP?redHopScale(x-4,y+4):1; // v149: RED PATROL's surprised hop
     const g=gl.get(glideKey(d,x,y));if(g){ // v173: SMOOTH MOTION - where the glide has it, swinging round if it has just turned
       const [sx,sy]=glideAt(g,gt),turn=glideTurn(g,gt),w=warpOffset(sx+4,sy+4),W=sd[d][f].width*hs,X=(sx-4+w[0])*FXS,Y=(sy+4+w[1])*FXS;
       if(turn){fx.save();fx.translate(X,Y);fx.rotate(turn);fx.drawImage(sd[d][f],-W/2,-W/2,W,W);fx.restore();}
-      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);if(pat&&blindLive){blindBeaconDraw(X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);flashNote(glides.indexOf(g),X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);}else if(!pat)flashReds.push([sd[d][f],X-W/2,Y-W/2,W,turn]);continue;}
+      else fx.drawImage(sd[d][f],X-W/2,Y-W/2,W,W);if(pat&&blindLive){blindBeaconDraw(X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);flashNote(glides.indexOf(g),X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn);}else if(!pat){const q=[sd[d][f],X-W/2,Y-W/2,W,turn];flashReds.push(q);if(on)flashNoteRed(glides.indexOf(g),X,Y,8*FXS*hs,ENEMY_ANGLE[d]+turn,q);}continue;}
     const wo=warpOffset(x+4,y+4);
     if(hs!==1){const W=sd[d][f].width*hs;fx.drawImage(sd[d][f],Math.round((x-4+wo[0])*FXS-W/2),Math.round((y+4+wo[1])*FXS-W/2),W,W);}
     else fx.drawImage(sd[d][f],Math.round((x-8+wo[0])*FXS)-o,Math.round((y+wo[1])*FXS)-o);
-    if(pat&&blindLive){blindBeaconDraw((x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);flashNote(0,(x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);}} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
+    if(pat&&blindLive){blindBeaconDraw((x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);flashNote(0,(x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d]);}else if(!pat&&on)flashNoteRed(0,(x-4+wo[0])*FXS,(y+4+wo[1])*FXS,8*FXS*hs,ENEMY_ANGLE[d],[]);} /* wo: Hyperspace carries the enemy along with the board, [0,0] otherwise */ // the picture is shown 8 pixels to the left of its buffer (see putImageData below)
 }
 
 // ---------- the Spectar as a creature (creature.png), and its blood burst ----------
@@ -2132,9 +2132,9 @@ function drawFx(){
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
   flashes=[];flashReds=[];if(m.hiEnemies)drawEnemies();
-  if(WHITE_FLASH_ON)flashBuildings(); // v177: the buildings' sides catch the white enemies' light
+  if(WHITE_FLASH_ON||RED_FLASH_ON)flashBuildings(); // v177: the buildings' sides catch the white enemies' light
   if(m.hiSpec)glideAlien(()=>alienKnockDraw(()=>mineStuckDraw(drawSpectar)));extraDraw(); /* v179 */ // v144: = drawSpectar(), with the tugging while he is stuck on a mine; v156: and his jolt when hit
-  if(WHITE_FLASH_ON)flashDraw(); // v177: the light itself, under your missiles and the starbuggy
+  if(WHITE_FLASH_ON||RED_FLASH_ON)flashDraw(); // v177: the light itself, under your missiles and the starbuggy
   drawMissiles();
   if(m.hiCar)drawCar();
   drawFourWayBlink();drawMineLifts(); // v145: the white blinks as four-way fire runs out; an enemy blown up off a mine
@@ -3246,51 +3246,51 @@ TUNERS.boom=TUNERS.player={title:'Player (starbuggy) explosion',obj:PLAYER_EXPLO
 const RED_ENEMY_EXPLOSION_ON=true;        // false = the ROM's own blocky enemy explosion instead of this one
 const RED_ENEMY_EXPLOSION_MAX_AT_ONCE=5;  // how many red enemy explosions can be on the screen at the same time. The storage for them is made
                                           //   once, at load; if a 7th starts, the oldest one vanishes early to make room. Needs a reload.
-const RED_ENEMY_EXPLOSION_MAX_BLOCKS=150; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
+const RED_ENEMY_EXPLOSION_MAX_BLOCKS=500; // the most blocks RED_ENEMY_EXPLOSION_BLOCK_NUMBER can ask for (the storage is made once, at this size)
 const RED_ENEMY_EXPLOSION={
 // ---- the blocks ----
-  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 75, 
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 130, 
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
-  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.5,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
-  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4375,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
-  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.25,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.685,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4025,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.5,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
-  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.025,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
+  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.20,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
                                                            //   ↑ rounder. The square came from every block flying to a scaled-up copy of where it started.
-  RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:               1.75,  // v140: how ragged the edge is: each block gets its own random reach, from (1 - this) of its full distance up to all of it,
+  RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:               0.7,  // v140: how ragged the edge is: each block gets its own random reach, from (1 - this) of its full distance up to all of it,
                                                            //   so the outermost blocks never line up into an outline. 0 = every block exactly as far as its place says (a clean edge).
                                                            //   ↑ more ragged. Safe: 0-0.7. (The edge fade follows each block's own reach, so far-flung blocks still fade out.)
   RED_ENEMY_EXPLOSION_RIM_START:                   0.88,  // rim blocks end 88-100% of the way out; the filling ones anywhere up to 88%.
                                                           //   ↑ (toward 1) a thinner, sharper outline. ↓ a thicker, softer one.
   // ---- how they move ----
-  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.5,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
+  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.75,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           2.50,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           1.85,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
-  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.15,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
-  RED_ENEMY_EXPLOSION_FADE_SECONDS:               0.675,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
-  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.075,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.25,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
+  RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.625,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.10,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
-  RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.3333333,  
+  RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.0,  
 // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
 //   ↓ BELOW 1 = stays bright, then drops near the end.
 //
 // ---- white blocks near the middle ----
-  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.275,  
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.175,  
 // blocks that start closer to the middle than this share of the way out are white (the rest red).
                                                           //   ↑ more white blocks. ↓ fewer. 0 = none.
-  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.375,  
+  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.25,  
 // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
 //
 // ---- the big white blocks (the enemy's light) ----
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         2.0,  
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1.625,  
 // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.225,  // side of a big white block, in game pixels. ↑ bigger.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.5,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.25,  // side of a big white block, in game pixels. ↑ bigger.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.2875,  // how far they fly, as a share of the burst's reach. ↑ farther.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       2.75,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.3125, // seconds they take to fly out. ↓ SMALLER = FASTER.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.1675, // seconds they stay solid. ↑ longer.
@@ -3313,22 +3313,22 @@ const RED_ENEMY_EXPLOSION={
   //     burst looks a size larger at 1.0.
   RED_ENEMY_EXPLOSION_EDGE_AT: 0.88,          // the edge, as a share of the burst's full width (WIDTH_SHARE_OF_BOARD). Keep it = RIM_START
                                               //   (0.75) for the filled square's edge. ↓ SMALLER = a smaller-looking burst
-  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.25,  // where the edge fade begins, as a share of the way from the center to the edge (0.75 = 75%).
+  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.225,  // where the edge fade begins, as a share of the way from the center to the edge (0.75 = 75%).
                                               //   ↓ SMALLER = it begins sooner, the burst looks smaller still. 1 = no edge fade.
-  RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 1.5,   // how it speeds up: 2 = the fade speeds up steadily (constant acceleration) - gentle at first,
+  RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 1.75,   // how it speeds up: 2 = the fade speeds up steadily (constant acceleration) - gentle at first,
                                               //   fastest right at the edge. 1 = an even fade. ↑ 3, 4 = holds full strength longer, then drops harder.
   // ---- v126: WHITE SPARKS - a few extra white blocks that burst out with the hit and are gone by about a quarter of the way out ----
   // They never travel with the red blocks: each one flies only a little past WHITE_SPARK_GONE_AT and has faded to nothing by then,
   // leaving the rest of the burst to the red blocks. They have their own, gentler flight: on the red blocks' hard flight they would cross
   // the first quarter in about 1-2 frames and never be seen.
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 8,          // how many. 0 = none. ↑ more
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 1.125,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 5,          // how many. 0 = none. ↑ more
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 1.35,           // side of each, game pixels (the red blocks are BLOCK_SIZE)
   RED_ENEMY_EXPLOSION_WHITE_SPARK_GONE_AT: 0.35,       // where they have faded to nothing, as a share of the way from the center to the edge (EDGE_AT) (0.25 = a quarter)
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FADE_START: 0.15,    // where they start to fade (fully white until then); the fade speeds up, like the edge fade's
   RED_ENEMY_EXPLOSION_WHITE_SPARK_FLY_OUT_SECONDS: 0.35, // v133: was 0.45 - slowed by 25% with the red blocks (0.45 / 0.75). Their fade is by distance, so they also stay visible a third longer. Seconds a spark would take to reach the end of its flight (just past GONE_AT).
                                                        //   ↓ SMALLER = faster sparks, gone sooner. ↑ BIGGER = they linger
-  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.0,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
-  // ---- v174/v175: THE CUBES (see TUMBLING CUBES below) ----
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.75,         // their own slow-down: ↑ BIGGER = a harder burst out, then slower. ↓ SMALLER = a steadier speed
+  // the next four are only used by the 3D cubes (ENEMY_CUBES_ON=true)
   RED_ENEMY_EXPLOSION_CUBE_BURST_SPEED: 0.8,   // the whole burst's speed, flight and fade together: 1 = as it was with the flat boxes. ↑ faster (a mine kill keeps its own, MINE_KILL_TOTAL_MS)
   RED_ENEMY_EXPLOSION_CUBE_SIZE: 1.5,          // a cube's side, as a multiple of BLOCK_SIZE. ↑ bigger cubes
   RED_ENEMY_EXPLOSION_CUBE_TURNS_MIN: 0.5,     // how fast each cube tumbles, in turns a second: a random speed between this ...
@@ -3404,7 +3404,34 @@ const eexKind=new Uint8Array(RED_ENEMY_EXPLOSION_MAX_AT_ONCE); // v161: each bur
 // what makes the shape readable, and its shade changes as the cube tumbles.
 // Contacts outside this block: enemyBoomScan and its Preview (the slower burst), eexSpawn, drawEnemyBooms, drawWhiteSparks, drawWhiteBlocks.
 // ============================================================================================================================
-const ENEMY_CUBES_ON=true;             // false: the flat square boxes, at their old size and speed
+const ENEMY_CUBES_ON=false;            // v186: false = the SQUARE CONFETTI explosion (flat, 2D). true = the 3D cubes: all of their code is still here, just skipped over
+// The confetti has its own tuning back (the RED_ENEMY_EXPLOSION block, exactly as it was the moment before the cubes came). These are the numbers the
+// cubes were tuned to; they take over only while ENEMY_CUBES_ON is true.
+const ENEMY_CUBE_LOOK={
+  RED_ENEMY_EXPLOSION_BLOCK_NUMBER: 75,
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE: 1.5,
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD: 0.4375,
+  RED_ENEMY_EXPLOSION_RIM_SHARE: 0.25,
+  RED_ENEMY_EXPLOSION_ROUNDNESS: 0.025,
+  RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS: 1.75,
+  RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS: 0.5,
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH: 2.50,
+  RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS: 0.15,
+  RED_ENEMY_EXPLOSION_FADE_SECONDS: 0.675,
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE: 0.075,
+  RED_ENEMY_EXPLOSION_FADE_CURVE: 1.3333333,
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE: 0.275,
+  RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE: 0.375,
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER: 2.0,
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE: 0.225,
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH: 0.5,
+  RED_ENEMY_EXPLOSION_EDGE_FADE_START: 0.25,
+  RED_ENEMY_EXPLOSION_EDGE_FADE_CURVE: 1.5,
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_NUMBER: 8,
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SIZE: 1.125,
+  RED_ENEMY_EXPLOSION_WHITE_SPARK_SLOWDOWN: 3.0,
+};
+if(ENEMY_CUBES_ON)Object.assign(RED_ENEMY_EXPLOSION,ENEMY_CUBE_LOOK);
 // Their size, speed and tumble are the ..._CUBE_... lines at the end of the RED_ENEMY_EXPLOSION block above (v175), so ?tune=burst has sliders for them too.
 const ENEMY_CUBE_LAMP=[-0.45,-0.75,0.65]; // where the light comes from: [left - / right +, up - / down +, toward you +]. Only the direction counts
 const ENEMY_CUBE_DARKEST=0.85;         // brightness of a face turned away from the lamp. ↓ more contrast between faces (0 = black)
@@ -3536,6 +3563,51 @@ function drawWhiteBlocks(X,Y,t,ext,k){
 }
 // ==================== END RED ENEMY EXPLOSION ====================
 
+// ============================================================================================================================
+// v186 - SWIRL AND FACE: the colors of the pill and the mines turn; the pill's face and the mine's X stay upright
+// Until now the face was painted into every one of the 64 color frames, so nothing could turn without the face turning too. Now there is one sheet
+// of nothing but swirl (pill_swirl_sheet.jpg, made from pill_sheet.png, with the colors carried on under the face and past the edge), and the face
+// and the X are shapes drawn over it or cut out of it: sharp at any size, and in any color.
+// ============================================================================================================================
+const SWIRL_TURNS_ON=true;              // false: the old pictures, not turning (pill_sheet.png, mine_x_sheet.png)
+const PILL_SWIRL_TURNS_PER_SECOND=0.6;  // how fast the pill's colors turn. ↑ faster, 0 = they only flow, negative = the other way
+const MINE_SWIRL_TURNS_PER_SECOND=0.6;  // the same for the mines
+const PILL_FACE_COLOR='#FFFFFF';        // the ring, eyes and smile. Any color: '#000000', '#FFF04D' ...
+const SWIRL_CELL=112,SWIRL_MID=56.3;    // NOT SETTINGS: one frame of the sheet, and its middle
+const swirlImg=new Image();swirlImg.onload=()=>{swirlImg.ok=true;};if(SWIRL_TURNS_ON)swirlImg.src='pill_swirl_sheet.jpg';
+const PILL_DISC=new Path2D(),PILL_FACE=new Path2D(),MINE_X=new Path2D(); // in the old pictures' own measure (96 across), 0,0 = the middle
+PILL_DISC.arc(0,0,45.5,0,7);
+{const F=PILL_FACE;F.arc(0,0,47.15,0,2*Math.PI);F.closePath();F.moveTo(40.7,0.1);F.arc(0,0.1,40.7,0,2*Math.PI,true);F.closePath(); // the ring
+ for(const x of [-12.8,12.85]){F.moveTo(x+7.6,-15.25);F.arc(x,-15.25,7.6,0,2*Math.PI);F.closePath();}                       // the eyes
+ const cx=-0.16,yo=-3.34,R=28.08,yi=-4.62,rx=21.66,ry=20,cut=x=>-3.34+0.1*Math.abs(x-cx),pts=[];                          // the smile: between a circle and an ellipse, cut off at the top
+ for(let i=0;i<=60;i++){const a=Math.PI*i/60,x=cx+R*Math.cos(a);pts.push([x,Math.max(cut(x),yo+R*Math.sin(a))]);}
+ for(let i=60;i>=0;i--){const a=Math.PI*i/60,x=cx+rx*Math.cos(a);pts.push([x,Math.max(cut(x),yi+ry*Math.sin(a))]);}
+ pts.forEach(([x,y],i)=>i?F.lineTo(x,y):F.moveTo(x,y));F.closePath();}
+{const L=51.5,h=15.08,q=Math.SQRT1_2;[[L,-h],[L,h],[h,h],[h,L],[-h,L],[-h,h],[-L,h],[-L,-h],[-h,-h],[-h,-L],[h,-L],[h,-h]].forEach(([u,v],i)=>{const x=(u-v)*q,y=(u+v)*q;i?MINE_X.lineTo(x,y):MINE_X.moveTo(x,y);});MINE_X.closePath();}
+function swirlDraw(shape,f,X,Y,D,turn){ // frame f of the swirl, turned, inside a shape D across, centered on X,Y (overlay pixels)
+  const k=D/96;fx.save();fx.translate(X,Y);fx.scale(k,k);fx.clip(shape);fx.rotate(turn*2*Math.PI);
+  fx.drawImage(swirlImg,(f%8)*SWIRL_CELL,(f>>3)*SWIRL_CELL,SWIRL_CELL,SWIRL_CELL,-SWIRL_MID,-SWIRL_MID,SWIRL_CELL,SWIRL_CELL);fx.restore();}
+function pillFaceDraw(X,Y,D){const k=D/96;fx.save();fx.translate(X,Y);fx.scale(k,k);fx.fillStyle=PILL_FACE_COLOR;fx.fill(PILL_FACE,'evenodd');fx.restore();}
+// ================================================ end of SWIRL AND FACE =====================================================
+// ============================================================================================================================
+// v186 - THE VANISH: how a mine or a pill leaves the board when its time is up (after its white warning flashes)
+// It swells for a moment, then shrinks smoothly to nothing, and pops the instant it is gone. Until then it is still there: a mine still goes off, a
+// pill can still be taken. (Contacts: mineTick, drawMines, pillTick, drawPill.)
+// ============================================================================================================================
+const VANISH_ON=true;                   // false: it is just gone, without a sound, as before
+const VANISH_SWELL_SIZE=1.6;            // how big it swells, times its size. ↑ bigger, 1 = no swell
+const VANISH_SWELL_SECONDS=0.13;        // ... and how long that takes. ↑ slower
+const VANISH_SHRINK_SECONDS=0.27;       // then how long it takes to shrink to nothing. ↑ slower
+const VANISH_POP_SOUND=['sounds/pop.wav','sounds/pop.m4a','sounds/pop.mp3']; // played as it disappears
+const VANISH_POP_GAIN=1.0;              // its volume. ↑ louder
+au.loadAny('vanishPop',VANISH_POP_SOUND,VANISH_POP_GAIN);
+function vanishScale(q){ // its size now, times its normal size (q.van: when it began)
+  if(!q.van)return 1;const t=(animT-q.van)/1000,a=Math.max(0.001,VANISH_SWELL_SECONDS),b=Math.max(0.001,VANISH_SHRINK_SECONDS);
+  return t<a?1+(VANISH_SWELL_SIZE-1)*Math.sin(t/a*Math.PI/2):VANISH_SWELL_SIZE*Math.cos(Math.min(1,(t-a)/b)*Math.PI/2);}
+function vanishDone(q,own){ // once a step, when its time is up: true when it is really gone (own: its own sound, if there is one, instead of the pop)
+  if(!VANISH_ON)return true;if(!q.van)q.van=animT;if(animT-q.van<(VANISH_SWELL_SECONDS+VANISH_SHRINK_SECONDS)*1000)return false;
+  if(!own&&au.has('vanishPop'))au.sample('vanishPop');return true;}
+// ==================================================== end of THE VANISH =====================================================
 // ==================== v144: MINES - the starbuggy lays up to three color-cycling mines ====================
 // (Self-contained: nothing outside this block reads these settings, and this block reads no other effect's settings. The only lines
 // outside it that belong to it: the MINE button in the page (<div id="mine">, its CSS "#mine" rules), mineTick() in step(),
@@ -3653,7 +3725,7 @@ function mineTick(){ // once per game step while the board is running (not while
     else if(--z.left<=0){const k=mines.indexOf(z.mine);if(k>=0)mines.splice(k,1);mineStuck=null;dbg('alienFree');} // he tears free; the mine is used up
     else if(au.has('mineStuck')&&--z.snd<=0){au.sample('mineStuck');z.snd=Math.round(MINE_ALIEN_STUCK_SOUND_EVERY_SECONDS*60);}}
   // age the mines; a held mine never runs out while the Spectar is on it
-  for(let k=mines.length-1;k>=0;k--){const q=mines[k];q.age++;if(q.age>=mineLifeF()&&!q.held){mines.splice(k,1);dbg('mineExpired');}}
+  for(let k=mines.length-1;k>=0;k--){const q=mines[k];q.age++;if(q.held)q.van=0;else if(q.age>=mineLifeF()&&vanishDone(q)){mines.splice(k,1);dbg('mineExpired');}} // v186: THE VANISH
   if(!mines.length)return;
   // the Spectar walks onto a mine: caught
   if(!mineStuck&&specOut()&&!specDead&&specPos)
@@ -3681,10 +3753,11 @@ function drawMines(){ // with the overlay at 1:1 canvas pixels, under the enemie
   for(const q of mines){
     let x=q.x,y=q.y;if(hyp){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];} // rides along when Hyperspace warps the board (warpOffset works in board pixels)
     const pop=MINE_LAY_POP_SECONDS>0?Math.min(1,(animT-q.t0)/1000/MINE_LAY_POP_SECONDS):1;
-    const D=MINE_SIZE*FXS*(0.5+0.5*pop),X=x*FXS,Y=y*FXS;
+    const D=MINE_SIZE*FXS*(0.5+0.5*pop)*vanishScale(q),X=x*FXS,Y=y*FXS;if(D<0.5)continue;
     const left=lifeF-q.age;let white=false;
-    if(!q.held&&left<=warnF&&warnF>0){const per=warnF/Math.max(1,MINE_WARN_FLASHES);white=((warnF-left)%per)<per/2;} // on for the first half of each flash
+    if(!q.held&&!q.van&&left<=warnF&&warnF>0){const per=warnF/Math.max(1,MINE_WARN_FLASHES);white=((warnF-left)%per)<per/2;} // on for the first half of each flash
     if(white){fx.fillStyle=MINE_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;}
+    if(SWIRL_TURNS_ON&&swirlImg.ok){swirlDraw(MINE_X,(q.f0+Math.floor(animT/1000*MINE_COLOR_FPS))%MINE_FRAMES,X,Y,D,q.f0/MINE_FRAMES+animT/1000*MINE_SWIRL_TURNS_PER_SECOND);continue;} // v186 (each starts at its own angle)
     const im=mineSheets[q.sheet];
     if(!im.ok){fx.fillStyle='#ff40ff';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;} // the art has not loaded: a plain disc
     const f=(q.f0+Math.floor(animT/1000*MINE_COLOR_FPS))%MINE_FRAMES;
@@ -3861,7 +3934,7 @@ function pillTick(){ // once per game step while the board is not held still
       if(PILL_TAKE_POINTS>0){const pp=activeIdx();scoreCredit(pp,PILL_TAKE_POINTS,'pill');pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT,f:flyAdd(pp,PILL_TAKE_POINTS,PILL_POINTS_HOLD_SECONDS*1000,'#FFF04D')};} // v158
       pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
-    else if(pill.age>=pillLifeF()){pill=null;pillSnd('pillGone');dbg('pillGone');
+    else if(pill.age>=pillLifeF()&&vanishDone(pill,au.has('pillGone'))){pill=null;pillSnd('pillGone');dbg('pillGone');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
     return;}
   if(pillDue>=0&&pillPlay>=pillDue&&!fourLeft){const sp=pillSpot();
@@ -3887,9 +3960,11 @@ function drawPill(){ // with the overlay at 1:1 canvas pixels, on the road (unde
   if(!pill)return;let x=pill.x,y=pill.y;if(warpFrameNow()>=0){const w=warpOffset(x+8,y);x+=w[0];y+=w[1];}
   const pop=PILL_POP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_POP_SECONDS):1;
   const fall=PILL_DROP_SECONDS>0?Math.min(1,(animT-pill.t0)/1000/PILL_DROP_SECONDS):1,drop=1+(PILL_DROP_START_SCALE-1)*(1-fall*fall); // v158: falling (t^2: speeding up)
-  const D=PILL_SIZE*FXS*(1-(1-pop)*(1-pop))*drop,X=x*FXS,Y=y*FXS;
+  const D=PILL_SIZE*FXS*(1-(1-pop)*(1-pop))*drop*vanishScale(pill),X=x*FXS,Y=y*FXS;
   const left=pillLifeF()-pill.age,warnF=pillWarnF();
-  if(left<=warnF&&warnF>0){const per=warnF/Math.max(1,PILL_WARN_FLASHES);if(((warnF-left)%per)<per/2){fx.fillStyle=PILL_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}}
+  if(D<0.5)return;
+  if(!pill.van&&left<=warnF&&warnF>0){const per=warnF/Math.max(1,PILL_WARN_FLASHES);if(((warnF-left)%per)<per/2){fx.fillStyle=PILL_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}}
+  if(SWIRL_TURNS_ON&&swirlImg.ok){fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';swirlDraw(PILL_DISC,(pill.f0+Math.floor(animT/1000*PILL_COLOR_FPS))%PILL_FRAMES,X,Y,D,animT/1000*PILL_SWIRL_TURNS_PER_SECOND);pillFaceDraw(X,Y,D);return;} // v186
   if(!pillImg.ok){fx.fillStyle='#ffe040';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();return;}
   const f=(pill.f0+Math.floor(animT/1000*PILL_COLOR_FPS))%PILL_FRAMES;
   fx.save();fx.imageSmoothingEnabled=true;fx.imageSmoothingQuality='high';
@@ -4287,6 +4362,24 @@ const WHITE_FLASH={
   WHITE_FLASH_LIGHTS_THINGS: 1.0,      // how strongly things nearby catch it, 0 to 1. 0 = not at all
   WHITE_FLASH_LIGHT_REACH: 35,         // ... and how far away they still do, in game pixels (from one road to the next is 24). ↑ farther
 };
+// ---- v186: THE RED ENEMIES' FLASH: the same light, from the same keyframes, on the red (hunting) enemies' beacons ----
+// Its numbers start out the same as the white ones above, but they are its own: tune either without touching the other. Between flashes the red enemy
+// shows its black disc in the white ring. ?tune=redflash at the end of the address = sliders.
+const RED_FLASH_ON=true;               // false: the red enemies' old 15 drawn beacon pictures
+const RED_FLASH={
+  RED_FLASH_EVERY_SECONDS: 1.875,        // from one flash of an enemy to its next. ↓ SMALLER = more urgent (their old beacon went round every 1 s)
+  RED_FLASH_LASTS_SECONDS: 0.725,        // one whole flash, out and back. Keep it below EVERY_SECONDS
+  RED_FLASH_SNAP: 2,                     // ↑ lingers on the small keyframes and shoots through the big ones
+  RED_FLASH_PEAK_SECONDS: 0.0225,        // how long the very brightest moment is held
+  RED_FLASH_SIZE: 1.5,                   // how far the light reaches. 1 = as in the keyframes. ↑ wider
+  RED_FLASH_BRIGHTNESS: 1,               // how strong the light is, 0 to 1
+  RED_FLASH_LIGHTS_THINGS: 1.0,          // how strongly things nearby catch it, 0 to 1
+  RED_FLASH_LIGHT_REACH: 35,             // ... and how far away they still do, in game pixels
+};
+const RED_FLASH_COLOR='255,255,255';     // the light's color, as red,green,blue (0 to 255 each)
+const RED_FLASH_LAST_ONES_COLOR='255,70,60'; // ... and when only BEACON_RED_AT_ENEMIES_LEFT enemies (3) or fewer are left: red light, as before. The same as above = no difference
+const RED_FLASH_BEACON=[-0.005,-0.060,0.170]; // NOT A SETTING: where the black disc is in the red enemy's picture (across, down, radius; 1 = the enemy's size)
+const flashSet=red=>{const o={},P=red?'RED_FLASH_':'WHITE_FLASH_',S=red?RED_FLASH:WHITE_FLASH;for(const k in S)o[k.slice(P.length)]=S[k];return o;}; // either one's numbers, by their short names
 // The keyframes as numbers, measured from the owner's pictures: the light in each, in beacon radii (1 = the edge of the black disc)
 const FLASH_CORE= [0.55,0.55,0.60,0.65,0.70,0.75,0.85,1.00,1.60,2.20,2.40], // solid white out to here
       FLASH_REACH=[0.70,1.05,1.30,1.40,1.80,1.95,2.25,2.95,4.70,5.10,5.40], // faded out by here (the points of the star)
@@ -4296,22 +4389,26 @@ const FLASH_STAR=12,FLASH_RAYS=50;     // points of the star, and the fine rays 
 const flashRay=Array.from({length:FLASH_RAYS},(_,i)=>{const h=v=>{v=Math.sin(v*127.1)*43758.5453;return v-Math.floor(v);};return [(i+0.5*(h(i+1)-0.5))*2*Math.PI/FLASH_RAYS,0.80+0.24*h(i+51),0.022+0.016*h(i+101)];}); // each: direction, length, half its width
 const flashOf=(T,k)=>{const i=Math.max(0,Math.min(9,Math.floor(k))),u=Math.max(0,Math.min(1,k-i));return T[i]+(T[i+1]-T[i])*u;}; // a number between two keyframes
 let flashes=[],flashReds=[];           // this frame's lit beacons [x,y,keyframe,size], and the red enemies drawn, for the light to fall on
-function flashKey(i){ // which keyframe (0-10, and between) enemy i is at; -1 to 0: just coming on or going off; null: dark
-  const F=WHITE_FLASH,E=Math.max(0.1,F.WHITE_FLASH_EVERY_SECONDS),L=Math.max(0.05,F.WHITE_FLASH_LASTS_SECONDS),H=Math.max(0,Math.min(L*0.9,F.WHITE_FLASH_PEAK_SECONDS)),
+function flashKey(i,F){ // which keyframe (0-10, and between) enemy i is at; -1 to 0: just coming on or going off; null: dark. F: flashSet
+  const E=Math.max(0.1,F.EVERY_SECONDS),L=Math.max(0.05,F.LASTS_SECONDS),H=Math.max(0,Math.min(L*0.9,F.PEAK_SECONDS)),
     t=((animT/1000/E+(i+1)*0.618034)%1)*E,rise=(L-H)/2;if(t>=L)return null;
-  const u=t<rise?t/rise:t<=rise+H?1:(L-t)/rise;return -1+11*Math.pow(Math.max(0,u),Math.max(0.2,F.WHITE_FLASH_SNAP));} // up through 0..10, a moment at the peak, and back the same way
+  const u=t<rise?t/rise:t<=rise+H?1:(L-t)/rise;return -1+11*Math.pow(Math.max(0,u),Math.max(0.2,F.SNAP));} // up through 0..10, a moment at the peak, and back the same way
+// one flash: [x, y, keyframe, size, X, Y, angle, the beacon's radius, flashSet, its light's color, the red enemy it is on (null: a white one)]
 function flashNote(i,X,Y,size,angle){ // drawEnemies: white enemy i is centered here
-  if(!WHITE_FLASH_ON||!blindLive)return;const k=flashKey(i);if(k===null)return;
+  if(!WHITE_FLASH_ON||!blindLive)return;const F=flashSet(false),k=flashKey(i,F);if(k===null)return;
   const q=size/6000,dx=(blindLive.disc[0]-3000)*q,dy=(blindLive.disc[1]-3000)*q,C=Math.cos(angle),S=Math.sin(angle);
-  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle]);}
+  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle,blindLive.disc[2]*q,F,'255,255,255',null]);}
+function flashNoteRed(i,X,Y,size,angle,own){ // v186: ... and red enemy i, here (own: its entry in flashReds - it is not lit by its own light)
+  if(!RED_FLASH_ON)return;const F=flashSet(true),k=flashKey(i,F);if(k===null)return;
+  const dx=RED_FLASH_BEACON[0]*size,dy=RED_FLASH_BEACON[1]*size,C=Math.cos(angle),S=Math.sin(angle);
+  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle,RED_FLASH_BEACON[2]*size,F,redMode?RED_FLASH_LAST_ONES_COLOR:RED_FLASH_COLOR,own]);}
 const flashPower=k=>k<=2?0:Math.pow((k-2)/8,1.6); // how much light it throws on other things
 function flashDraw(){ // the light itself, over the enemies, the buildings and the alien
-  if(flashReds.length){for(const [spr,X,Y,W,turn] of flashReds)flashLit(spr,X,Y,W,turn);}
-  const F=WHITE_FLASH,al=Math.max(0,Math.min(1,F.WHITE_FLASH_BRIGHTNESS));
-  for(const [x,y,k,size,X,Y,angle] of flashes){
-    const on=k<0?1+k:1,u=blindLive.disc[2]/6000*size,z=u*(1+(F.WHITE_FLASH_SIZE-1)*Math.max(0,Math.min(1,k/8))),c=flashOf(FLASH_CORE,k)*z*on,R=flashOf(FLASH_REACH,k)*z*on,h=flashOf(FLASH_HALO,k);
+  if(flashReds.length){for(const q of flashReds)flashLit(q[0],q[1],q[2],q[3],q[4],q);}
+  for(const [x,y,k,size,X,Y,angle,u,F,rgb,own] of flashes){const al=Math.max(0,Math.min(1,F.BRIGHTNESS));
+    const on=k<0?1+k:1,z=u*(1+(F.SIZE-1)*Math.max(0,Math.min(1,k/8))),c=flashOf(FLASH_CORE,k)*z*on,R=flashOf(FLASH_REACH,k)*z*on,h=flashOf(FLASH_HALO,k);
     if(R<0.3)continue;
-    const grad=(r,stops)=>{const g=fx.createRadialGradient(x,y,0,x,y,r);for(const [o,a] of stops)g.addColorStop(Math.max(0,Math.min(1,o)),`rgba(255,255,255,${(a*al).toFixed(3)})`);return g;};
+    const grad=(r,stops)=>{const g=fx.createRadialGradient(x,y,0,x,y,r);for(const [o,a] of stops)g.addColorStop(Math.max(0,Math.min(1,o)),`rgba(${rgb},${(a*al).toFixed(3)})`);return g;};
     fx.save();
     if(h>0){const r=7.4*z;fx.fillStyle=grad(r,[[0,h],[0.35,h*0.9],[0.6,h*0.42],[0.8,h*0.12],[1,0]]);fx.beginPath();fx.arc(x,y,r,0,7);fx.fill();}
     const e=c/R; // the body of the light: solid, then a soft slope
@@ -4322,14 +4419,15 @@ function flashDraw(){ // the light itself, over the enemies, the buildings and t
       fx.fillStyle=grad(R*1.02,[[0,0.5*w],[e*0.9,0.5*w],[e+(1-e)*0.35,0.34*w],[e+(1-e)*0.7,0.12*w],[1,0]]);fx.beginPath();
       for(const [t,l,hw] of flashRay){const q=R*l,b=c*0.5;fx.moveTo(x+b*Math.cos(t-hw*2),y+b*Math.sin(t-hw*2));fx.lineTo(x+q*Math.cos(t-hw*0.35),y+q*Math.sin(t-hw*0.35));fx.lineTo(x+q*Math.cos(t+hw*0.35),y+q*Math.sin(t+hw*0.35));fx.lineTo(x+b*Math.cos(t+hw*2),y+b*Math.sin(t+hw*2));fx.closePath();}
       fx.fill();}
+    if(rgb!=='255,255,255'){const w=fx.createRadialGradient(x,y,0,x,y,c*0.9+0.01);w.addColorStop(0,`rgba(255,255,255,${al*0.9})`);w.addColorStop(0.45,`rgba(255,255,255,${al*0.55})`);w.addColorStop(1,'rgba(255,255,255,0)');fx.fillStyle=w;fx.beginPath();fx.arc(x,y,c*0.9,0,7);fx.fill();} // colored light: white-hot in the middle
     fx.restore();
-    const sw=flashOf(FLASH_SWIRL,k);if(sw>0.01)blindBeaconDraw(X,Y,size,angle,sw);} // the swirl, still turning, over the light until that drowns it
+    const sw=own?0:flashOf(FLASH_SWIRL,k);if(sw>0.01)blindBeaconDraw(X,Y,size,angle,sw);} // the swirl, still turning, over the light until that drowns it
 }
 function flashBuildings(){ // the sides of the buildings that face a flash
-  const P=Math.max(0,Math.min(1,WHITE_FLASH.WHITE_FLASH_LIGHTS_THINGS)),R=WHITE_FLASH.WHITE_FLASH_LIGHT_REACH*FXS;if(!flashes.length||P<=0||R<=0||!boardUp()||warpFrameNow()>=0)return;
+  if(!flashes.length||!boardUp()||warpFrameNow()>=0)return;
   const v=m.vram,B=14*FXS;
-  for(const f of flashes){const pw=flashPower(f[2])*P*0.42;if(pw<0.01)continue;
-    const g=fx.createRadialGradient(f[0],f[1],0,f[0],f[1],R);g.addColorStop(0,`rgba(255,255,255,${pw.toFixed(3)})`);g.addColorStop(0.3,`rgba(255,255,255,${(pw*0.75).toFixed(3)})`);g.addColorStop(0.65,`rgba(255,255,255,${(pw*0.25).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
+  for(const f of flashes){const P=Math.max(0,Math.min(1,f[8].LIGHTS_THINGS)),R=f[8].LIGHT_REACH*FXS;if(P<=0||R<=0)continue;const pw=flashPower(f[2])*P*0.42;if(pw<0.01)continue;
+    const g=fx.createRadialGradient(f[0],f[1],0,f[0],f[1],R);g.addColorStop(0,`rgba(${f[9]},${pw.toFixed(3)})`);g.addColorStop(0.3,`rgba(${f[9]},${(pw*0.75).toFixed(3)})`);g.addColorStop(0.65,`rgba(${f[9]},${(pw*0.25).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
     fx.fillStyle=g;
     for(let a=4;a<29;a+=3)for(let b=3;b<30;b+=3){const x=(b*8-7)*FXS,y=(a*8+1)*FXS;if(x>f[0]+R||x+B<f[0]-R||y>f[1]+R||y+B<f[1]-R)continue;
       const t=v[a*32+b];if(t<0x80||v[a*32+b+1]!==t+1)continue; // no building there (now)
@@ -4338,20 +4436,22 @@ function flashBuildings(){ // the sides of the buildings that face a flash
         if(f[1]<y)fx.fillRect(x,y,B,d);else if(f[1]>y+B)fx.fillRect(x,y+B-d,B,d);}}}
 }
 const flashC=document.createElement('canvas'),flashG=flashC.getContext('2d');
-function flashLit(spr,X,Y,W,turn){ // something drawn from picture spr, its top left corner at X,Y (W: shown this wide; turn: turned by this): its side toward each flash brightens
-  const P=Math.max(0,Math.min(1,WHITE_FLASH.WHITE_FLASH_LIGHTS_THINGS)),R=WHITE_FLASH.WHITE_FLASH_LIGHT_REACH*FXS;if(!flashes.length||P<=0||R<=0)return;
+function flashLit(spr,X,Y,W,turn,own){ // something drawn from picture spr, its top left corner at X,Y (W: shown this wide; turn: turned by this): its side toward each flash brightens
+  if(!flashes.length)return;
   const w=spr.width,h=spr.height,s=W?W/w:1,cx=X+w*s/2,cy=Y+h*s/2;
-  for(const f of flashes){let dx=f[0]-cx,dy=f[1]-cy;const D=Math.hypot(dx,dy);if(D>=R||D<1)continue;
+  for(const f of flashes){if(own&&f[10]===own)continue;const P=Math.max(0,Math.min(1,f[8].LIGHTS_THINGS)),R=f[8].LIGHT_REACH*FXS;if(P<=0||R<=0)continue;let dx=f[0]-cx,dy=f[1]-cy;const D=Math.hypot(dx,dy);if(D>=R||D<1)continue;
     const a=Math.min(1,flashPower(f[2])*P*1.15*Math.pow(1-D/R,0.8));if(a<0.03)continue;
     dx/=D;dy/=D;if(turn){const C=Math.cos(-turn),S=Math.sin(-turn);[dx,dy]=[dx*C-dy*S,dx*S+dy*C];}
     if(flashC.width!==w||flashC.height!==h){flashC.width=w;flashC.height=h;}
     const G=flashG,q=Math.min(w,h)/2;G.globalCompositeOperation='copy';G.drawImage(spr,0,0);G.globalCompositeOperation='source-in'; // only where the picture is
-    const g=G.createLinearGradient(w/2+dx*q,h/2+dy*q,w/2-dx*q*0.7,h/2-dy*q*0.7);g.addColorStop(0,`rgba(255,255,255,${a.toFixed(3)})`);g.addColorStop(0.45,`rgba(255,255,255,${(a*0.5).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
+    const g=G.createLinearGradient(w/2+dx*q,h/2+dy*q,w/2-dx*q*0.7,h/2-dy*q*0.7);g.addColorStop(0,`rgba(${f[9]},${a.toFixed(3)})`);g.addColorStop(0.45,`rgba(${f[9]},${(a*0.5).toFixed(3)})`);g.addColorStop(1,'rgba(255,255,255,0)');
     G.fillStyle=g;G.fillRect(0,0,w,h);
     if(turn){fx.save();fx.translate(cx,cy);fx.rotate(turn);fx.drawImage(flashC,-w*s/2,-h*s/2,w*s,h*s);fx.restore();}else fx.drawImage(flashC,X,Y,w*s,h*s);}
 }
 TUNERS.flash={title:'White enemy flash',obj:WHITE_FLASH,block:'WHITE_FLASH',prefix:'WHITE_FLASH_',
   ranges:{WHITE_FLASH_EVERY_SECONDS:[0.3,10,0.1],WHITE_FLASH_LASTS_SECONDS:[0.1,4,0.05],WHITE_FLASH_SNAP:[0.5,6,0.1],WHITE_FLASH_PEAK_SECONDS:[0,0.3,0.001],WHITE_FLASH_SIZE:[0.3,3,0.05],WHITE_FLASH_BRIGHTNESS:[0,1,0.05],WHITE_FLASH_LIGHTS_THINGS:[0,1,0.05],WHITE_FLASH_LIGHT_REACH:[0,100,1]}};
+TUNERS.redflash={title:'Red enemy flash',obj:RED_FLASH,block:'RED_FLASH',prefix:'RED_FLASH_',
+  ranges:{RED_FLASH_EVERY_SECONDS:[0.3,10,0.1],RED_FLASH_LASTS_SECONDS:[0.1,4,0.05],RED_FLASH_SNAP:[0.5,6,0.1],RED_FLASH_PEAK_SECONDS:[0,0.3,0.001],RED_FLASH_SIZE:[0.3,3,0.05],RED_FLASH_BRIGHTNESS:[0,1,0.05],RED_FLASH_LIGHTS_THINGS:[0,1,0.05],RED_FLASH_LIGHT_REACH:[0,100,1]}};
 // ================================================ end of WHITE FLASH ========================================================
 var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
 if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
