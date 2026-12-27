@@ -1028,7 +1028,7 @@ function ghostStep(){ // returns 1 when the game fires, 2 when an extra missile 
   else if(act&&prevAct){const d=Math.abs(mx-lastMx)+Math.abs(my-lastMy);if(d<8)gSpeed=gSpeed*0.9+d*0.1;}
   prevAct=act;lastMx=mx;lastMy=my;
   // FIRE held with no volley queued (e.g. pressed again while the game's own missile is still flying): keep the stream going
-  if(!pend&&started&&m.inp.fire&&alive()&&(headX||headY))pend={left:0};
+  if(!pend&&started&&realGame&&m.inp.fire&&alive()&&(headX||headY))pend={left:0};
   if(pend&&(headX||headY)){
     // how far the missile in front is ahead of the nose, if it is still flying on the car's own line in the car's direction
     let L=null;if(lead==='game'){if(act)L={x:mx,y:my,dx:Math.sign(m.ram[0x24]<128?m.ram[0x24]:m.ram[0x24]-256),dy:Math.sign(m.ram[0x25]<128?m.ram[0x25]:m.ram[0x25]-256)};}
@@ -2503,11 +2503,21 @@ const HEADER_CAR_FLASH_SECONDS=2.0;     //   about to drive - flashes pure white
                                         //   for the first half of each). 0 times = off
 const HEADER_CAR_FLASH_COLOR='#ffffff'; //   the flash's color (pure white)
 const HEADER_CAR_FLASH_WIDTH=1.4;       //   the outline is this much bolder while white, so the flash reads even on a small screen. 1 = same width
+// v190 (the owner's idea): before that, the same outlined car appears LARGE over the board, flashing, and falls away from you into its place on the
+// display. It is an overlay: it follows the display's rules (its place, its size) only once it has landed. Then the flashes above run in full.
+const HEADER_CAR_FALL_ON=true;          // false: it only flashes in its place, as before
+const HEADER_CAR_FALL_SECONDS=1.2;      // from its first appearance to its landing. ↑ slower. It flashes at the same pace as above
+const HEADER_CAR_FALL_SIZE=11;          // how large it starts, times its size on the display (which is 5.4 game pixels). ↑ bigger
+const HEADER_CAR_FALL_FROM=[62,72];     // where its middle starts: across, down (game pixels; the screen is 240 x 256)
+const HEADER_CAR_FALL_EASE=2.4;         // 1 = steady; ↑ it hangs there longer, then drops faster
+const HEADER_CAR_FALL_LINE=0.6;         // how heavy its outline is while large: 1 = as heavy for its size as on the display, 0 = as thin as on the display
+const hdrFallS=()=>HEADER_CAR_FALL_ON?HEADER_CAR_FALL_SECONDS:0;
+const hdrFalling=()=>{const t=(animT-hdrCarFlashT0)/1000;return t>=0&&t<hdrFallS()&&realGame;};
 let hdrCarFlashT0=-1e9,hdrPrevInPlay=false;
 function hdrCarFlashOn(){ // true during the white half of each flash
   const inPlay=realGame&&started&&alive()&&m.ram[0xb1]>0;if(inPlay&&!hdrPrevInPlay)hdrCarFlashT0=animT;hdrPrevInPlay=inPlay; // the car has just come into play: a board appeared
-  const t=(animT-hdrCarFlashT0)/1000,per=HEADER_CAR_FLASH_SECONDS/Math.max(1,HEADER_CAR_FLASH_TIMES);
-  return HEADER_CAR_FLASH_TIMES>0&&t>=0&&t<HEADER_CAR_FLASH_SECONDS&&(t%per)<per/2;}
+  const t=(animT-hdrCarFlashT0)/1000-hdrFallS(),per=HEADER_CAR_FLASH_SECONDS/Math.max(1,HEADER_CAR_FLASH_TIMES); // t: since it landed (v190); it lands white
+  return HEADER_CAR_FLASH_TIMES>0&&t>=-hdrFallS()&&t<HEADER_CAR_FLASH_SECONDS&&(((t%per)+per)%per)<per/2;}
 const HEADER_CAR_OUTLINE_WIDTH=0.225;    // the outline's thickness, game pixels. ↑ bolder outline
 const HEADER_CAR_SCALE=0.675;            // the car icons: size of one of the car picture's 8 x 8 pixels. ↑ bigger cars (0.78 = about as tall as a character)
 
@@ -2539,7 +2549,7 @@ function hdrState(){ // everything the display shows, as a list of cells: {ch, c
   let cars=0;for(let c=1;c<=30;c++)if(m.vram[32+c]===0x64)cars++;
   for(let c=1;c<=30;c++){
     // row 0
-    let cell;if(c<=6){cell={car:c<=cars,outline:HEADER_CAR_IN_PLAY_OUTLINE&&hudOn&&c===Math.min(6,cars)};if(cell.outline&&hdrCarFlashOn())cell.flash=1;} // v140: + the white flash at the start of each board // v135: the rightmost lit car = the one being driven: outline only
+    let cell;if(c<=6){cell={car:c<=cars,outline:HEADER_CAR_IN_PLAY_OUTLINE&&hudOn&&c===Math.min(6,cars)};if(cell.outline){const on=hdrCarFlashOn();if(hdrFalling()){cell.car=false;cell.outline=false;hdrFall={c,on};}else if(on)cell.flash=1;}} // v140: + the white flash at the start of each board // v135: the rightmost lit car = the one being driven: outline only
     else if(c<=9){const plus=cars>6?('+'+Math.min(99,cars-6)).padStart(3,' '):'   ';cell={ch:plus[c-7],color:HEADER_CAR_COLOR};}
     else cell=txt(game(0,c));
     rows[0].push(cell);
@@ -2609,10 +2619,23 @@ function hdrBuild(rows,S,carBits){ // draws the whole display into a new canvas 
   g.restore();g.lineWidth=0.5;g.strokeStyle='rgba(0,0,0,0.85)';rr(wx,wy,ww,wh,0.6);g.stroke();
   g.lineWidth=0.3;g.strokeStyle='rgba(255,255,255,0.10)';g.beginPath();g.moveTo(wx+0.8,wy+wh+0.35);g.lineTo(wx+ww-0.8,wy+wh+0.35);g.stroke();
   return {c,pad};}
+let hdrFall=null; // the falling car: the cell it is bound for (1-6), and whether it is white just now
+function hdrCarFallDraw(bits){ // over everything, with the overlay in game pixels
+  const {c,on}=hdrFall,u=Math.min(1,(animT-hdrCarFlashT0)/1000/Math.max(0.01,HEADER_CAR_FALL_SECONDS)),e=Math.pow(u,HEADER_CAR_FALL_EASE);
+  const ww=HEADER_WIDTH-2*HEADER_BEZEL,wh=HEADER_HEIGHT-2*HEADER_BEZEL,pitch=ww/HDR_COLS, // its place, as hdrBuild works it out
+    X1=HEADER_LEFT+HEADER_BEZEL+(c-1)*pitch+pitch/2-0.4,Y1=HEADER_TOP+HEADER_BEZEL+(wh-2*HEADER_CHAR_HEIGHT-HEADER_ROW_GAP)/2+HEADER_CHAR_HEIGHT/2;
+  const Z=1+(HEADER_CAR_FALL_SIZE-1)*(1-e),x0=HEADER_CAR_FALL_FROM[0]+(X1-HEADER_CAR_FALL_FROM[0])*e,y0=HEADER_CAR_FALL_FROM[1]+(Y1-HEADER_CAR_FALL_FROM[1])*e;
+  const s=HEADER_CAR_SCALE*Z,k=Math.tan(SEGMENT_TILT_DEGREES*Math.PI/180),lit=(r,b)=>r>=0&&r<8&&b>=0&&b<8&&!!(bits[r]&(0x80>>b)),P=(x,y)=>[x0+(x-4)*s-(y-4)*s*k,y0+(y-4)*s];
+  const L=new Path2D(),B=new Path2D(),ln=(a,b)=>{L.moveTo(...P(...a));L.lineTo(...P(...b));};
+  for(let r=0;r<8;r++)for(let b=0;b<8;b++)if(lit(r,b)){[[b,r],[b+1.02,r],[b+1.02,r+1.02],[b,r+1.02]].forEach((q,i)=>i?B.lineTo(...P(...q)):B.moveTo(...P(...q)));B.closePath();
+    if(!lit(r-1,b))ln([b,r],[b+1,r]);if(!lit(r+1,b))ln([b,r+1],[b+1,r+1]);if(!lit(r,b-1))ln([b,r],[b,r+1]);if(!lit(r,b+1))ln([b+1,r],[b+1,r+1]);}
+  const col=on?HEADER_CAR_FLASH_COLOR:HEADER_CAR_COLOR,w=HEADER_CAR_OUTLINE_WIDTH*(on?HEADER_CAR_FLASH_WIDTH:1)*(1+(Z-1)*HEADER_CAR_FALL_LINE);
+  fx.save();fx.globalAlpha=Math.min(1,u*HEADER_CAR_FALL_SECONDS/0.08);fx.fillStyle='rgba(0,0,0,0.45)';fx.fill(B); // a dark body, so it reads over the yellow buildings
+  fx.lineCap='square';fx.strokeStyle=col;fx.shadowColor=col;fx.shadowBlur=SEGMENT_GLOW_SIZE*2*FXS*Math.sqrt(Z);fx.lineWidth=w;fx.stroke(L);fx.restore();}
 function drawHeaderDisplay(){ // every frame, with the overlay in game pixels
-  const rows=hdrState(),bits=hdrCarBits(),key=JSON.stringify(rows)+'|'+bits.join(',')+'|'+FXS;
+  hdrFall=null;const rows=hdrState(),bits=hdrCarBits(),key=JSON.stringify(rows)+'|'+bits.join(',')+'|'+FXS;
   if(hdrCache.key!==key){hdrCache.key=key;hdrCache.u=hdrBuild(rows,FXS,bits);}
-  const u=hdrCache.u;fx.drawImage(u.c,HEADER_LEFT-u.pad,HEADER_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);}
+  const u=hdrCache.u;fx.drawImage(u.c,HEADER_LEFT-u.pad,HEADER_TOP-u.pad,u.c.width/FXS,u.c.height/FXS);if(hdrFall)hdrCarFallDraw(bits);}
 // ---- the hooks themselves (the list at the top says what each one retires) ----
 {const H=m.cpu.hooks,RTS='rts',cld=c=>{c.p&=~8;}; // cld: the ROM's AddScore / DrawScoreX ended with CLD (decimal mode off); keep that
   H[0x3468]=()=>{newGame();};                                                         // v183: START was pressed. The first GET READY is drawn before GameStart, so the counts must already be back to 0 here (it showed the last game's LEVEL)
@@ -2852,7 +2875,7 @@ function skidCheck(){ // called once per game frame
 let fireV=null,prevFireBtn=0,prevInPlay=false;
 const fireOff=()=>{if(fireV){au.stop(fireV);fireV=null;}};
 function fireCheck(){
-  const btn=!!m.inp.fire,inPlay=started&&alive()&&m.ram[0xb1]>0;
+  const btn=!!m.inp.fire,inPlay=realGame&&started&&alive()&&m.ram[0xb1]>0; // v190: realGame - the demo's car counted as yours after a first game: a finger on FIRE there set off the shot, on top of the coin
   // a fresh press, or FIRE already held as the car comes (back) into play on a new car or a new screen
   if(btn&&inPlay&&(!prevFireBtn||!prevInPlay)){fireOff();fireV=au.repeat('fire',0,true);} // true: skip any silence at the start of the file, so the sound starts with the press
   if(fireV){if(!inPlay)fireOff();else{fireV.held=btn;if(!au.playing(fireV))fireV=null;}}
@@ -4058,6 +4081,7 @@ const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second a
 // then green, up to full), counted only while the game is running; any hit starts that wait over.
 const ALIEN_METER_ON=true;               // false = no meter (his hits still count the same)
 const ALIEN_METER_WIDTH=25;              // its width, in game pixels (he is 29 across; a lane is 10). ↑ bigger
+const ALIEN_METER_HEIGHT=6.25;           // v190: its height, in game pixels (it was 3.4). The bars get taller and keep their slant. ↑ taller. 0 = the drawing's own height, 3.4
 const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
@@ -4074,7 +4098,10 @@ const alienHeld=()=>animT-alienHitT<ALIEN_HOLD_MS;
 const alienLit=h=>{const N=Math.max(1,ALIEN_HITS_TO_KILL);return Math.max(0,Math.min(21,Math.ceil(21*(N-h)/N)));}; // v162: segments lit after h hits
 // v162: the meter's geometry - the owner's SVG (2848 x 455, black plate x 12-2802, y 30-409), segments left to right, each four corners
 const AMETER_PLATE=[12,30,2790,379];
-const AMETER_SEGS=Array.from({length:21},(_,j)=>{const X=2848-(209+125*(20-j));return [[X,96],[X-77,96],[X-77+113,328],[X+113,328]];});
+if(ALIEN_METER_HEIGHT>0)AMETER_PLATE[3]=Math.max(200,ALIEN_METER_HEIGHT*2790/ALIEN_METER_WIDTH); // v190
+// v190: taller bars at the same slant lean over farther (113 across for 232 down), so to stay inside the same width they stand a touch closer together
+const AMETER_SEGS=(()=>{const y0=96,y1=AMETER_PLATE[1]+AMETER_PLATE[3]-81,lean=113/232*(y1-y0),x0=62,step=(2690-lean)/(20+77/125),bar=step*77/125;
+  return Array.from({length:21},(_,j)=>{const X=x0+j*step;return [[X+bar,y0],[X,y0],[X+lean,y1],[X+bar+lean,y1]];});})();
 function drawAlienMeter(){ // with the overlay at board pixels: his health meter, above his head
   if(!ALIEN_METER_ON||alienHits<1||!specPos||specDead||!specOut())return;
   const cyc_=typeof cyc!=='undefined'&&cyc.on&&cyc.ok&&cyc.isThisOne,size=cyc_?CYCLOPS_SIZE:CREATURE_SIZE;
@@ -4220,6 +4247,8 @@ const PATROL_STOP_MIN_SECONDS=0.375,PATROL_STOP_MAX_SECONDS=1.0; // each stop la
 const PATROL_STOP_TURN_BACK=0.33333333333;      // the chance that it turns back after a stop
 const PATROL_MEET_TILES=0.75;             // two enemies coming at each other: a white one turns around while there are still this many tiles between them. 0 = only when nose to nose (1980)
 const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are left, they all chase you without needing to see you. 0 = never
+const RED_STAYS_RED_AT_ENEMIES_LEFT=3; // v190 (the owner's rule): with this many enemies or fewer left on the screen, a red one can no longer be shaken off: it never turns white
+                                       //   again, not even if you lose a starbuggy and come back. (A white one still has to see you first.) 0 = never; ↑ from sooner on
 const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
                                        //   dark eye (RED_PATROL_LOOK, the owner's vector art), unmistakably different at a glance. It flips the instant
@@ -4280,9 +4309,16 @@ const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Numbe
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
 function redReset(){patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
+const redKept=[0,0];let redBack=true; // v190: how many of each player's last few were red; true: this board has just come (back) up
+function redKeepTick(){ // the last few, once red, are red again after a lost starbuggy
+  const p=activeIdx();if(!realGame){redBack=false;return;}
+  const live=[];for(let i=0;i<10;i++){const b=0x50+7*i;if(!(m.ram[b+2]&0xA0)&&!(m.ram[b+1]&0x80))live.push(i);}
+  if(redBack){if(!live.length)return;redBack=false;if(m.ram[0xB1]<=RED_STAYS_RED_AT_ENEMIES_LEFT)for(const i of live.slice(0,redKept[p]))redChase[i]=true;}
+  redKept[p]=m.ram[0xB1]<=RED_STAYS_RED_AT_ENEMIES_LEFT?live.filter(i=>redChase[i]).length:0;}
 function redSightTick(){ // once per game step, after the game has run
   if(!RED_PATROL_ON)return;let carTurn=null; // v163: the turn the starbuggy made this step, if any: {c, r, h}
-  if(!(started||RED_PATROL_IN_DEMO)||!alive()){redReset();redCarPrev=null;redHead=null;return;}
+  if(!(started||RED_PATROL_IN_DEMO)||!alive()){redReset();redCarPrev=null;redHead=null;redBack=true;return;}
+  redKeepTick();
   const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
   if(redCarPrev){const dx=Math.sign(X-redCarPrev[0]),dy=Math.sign(Y-redCarPrev[1]);
     if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead){redTurns++;carTurn={c:Math.floor((X+8)/8),r:Math.floor(Y/8),h};}redHead=h;}} // a change of heading = a turn
@@ -4303,7 +4339,8 @@ function redSightTick(){ // once per game step, after the game has run
       if(redDir[i]>=0&&d!==redDir[i]){const h=RED_HEAD[d],k=T.findIndex(q=>Math.abs(q.r-r)<=1&&Math.abs(q.c-c)<=1); // it turned: where you did?
         if(k>=0&&T[k].h===h)T.splice(0,k+1);                           // on your scent: it has picked up that crumb (and any it cut past)
         else redWrong[i]++;}                                           // a wrong guess
-      if(T.length>=RED_LOSE_FORKS_AHEAD||redWrong[i]>=RED_LOSE_WRONG_TURNS){
+      if(m.ram[0xB1]<=RED_STAYS_RED_AT_ENEMIES_LEFT){if(T.length>8)T.shift();redWrong[i]=0;} // v190: no shaking off the last few
+      else if(T.length>=RED_LOSE_FORKS_AHEAD||redWrong[i]>=RED_LOSE_WRONG_TURNS){
         dbg('redLost','enemy '+i+(T.length>=RED_LOSE_FORKS_AHEAD?': '+T.length+' turns ahead':': '+redWrong[i]+' wrong turns'));redChase[i]=false;T.length=0;redWrong[i]=0;}}
     redDir[i]=d;}
   redHops=redHops.filter(h=>animT-h.t0<RED_SEEN_HOP_MS);}
@@ -5011,6 +5048,18 @@ const POINTS_LEVELS_SHOWN=4;             // the title screen counts through this
 const POINTS_LEVEL_SECONDS=1.5;          // ... and stays on each this long. ↑ slower (the title screen is up for about 6 seconds before the demo)
 const POINTS_NEW_PRIZE_AFTER=0.9;        // after a cleared level: seconds before the old prizes become the new ones
 const POINTS_POP=0.35,POINTS_POP_MS=260; // a number that has just changed starts this much larger, and settles in this long
+// v190: PRAISE - a word or two on the bonus screen after every cleared level, warmer the farther you get. READY, BUT OFF: waiting for the owner's list.
+const PRAISE_ON=false;                   // true: show it
+const PRAISE=[                           // one line for each cleared level, in order: the first after level 1, the second after level 2 ... Capitals; . , ! ? ' work
+  'NICE WORK!',
+  'WELL DONE!',
+  'RESPECT!',
+  'YOU GOT THIS!',
+  'AMAZING!',
+];
+const PRAISE_LAST_ONES=3;                // after the end of the list it goes round and round the last this-many lines, so two levels running never get the same one
+const PRAISE_SIZE=1.75,PRAISE_COLOR=TEXT_PINK,PRAISE_Y=28; // its size, its color, and how far down the screen it is (game pixels; CLEAR BONUS is at 52)
+const praiseFor=n=>{const N=PRAISE.length,k=Math.max(1,Math.min(N,PRAISE_LAST_ONES));return !N?'':PRAISE[n<=N?n-1:N-k+(n-N-1)%k];}; // n: levels cleared so far
 let textKind='',textT0=0;                // the text screen being shown, and since when (animation time)
 const textSince=k=>{if(k!==textKind){textKind=k;textT0=animT;}return (animT-textT0)/1000;}; // seconds since screen k came up
 function textEnemyPair(y,level,sincePop){ // y: the top of the line; sincePop: seconds since these numbers changed
@@ -5040,6 +5089,7 @@ function drawTextScreens(){ // over the original text, under the score display
     typeDraw('POINTS ON LEVEL '+L,230,{u:1,color:TEXT_CYAN});}
   else if(/GET READY/.test(r16)){textBig('PLAYER '+num(r18),78,3);typeDraw('LEVEL '+levelOf(num(r18)-1),126,{u:2,color:TEXT_PINK});typeDraw('GET READY',164,{u:1.75,color:TEXT_WHITE});}
   else if(/EXTRA POINTS/.test(r10)){const p=activeIdx();
+    if(PRAISE_ON&&praiseFor(PL[p].clears))typeDraw(praiseFor(PL[p].clears),PRAISE_Y,{u:PRAISE_SIZE,color:PRAISE_COLOR});
     typeDraw('CLEAR BONUS',52,{u:1.75,color:TEXT_WHITE});textBig(PL[p].bonus.toLocaleString('en-US'),86,4);
     typeDraw('LEVEL '+levelOf(p),158,{u:1.5,color:TEXT_CYAN});const t=textSince('bonus'+PL[p].clears+p),L=levelOf(p),now=t>=POINTS_NEW_PRIZE_AFTER;textEnemyPair(184,now?L:L-1,now?t-POINTS_NEW_PRIZE_AFTER:9);typeDraw('POINTS',206,{u:1,color:TEXT_PINK});}
   else if(/EXTRA CREDIT/.test(r16)){typeDraw('NEW HIGH SCORE',64,{u:1.5,color:TEXT_WHITE});typeDraw(hiTotal.toLocaleString('en-US'),89,{u:2,color:TEXT_PINK});textBig('FREE CREDIT',130,4);}
