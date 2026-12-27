@@ -1802,6 +1802,7 @@ function nestPaint(i,nestT0){ // v179: the stirring building at screen memory in
 //
 // ARROWS used below:  ↑ = making the number BIGGER does this,  ↓ = making it SMALLER does this.
 const SPECTAR_BLOOD_DROP_NUMBER=1400;       // drops in the burst. ↑ denser spray (more work for the iPad). ↓ sparser.
+const SPECTAR_BLOOD_SPEED=1.2;              // v189: how fast the whole burst plays: 1 = as tuned below, 1.2 = 20% faster (and over sooner: 2500 ms / 1.2 = 2083). ↑ faster. The splats land and start to drip sooner to match
 const SPECTAR_BLOOD_TOTAL_MS=2500;          // milliseconds the burst lasts. ↑ longer, and the drops get farther (they keep moving). ↓ shorter.
 const SPECTAR_BLOOD_SLOWDOWN_SECONDS=0.125; // ↓ SMALLER = a harder, faster opening that then slows more sharply (and the drops get farther).
                                             //   ↑ BIGGER = a gentler, more even spread that does not reach as far.
@@ -1889,7 +1890,7 @@ function bloodBurst(x,y){const d=[];
   const n=SPECTAR_BLOOD_SPLAT_MIN_NUMBER+Math.floor(Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_NUMBER-SPECTAR_BLOOD_SPLAT_MIN_NUMBER+1));
   // v140: the deadline - the death scream's length (its file; the board stays frozen until it ends), less the margin
   const scrS=au.has('throes')?au.dur('throes'):au.has('screech')?au.dur('screech'):0,dead=SPECTAR_BLOOD_GONE_BY_SCREAM_END?Math.max(1500,(scrS>1?scrS*1000:SPECTAR_BLOOD_NO_SCREAM_MS)-SPECTAR_BLOOD_GONE_MARGIN_MS):0;
-  const landEnd=SPECTAR_BLOOD_LAND_DURING_BURST?Math.max(200,SPECTAR_BLOOD_TOTAL_MS*SPECTAR_BLOOD_LAND_SHARE):dead?Math.max(300,dead*SPECTAR_BLOOD_SPLAT_LANDING_SHARE):0; // v147: during the burst
+  const landEnd=SPECTAR_BLOOD_LAND_DURING_BURST?Math.max(200,SPECTAR_BLOOD_TOTAL_MS/SPECTAR_BLOOD_SPEED*SPECTAR_BLOOD_LAND_SHARE):dead?Math.max(300,dead*SPECTAR_BLOOD_SPLAT_LANDING_SHARE):0; // v147: during the burst
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,r=20+70*Math.random(); // where along the spray it hits the glass
     const wx=8+Math.random()*224,wy=26+Math.random()*222; // v140: anywhere on the board (inside the pink border, below the header display)
     splats.push({x:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wx:Math.min(228,Math.max(12,x+Math.cos(a)*r)),y:SPECTAR_BLOOD_SPLAT_WHOLE_BOARD?wy:Math.min(232,Math.max(10,y+Math.sin(a)*r)),
@@ -1903,7 +1904,7 @@ function bloodBurst(x,y){const d=[];
   const mine=splats.slice(splats.length-n).sort((p,q)=>p.t0-q.t0),gap=landEnd?Math.min(SPECTAR_BLOOD_SPLAT_MIN_GAP_MS,0.8*(landEnd-80)/n):SPECTAR_BLOOD_SPLAT_MIN_GAP_MS; // v140: the gap shrinks if needed so all n fit before landEnd
   for(let i=1;i<mine.length;i++)mine[i].t0=Math.max(mine[i].t0,mine[i-1].t0+gap);
   if(SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v147: every splat waits, a round dot, until the burst is over and the last one has landed
-    const drip=Math.max(mine[mine.length-1].t0,animT+bloodEnd*1000); // v188: the moment the last drop has left
+    const drip=Math.max(mine[mine.length-1].t0,animT+bloodEnd*1000/SPECTAR_BLOOD_SPEED); // v188: the moment the last drop has left
     for(const q of mine){q.wait=Math.max(0.05,(drip+Math.random()*SPECTAR_BLOOD_DRIP_STAGGER_MS-q.t0)/1000);q.dot=true;}}
   if(dead&&SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v156: every run reaches toward the deadline; the longest ends exactly on it
     let far=null;for(const q of mine){const W=(q.die-q.t0)/1000-q.wait-0.375;q.run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,W*(SPECTAR_BLOOD_RUN_END_SHARE+(1-SPECTAR_BLOOD_RUN_END_SHARE)*Math.random()));
@@ -1917,7 +1918,7 @@ document.body.appendChild(bloodFS);const bloodFG=bloodFS.getContext('2d');let bl
 const bloodMainFx=()=>fx; // the board overlay's context (drawBlood's own 'fx' below may be the full-screen layer instead)
 function bloodFSOff(){if(bloodFSon){bloodFG.setTransform(1,0,0,1,0,0);bloodFG.clearRect(0,0,bloodFS.width,bloodFS.height);bloodFS.style.display='none';bloodFSon=false;}}
 function drawBlood(){ // with the overlay scaled to board pixels
-  if(!blood){bloodFSOff();return;}const t=(animT-blood.t0)/1000;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;bloodFSOff();return;}
+  if(!blood){bloodFSOff();return;}const t=(animT-blood.t0)/1000*SPECTAR_BLOOD_SPEED;if(t>SPECTAR_BLOOD_TOTAL_MS/1000){blood=null;bloodFSOff();return;}
   let fx=bloodMainFx(),X0=-2,X1=242,Y0=-2,Y1=258; // where drops are drawn, and the board-pixel box that is visible there
   if(SPECTAR_BLOOD_OFF_SCREEN){const dpr=window.devicePixelRatio||1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr),R=fxc.getBoundingClientRect(),k=R.width/240;
     if(bloodFS.width!==W||bloodFS.height!==H){bloodFS.width=W;bloodFS.height=H;}
