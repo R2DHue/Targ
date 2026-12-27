@@ -2155,7 +2155,7 @@ function drawFx(){
   drawTextScreens(); // v168: the game's own text screens, over the original ones
   if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();glideAlien(drawAlienMeter);extraMeters();drawAlienBonus();drawPillPoints();drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores(); // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();glideAlien(drawAlienMeter);extraMeters();drawAlienBonus();drawPillPoints();if(!POINTS_ONE_LOOK)drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores();if(POINTS_ONE_LOOK){drawPointsUp();drawFlyLand();} // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -2298,12 +2298,12 @@ function shadowHi(){const u=Math.floor(hiTotal/10)%10000;m.ram[0xae]=toBcd(u%100
 // scoreboard, shrinking a little; the score counts it the moment it lands, with a brief flash there. The points are really scored at once,
 // as before (nothing can be lost on the way): the scoreboard just holds them back until the number lands.
 const POINTS_FLY_ON=true;            // false = numbers just fade where they are (as before v165), and the score shows them at once
-const POINTS_FLY_MS=650;             // how long the flight up to the score takes. ↑ slower
+const POINTS_FLY_MS=950;             // how long the flight up to the score takes. ↑ slower (v193: was 650)
 const POINTS_FLY_ARC=24;             // how high the flight bows above a straight line, in game pixels. 0 = straight. ↑ a higher arc
 const POINTS_FLY_END_SCALE=0.75;     // its size when it lands, times its size in place. ↑ bigger at the end
 const POINTS_LAND_FLASH_MS=260;      // the flash at the score when it lands, ms. 0 = none
 const POINTS_LAND_FLASH_COLOR='#FFFFFF';
-const POINTS_TARGET=[[32,12],[216,12]]; // where player 1's and player 2's scores are (board pixels: the middles of their six digits)
+const POINTS_TARGET=[[43,13],[223,13]]; // where player 1's and player 2's scores are (board pixels: the middle of a four-digit score. v193: was [32,12],[216,12], left of the digits)
 const flyers=[]; // {p, pts, tArrive, color}: numbers on their way (and, for a moment after landing, their flash)
 function flyAdd(p,pts,holdMs,color){if(!POINTS_FLY_ON||!(pts>0))return null;const f={p,pts,tArrive:animT+holdMs+POINTS_FLY_MS,hold:holdMs,color:color||'#FFFFFF'};flyers.push(f);return f;}
 function scoreShown(p){let t=PL[p].total;for(const f of flyers)if(f.p===p&&animT<f.tArrive)t-=f.pts;return t;} // what the scoreboard shows: the total, minus points still in the air
@@ -2311,6 +2311,42 @@ function flyPos(x0,y0,f,ms){ // where a flying number is, ms after it appeared: 
   if(!f||ms<f.hold)return [x0,y0,1];const u=Math.min(1,(ms-f.hold)/POINTS_FLY_MS),e=u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2; // eases in and out
   const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0],cx=(x0+tx)/2,cy=Math.min(y0,ty)-POINTS_FLY_ARC;
   const a=(1-e)*(1-e),b=2*(1-e)*e,c=e*e;return [a*x0+b*cx+c*tx,a*y0+b*cy+c*ty,1+(POINTS_FLY_END_SCALE-1)*e];}
+// ---- v193 (the owner): ONE LOOK FOR ALL POINTS on the board - a pill's, an alien's, and whatever comes later ----
+// Each digit runs through the colors, one after another, while the number sits there and all the way up. In flight it trails echoes of itself, each tucked
+// behind the one ahead of it: however fast it goes, and whichever way, only a strip of each of its digits can ever show (never a whole 0 sticking out: 500 must not read 5,000), so it reads as ONE number swooping up, never as several prizes.
+// To show points anywhere: pointsPop(player, points, x, y, seconds it sits there). It scores nothing by itself: call scoreCredit() too.
+const POINTS_ONE_LOOK=true;          // false: the pill's and the aliens' own numbers, as before v193
+const POINTS_SIZE=13;                // the number's height in game pixels (the starbuggy is 8), the same for every prize. ↑ bigger
+const POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D']; // each digit's colors, first to last, then round again
+const POINTS_COLOR_MS=80;            // how long each color shows. ↑ slower
+const POINTS_DIGIT_DELAY_MS=100;     // each digit runs this long behind the one before it. ↑ more of a ripple
+const POINTS_ECHOES=8;               // how many echoes trail behind it in flight. 0 = none. ↑ a longer trail
+const POINTS_ECHO_SHOWS=0.30;        // the most of an echo that may stick out from behind the one ahead of it: 0.3 = 30%. ↑ a longer, looser trail; keep it under 0.5
+const POINTS_ECHO_LAG_MS=60;         // ... and it is never more than this far behind it in time. ↓ the trail starts and ends more tightly
+const POINTS_ECHO_SHRINK=0.96;       // each echo's size, times the one ahead of it. 1 = all the same
+const POINTS_ECHO_LAST_OPACITY=0.35; // the last echo's opacity; the ones ahead of it are in between. 1 = all solid
+const POINTS_ECHO_COLOR_MS=80;       // each echo's colors run this long behind the one ahead of it. 0 = the same colors
+const pointsUp=[];                   // the numbers now on the board
+function pointsPop(p,v,x,y,holdS){const f=flyAdd(p,v,holdS*1000,'#FFF04D');if(v>0)pointsUp.push({v:v.toLocaleString('en-US'),x,y,t0:animT,f,T:f?f.tArrive-animT:(holdS+0.9)*1000});return f;}
+function drawPointsUp(){ // with the overlay at board pixels
+  for(let i=pointsUp.length-1;i>=0;i--)if(animT-pointsUp[i].t0>pointsUp[i].T)pointsUp.splice(i,1);
+  if(!pointsUp.length)return;fx.save();fx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
+  for(const q of pointsUp){const ms=animT-q.t0,F=q.f,H=POINTS_SIZE,C=POINTS_COLORS,font=h=>`900 ${h}px "Helvetica Neue",Arial,sans-serif`;
+    if(!q.w){fx.font=font(100);q.w=[...q.v].map(c=>fx.measureText(c).width/100);q.W=q.w.reduce((a,b)=>a+b,0);} // the digits' widths, for a height of 1
+    const x0=Math.min(232-q.W*H/2,Math.max(8+q.W*H/2,q.x)),y0=Math.min(246,Math.max(30,q.y)),at=t=>flyPos(x0,y0,F,t); // kept whole on the board, even at its edge
+    const one=(x,y,h,late,a,glow)=>{fx.globalAlpha=a;fx.font=font(h);let cx=x-q.W*h/2;
+      for(let i=0;i<q.v.length;i++){const k=Math.floor((ms-late-i*POINTS_DIGIT_DELAY_MS)/Math.max(1,POINTS_COLOR_MS)),col=C[k<=0?0:k%C.length];
+        fx.shadowBlur=0;fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.strokeText(q.v[i],cx,y);
+        fx.fillStyle=col;if(glow){fx.shadowColor=col;fx.shadowBlur=h*0.5;}fx.fillText(q.v[i],cx,y);cx+=q.w[i]*h;}};
+    const [x,y,fs]=at(ms),fade=F?1:Math.max(0,Math.min(1,(q.T-ms)/300)),h=H*(0.6+0.4*Math.min(1,ms/120))*fs;
+    if(F&&ms>F.hold&&POINTS_ECHOES>0){const E=[];let t=ms,px=x,py=y,ph=h,size=1; // back along its path, echo by echo
+      for(let i=1;i<=POINTS_ECHOES&&t>F.hold;i++){const from=t;let g=at(t);size*=POINTS_ECHO_SHRINK;
+        while(t>F.hold&&from-t<POINTS_ECHO_LAG_MS){const n=at(t-3),w=0.55*ph;if(1-Math.max(0,1-Math.abs(n[0]-px)/w)*Math.max(0,1-Math.abs(n[1]-py)/ph)>POINTS_ECHO_SHOWS)break;t-=3;g=n;}
+        if(t===from){t-=3;const n=at(t),w=0.55*ph,show=1-Math.max(0,1-Math.abs(n[0]-px)/w)*Math.max(0,1-Math.abs(n[1]-py)/ph),c=Math.min(1,POINTS_ECHO_SHOWS/Math.max(1e-6,show));g=[px+(n[0]-px)*c,py+(n[1]-py)*c,n[2]];} // very fast: not even 3 ms back
+        const eh=H*g[2]*size;E.push([g[0],g[1],eh,i]);px=g[0];py=g[1];ph=eh;}
+      for(let j=E.length-1;j>=0;j--){const [ex,ey,eh,i]=E[j];one(ex,ey,eh,i*POINTS_ECHO_COLOR_MS,1+(POINTS_ECHO_LAST_OPACITY-1)*i/POINTS_ECHOES,false);}} // the last one first, so each is behind the one ahead of it
+    one(x,y,h,0,fade,true);}
+  fx.restore();}
 function drawFlyLand(){ // with the overlay at board pixels: the flash where a number has just landed
   for(let i=flyers.length-1;i>=0;i--){const f=flyers[i],k=(animT-f.tArrive)/Math.max(1,POINTS_LAND_FLASH_MS);if(k>1||animT>f.tArrive+5000){flyers.splice(i,1);continue;}
     if(k<0||POINTS_LAND_FLASH_MS<=0)continue;const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0];
@@ -3915,12 +3951,12 @@ const PILL_DROP_START_SCALE=11;             // how big it starts, times its size
 const PILL_APPEAR_SOUND_AT_LANDING=false;  // false: its "appear" sound (sounds/pill_appear.*) starts as it begins to fall; true: as it lands
 // v158: taking a pill scores PILL_TAKE_POINTS, shown where it was: each digit runs white -> bright colors -> white, one after another, then it fades.
 const PILL_TAKE_POINTS=500;                // points for driving over a pill. 0 = none (and no number shown)
-const PILL_POINTS_SIZE=13;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger
+const PILL_POINTS_SIZE=13;                 // the number's height in game pixels (the starbuggy is 8). ↑ bigger (v193: only used when POINTS_ONE_LOOK is false)
 const PILL_POINTS_SHOW_SECONDS=1.75;        // how long it stays on screen, its fade included (when POINTS_FLY_ON is false). ↑ longer
 const PILL_POINTS_HOLD_SECONDS=0.85;        // v165: with POINTS_FLY_ON: how long it sits where you took the pill before flying up to your score. ↑ longer
-const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last
-const PILL_POINTS_COLOR_MS=80;            // how long each color shows. ↑ slower
-const PILL_POINTS_DIGIT_DELAY_MS=100;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple
+const PILL_POINTS_COLORS=['#FFFFFF','#FFF04D','#FF9A1A','#FF4DF0','#4DE8FF','#7CFF4D','#FFFFFF']; // each digit's run of colors, first to last (v193: only used when POINTS_ONE_LOOK is false)
+const PILL_POINTS_COLOR_MS=80;            // how long each color shows. ↑ slower (v193: only used when POINTS_ONE_LOOK is false)
+const PILL_POINTS_DIGIT_DELAY_MS=100;       // each digit starts its run this long after the one before it (0 = all together). ↑ more of a ripple (v193: only used when POINTS_ONE_LOOK is false)
 const PILL_MIN_DISTANCE=40;                // never closer to the starbuggy than this, game pixels (the board is 240 wide). ↑ farther away
 const FOUR_WAY_SECONDS=15;                 // how long four-way fire lasts, its white blinks included. ↑ longer
 const FOUR_WAY_WARN_SECONDS=2.5;           // in its last this-many seconds the starbuggy blinks white. ↑ an earlier warning
@@ -3968,7 +4004,7 @@ function pillTick(){ // once per game step while the board is not held still
     const landed=animT-pill.t0>=PILL_DROP_SECONDS*1000; // v158: still falling - not on the road yet
     if(landed&&!pill.landSnd){pill.landSnd=true;if(PILL_APPEAR_SOUND_AT_LANDING)pillSnd('pillAppear');}
     if(landed&&Math.hypot(nx-pill.x,ny-pill.y)<=R){
-      if(PILL_TAKE_POINTS>0){const pp=activeIdx();scoreCredit(pp,PILL_TAKE_POINTS,'pill');pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT,f:flyAdd(pp,PILL_TAKE_POINTS,PILL_POINTS_HOLD_SECONDS*1000,'#FFF04D')};} // v158
+      if(PILL_TAKE_POINTS>0){const pp=activeIdx();scoreCredit(pp,PILL_TAKE_POINTS,'pill');if(POINTS_ONE_LOOK)pointsPop(pp,PILL_TAKE_POINTS,pill.x,pill.y,PILL_POINTS_HOLD_SECONDS);else pillPts={v:PILL_TAKE_POINTS,x:pill.x,y:pill.y,t0:animT,f:flyAdd(pp,PILL_TAKE_POINTS,PILL_POINTS_HOLD_SECONDS*1000,'#FFF04D')};} // v158
       pill=null;fourLeft=fourLifeF();pillSnd('pillTake');dbg('pillTake','four-way fire for '+FOUR_WAY_SECONDS+' s');
       pillDue=PILL_MAX_PER_RUN>0&&pillCount>=PILL_MAX_PER_RUN?-1:pillSchedule(PILL_GAP_SECONDS,PILL_GAP_SPREAD_SECONDS);}
     else if(pill.age>=pillLifeF()&&vanishDone(pill,au.has('pillGone'))){pill=null;pillSnd('pillGone');dbg('pillGone');
@@ -4135,8 +4171,8 @@ function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while
 const ALIEN_BONUS_HOLD_SECONDS=1.75; // v165: with POINTS_FLY_ON: how long his bonus sits where he died before flying up to your score. ↑ longer
 const ALIEN_BONUS_POINTS=[500,2000,3000];   // what a kill can be worth (2000: the placeholder for a free starbuggy)
 const ALIEN_BONUS_CHANCES=[63,30,7];        // ... and how often each, in percent (they need not add up to 100: they are shares). ↑ more often
-const ALIEN_BONUS_COLORS=['#00E90A','#D4C000','#FF1F92']; // the shown number's color for each; 1st was #FFFFFF
-const ALIEN_BONUS_SIZES=[11,15,18];        // ... its height in game pixels (the starbuggy is 8)
+const ALIEN_BONUS_COLORS=['#00E90A','#D4C000','#FF1F92']; // the shown number's color for each; 1st was #FFFFFF (v193: only used when POINTS_ONE_LOOK is false)
+const ALIEN_BONUS_SIZES=[11,15,18];        // ... its height in game pixels (the starbuggy is 8) (v193: only used when POINTS_ONE_LOOK is false)
 const ALIEN_BONUS_SHOW_SECONDS=1.75;         // how long the number stays on screen. ↑ longer
 let alienBonus=null; // {v, k (which tier), x, y (board pixels, where he died), t0}
 function alienKilled(how){ // a missile has just hit him (its hit mark is already stamped): his death, as the ROM's $2DEC did it
@@ -4178,7 +4214,7 @@ function alienBonusPick(){let tot=0;for(const w of ALIEN_BONUS_CHANCES)tot+=Math
     for(let y=0;y<3;y++)m.ram[0x41+y]=m.vram[(ad+y-0x4000)&1023];
     scoreCredit(p,v,'alien');m.ram[0x00]=0;
     const sp=specPos||(specDead&&specDead.x!=null?specDead:null);
-    alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};dbg('alienBonus',v+' points');return 0x1A58;};
+    if(POINTS_ONE_LOOK)pointsPop(p,v,sp?sp.x-4:120,sp?sp.y+4:128,ALIEN_BONUS_HOLD_SECONDS);else alienBonus={v,k,x:sp?sp.x-4:120,y:sp?sp.y+4:128,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};dbg('alienBonus',v+' points');return 0x1A58;};
   // v156: SpectarTick ($3315, a move is due): while he is being hit he does not move (checked again next tick); else beast mode's speed, if on
   H[0x3315]=c=>{if(alienHeld()){m.ram[0x0F]=0;return 0x332B;}if(ALIEN_BEAST_MODE)return alienSpeedHook(c);};
   if(ALIEN_BEAST_MODE){
@@ -4618,7 +4654,7 @@ function extraHit(x,y,dx,dy){ // a missile centered on x,y (screen), flying dx,d
 function extraDie(z){extras.splice(extras.indexOf(z),1);if(z.mine)z.mine.held=false;
   const was=cyc.isThisOne;cyc.isThisOne=z.cyclops;try{bloodBurst(z.x,z.y);}finally{cyc.isThisOne=was;} // his own color of blood
   const k=EXTRA_ALIEN_LOTTERY?alienBonusPick():0,v=EXTRA_ALIEN_LOTTERY?ALIEN_BONUS_POINTS[k]:EXTRA_ALIEN_POINTS;
-  if(v>0){const p=activeIdx();scoreCredit(p,v,'extra alien');alienBonus={v,k,x:z.x,y:z.y,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};}
+  if(v>0){const p=activeIdx();scoreCredit(p,v,'extra alien');if(POINTS_ONE_LOOK)pointsPop(p,v,z.x,z.y,ALIEN_BONUS_HOLD_SECONDS);else alienBonus={v,k,x:z.x,y:z.y,t0:animT,f:flyAdd(p,v,ALIEN_BONUS_HOLD_SECONDS*1000,ALIEN_BONUS_COLORS[k])};}
   extraKill=true;dbg('extraKilled',extras.length+' left');}
 let extraSince=1e9,extraUsual=false; // v182: frames since an alien of any kind last began to hatch; is the usual one out or hatching?
 const extraGap=()=>60*Math.max(EXTRA_GAP_MIN_SECONDS,EXTRA_FIRST_GAP_SECONDS*Math.pow(EXTRA_GAP_SHRINK,Math.max(0,extraN-1))); // the gap now due, in frames
