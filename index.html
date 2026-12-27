@@ -2155,7 +2155,7 @@ function drawFx(){
   drawTextScreens(); // v168: the game's own text screens, over the original ones
   if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();glideAlien(drawAlienMeter);extraMeters();drawAlienBonus();drawPillPoints();if(!POINTS_ONE_LOOK)drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores();if(POINTS_ONE_LOOK){drawPointsUp();drawFlyLand();} // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();if(!ALIEN_METER_ALWAYS_ABOVE){glideAlien(drawAlienMeter);extraMeters();}drawAlienBonus();drawPillPoints();if(!POINTS_ONE_LOOK)drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores();if(ALIEN_METER_ALWAYS_ABOVE&&boardUp()){glideAlien(drawAlienMeter);extraMeters();}if(POINTS_ONE_LOOK){drawPointsUp();drawFlyLand();} // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -2326,14 +2326,24 @@ const POINTS_ECHO_LAG_MS=60;         // ... and it is never more than this far b
 const POINTS_ECHO_SHRINK=0.96;       // each echo's size, times the one ahead of it. 1 = all the same
 const POINTS_ECHO_LAST_OPACITY=0.35; // the last echo's opacity; the ones ahead of it are in between. 1 = all solid
 const POINTS_ECHO_COLOR_MS=80;       // each echo's colors run this long behind the one ahead of it. 0 = the same colors
+const POINTS_PAST_THE_EDGE=24;       // v194 (the owner): a number stays centered on the spot where you earned it, even at the board's edge; what doesn't fit runs on over the black outside,
+                                     //   up to this many game pixels. 0 = it is pushed back until all of it is on the board, as before
 const pointsUp=[];                   // the numbers now on the board
+let ptsC=null,ptsX=null;             // v194: their own layer: the overlay's size, plus a strip on either side. Only there while there are points to show
+function pointsLayer(on){
+  if(!on){if(ptsC&&ptsC.style.display!=='none'){ptsC.style.display='none';ptsX.setTransform(1,0,0,1,0,0);ptsX.clearRect(0,0,ptsC.width,ptsC.height);}return null;}
+  if(!ptsC){ptsC=document.createElement('canvas');ptsC.id='pointsLayer';ptsC.style.cssText='position:absolute;pointer-events:none;display:none';ptsX=ptsC.getContext('2d');fxc.after(ptsC);}
+  const M=POINTS_PAST_THE_EDGE,W=Math.round((240+2*M)*FXS),H=fxc.height;if(ptsC.width!==W||ptsC.height!==H){ptsC.width=W;ptsC.height=H;}
+  const R=fxc.getBoundingClientRect(),O=(ptsC.offsetParent||document.body).getBoundingClientRect(),k=R.width/240,st=ptsC.style;
+  st.left=(R.left-O.left-M*k)+'px';st.top=(R.top-O.top)+'px';st.width=(240+2*M)*k+'px';st.height=R.height+'px';st.display='block';
+  ptsX.setTransform(1,0,0,1,0,0);ptsX.clearRect(0,0,W,H);ptsX.setTransform(FXS,0,0,FXS,M*FXS,0);return ptsX;}
 function pointsPop(p,v,x,y,holdS){const f=flyAdd(p,v,holdS*1000,'#FFF04D');if(v>0)pointsUp.push({v:v.toLocaleString('en-US'),x,y,t0:animT,f,T:f?f.tArrive-animT:(holdS+0.9)*1000});return f;}
 function drawPointsUp(){ // with the overlay at board pixels
   for(let i=pointsUp.length-1;i>=0;i--)if(animT-pointsUp[i].t0>pointsUp[i].T)pointsUp.splice(i,1);
-  if(!pointsUp.length)return;fx.save();fx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
+  const fx=pointsLayer(pointsUp.length>0);if(!fx)return;fx.save(); // v194: on their own layerfx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
   for(const q of pointsUp){const ms=animT-q.t0,F=q.f,H=POINTS_SIZE,C=POINTS_COLORS,font=h=>`900 ${h}px "Helvetica Neue",Arial,sans-serif`;
     if(!q.w){fx.font=font(100);q.w=[...q.v].map(c=>fx.measureText(c).width/100);q.W=q.w.reduce((a,b)=>a+b,0);} // the digits' widths, for a height of 1
-    const x0=Math.min(232-q.W*H/2,Math.max(8+q.W*H/2,q.x)),y0=Math.min(246,Math.max(30,q.y)),at=t=>flyPos(x0,y0,F,t); // kept whole on the board, even at its edge
+    const x0=POINTS_PAST_THE_EDGE>0?q.x:Math.min(232-q.W*H/2,Math.max(8+q.W*H/2,q.x)),y0=Math.min(246,Math.max(30,q.y)),at=t=>flyPos(x0,y0,F,t);
     const one=(x,y,h,late,a,glow)=>{fx.globalAlpha=a;fx.font=font(h);let cx=x-q.W*h/2;
       for(let i=0;i<q.v.length;i++){const k=Math.floor((ms-late-i*POINTS_DIGIT_DELAY_MS)/Math.max(1,POINTS_COLOR_MS)),col=C[k<=0?0:k%C.length];
         fx.shadowBlur=0;fx.lineWidth=h*0.22;fx.strokeStyle='rgba(0,0,0,0.85)';fx.strokeText(q.v[i],cx,y);
@@ -4124,6 +4134,7 @@ const ALIEN_METER_GAP=0.44;              // v191: the black between two bars, as
 const ALIEN_METER_PARTIAL=true;          // v192 (the owner's idea): every hit shows, and all count the same: the bar he is losing gets narrower, from left to right, before it goes dark.
                                          //   false = whole bars only (with 15 bars and 23 hits, about every third hit changed nothing)
 const ALIEN_METER_THINNEST=0.3;          // the narrowest a lit bar gets before it goes dark, as a share of its width, so it can still be seen
+const ALIEN_METER_ALWAYS_ABOVE=true;     // v194 (the owner): above his head even in the top row, in front of the scoreboard. false: below him there, as before
 const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
@@ -4154,7 +4165,7 @@ function drawAlienMeter(){ // with the overlay at board pixels: his health meter
 function alienMeterPaint(hits,cx,cy,size,alienMeterT0){ // v179: a meter over an alien of this size centered on cx,cy (also used by EXTRA ALIENS)
   const N=Math.max(1,ALIEN_HITS_TO_KILL),full=Math.max(0,AMETER_N*(N-hits)/N),lit=alienLit(hits),part=ALIEN_METER_PARTIAL&&lit>full+1e-6?Math.max(ALIEN_METER_THINNEST,full-(lit-1)):1, // part: how much is left of the leftmost lit bar
     k=ALIEN_METER_WIDTH/AMETER_PLATE[2],h=AMETER_PLATE[3]*k;
-  let y=cy-size/2-ALIEN_METER_CLEARANCE-h/2;if(y-h/2<1)y=cy+size/2+ALIEN_METER_CLEARANCE+h/2; // no room above (the top lane): it goes below him
+  let y=cy-size/2-ALIEN_METER_CLEARANCE-h/2;if(y-h/2<1)y=ALIEN_METER_ALWAYS_ABOVE?1+h/2:cy+size/2+ALIEN_METER_CLEARANCE+h/2; // no room above (the top lane)
   const x=Math.min(240-ALIEN_METER_WIDTH/2-1,Math.max(ALIEN_METER_WIDTH/2+1,cx));
   const pop=ALIEN_METER_POP_MS>0?Math.min(1,(animT-alienMeterT0)/ALIEN_METER_POP_MS):1,sc=0.6+0.4*pop;
   fx.save();fx.translate(x,y);fx.scale(sc*k,sc*k);fx.translate(-(AMETER_PLATE[0]+AMETER_PLATE[2]/2),-(AMETER_PLATE[1]+AMETER_PLATE[3]/2));
