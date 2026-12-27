@@ -4072,7 +4072,7 @@ const ALIEN_KNOCK_PX=5;              // how far each hit knocks him back, in gam
 const ALIEN_KNOCK_MS=50;             // how long he stays knocked back before snapping into place, ms. ↑ a slower snap
 const ALIEN_HOLD_MS=260;             // he stays stopped this long after the last hit, then runs on. ↑ he stays pinned longer by a stream
 const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second after this long. v162: the HEALTH METER's regaining, below, does this job - keep 0)
-// ---- v162: HIS HEALTH METER - the owner's design (svg/alien_health_meter.svg): 21 slanted segments, 7 green, 7 yellow, 7 red, on a black plate ----
+// ---- v162: HIS HEALTH METER - the owner's design (svg/alien_health_meter.svg): slanted segments (v191: 15, was 21), a third green, a third yellow, a third red, on a black plate ----
 // Hidden until a missile first hits him; then it rides above his head (an overlay, over buildings and everything else), all 21 lit.
 // It shows his health in proportion: lit = 21 x (hits he can still take) / ALIEN_HITS_TO_KILL, rounded UP - so with 25 to kill,
 // after the 1st hit all 21 are lit, after the 24th just the last red one, and the 25th kills him: that last red segment never goes out,
@@ -4082,12 +4082,15 @@ const ALIEN_HEAL_AFTER_SECONDS=0;    // (v156-v161: hits wore off one a second a
 const ALIEN_METER_ON=true;               // false = no meter (his hits still count the same)
 const ALIEN_METER_WIDTH=25;              // its width, in game pixels (he is 29 across; a lane is 10). ↑ bigger
 const ALIEN_METER_HEIGHT=6.25;           // v190: its height, in game pixels (it was 3.4). The bars get taller and keep their slant. ↑ taller. 0 = the drawing's own height, 3.4
+const ALIEN_METER_SEGMENTS=15;           // v191: how many bars: a multiple of 3 (a third each green, yellow, red). It was 21. ↓ fewer, wider bars
+const ALIEN_METER_GAP=0.44;              // v191: the black between two bars, as a share of a bar and its gap together (it was 0.38). ↑ wider black, thinner bars. It is never allowed to
+                                         //   be as wide as a bar: 0.47 at most
 const ALIEN_METER_CLEARANCE=1.125;       // the gap between the top of his picture and the meter, in game pixels. ↑ higher above his head
 const ALIEN_METER_GHOSTS=true;           // true = a dark segment leaves a faint ghost (as the score display's unlit segments do); false = plain black
 const ALIEN_METER_GHOST_COLOR='#b8b0ac', ALIEN_METER_GHOST_BRIGHTNESS=0.5; // the ghost's color and how visible it is (0-1). The score display uses this gray at 0.15
-const ALIEN_METER_COLORS=['#32FF32','#FFFD70','#FF2000']; // green, yellow, red: the owner's three (7 segments of each, left to right)
+const ALIEN_METER_COLORS=['#32FF32','#FFFD70','#FF2000']; // green, yellow, red: the owner's three (a third of the segments each, left to right)
 const ALIEN_METER_POP_MS=180;            // it pops up to full size this fast when it first appears. 0 = it just appears
-const ALIEN_REGAIN_SECONDS=10;           // left alone this long, he regains one segment; a hit starts the wait over. 0 = he never heals
+const ALIEN_REGAIN_SECONDS=14;           // left alone this long, he regains one segment (v191: 14, was 10 - with 15 segments each is worth more, so he heals as fast as before); a hit starts the wait over. 0 = he never heals
 let alienHits=0,alienHitT=-1e9,alienKnock=null,alienMeterT0=0,alienRegain=0; // v162: alienMeterT0 when his meter appeared, alienRegain frames left alone
  // alienKnock: {dx, dy, t0} - the direction he was knocked
 function alienHit(how,dx,dy){ // a missile has hit him: true = this one kills him
@@ -4095,13 +4098,14 @@ function alienHit(how,dx,dy){ // a missile has hit him: true = this one kills hi
  alienHitT=animT;alienKnock={dx:dx||0,dy:dy||0,t0:animT};dbg('alienHit',alienHits+' of '+ALIEN_HITS_TO_KILL+' ('+how+')');
   return alienHits>=Math.max(1,ALIEN_HITS_TO_KILL);}
 const alienHeld=()=>animT-alienHitT<ALIEN_HOLD_MS;
-const alienLit=h=>{const N=Math.max(1,ALIEN_HITS_TO_KILL);return Math.max(0,Math.min(21,Math.ceil(21*(N-h)/N)));}; // v162: segments lit after h hits
+const AMETER_N=Math.max(3,Math.round(ALIEN_METER_SEGMENTS/3)*3); // v191
+const alienLit=h=>{const N=Math.max(1,ALIEN_HITS_TO_KILL);return Math.max(0,Math.min(AMETER_N,Math.ceil(AMETER_N*(N-h)/N)));}; // v162: segments lit after h hits
 // v162: the meter's geometry - the owner's SVG (2848 x 455, black plate x 12-2802, y 30-409), segments left to right, each four corners
 const AMETER_PLATE=[12,30,2790,379];
 if(ALIEN_METER_HEIGHT>0)AMETER_PLATE[3]=Math.max(200,ALIEN_METER_HEIGHT*2790/ALIEN_METER_WIDTH); // v190
 // v190: taller bars at the same slant lean over farther (113 across for 232 down), so to stay inside the same width they stand a touch closer together
-const AMETER_SEGS=(()=>{const y0=96,y1=AMETER_PLATE[1]+AMETER_PLATE[3]-81,lean=113/232*(y1-y0),x0=62,step=(2690-lean)/(20+77/125),bar=step*77/125;
-  return Array.from({length:21},(_,j)=>{const X=x0+j*step;return [[X+bar,y0],[X,y0],[X+lean,y1],[X+bar+lean,y1]];});})();
+const AMETER_SEGS=(()=>{const y0=96,y1=AMETER_PLATE[1]+AMETER_PLATE[3]-81,lean=113/232*(y1-y0),x0=62,f=1-Math.min(0.47,Math.max(0.05,ALIEN_METER_GAP)),step=(2690-lean)/(AMETER_N-1+f),bar=step*f;
+  return Array.from({length:AMETER_N},(_,j)=>{const X=x0+j*step;return [[X+bar,y0],[X,y0],[X+lean,y1],[X+bar+lean,y1]];});})();
 function drawAlienMeter(){ // with the overlay at board pixels: his health meter, above his head
   if(!ALIEN_METER_ON||alienHits<1||!specPos||specDead||!specOut())return;
   const cyc_=typeof cyc!=='undefined'&&cyc.on&&cyc.ok&&cyc.isThisOne,size=cyc_?CYCLOPS_SIZE:CREATURE_SIZE;
@@ -4115,9 +4119,9 @@ function alienMeterPaint(hits,cx,cy,size,alienMeterT0){ // v179: a meter over an
   const pop=ALIEN_METER_POP_MS>0?Math.min(1,(animT-alienMeterT0)/ALIEN_METER_POP_MS):1,sc=0.6+0.4*pop;
   fx.save();fx.translate(x,y);fx.scale(sc*k,sc*k);fx.translate(-(AMETER_PLATE[0]+AMETER_PLATE[2]/2),-(AMETER_PLATE[1]+AMETER_PLATE[3]/2));
   fx.globalAlpha=Math.min(1,0.3+pop);fx.fillStyle='#000000';fx.fillRect(...AMETER_PLATE);
-  for(let j=0;j<21;j++){const on=j>=21-lit;if(!on&&!ALIEN_METER_GHOSTS)continue;const q=AMETER_SEGS[j];
+  for(let j=0;j<AMETER_N;j++){const on=j>=AMETER_N-lit;if(!on&&!ALIEN_METER_GHOSTS)continue;const q=AMETER_SEGS[j];
     fx.beginPath();fx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)fx.lineTo(q[i][0],q[i][1]);fx.closePath();
-    if(on){fx.globalAlpha=1;fx.fillStyle=ALIEN_METER_COLORS[Math.min(2,(j/7)|0)];}else{fx.globalAlpha=ALIEN_METER_GHOST_BRIGHTNESS;fx.fillStyle=ALIEN_METER_GHOST_COLOR;}
+    if(on){fx.globalAlpha=1;fx.fillStyle=ALIEN_METER_COLORS[Math.min(2,Math.floor(j*3/AMETER_N))];}else{fx.globalAlpha=ALIEN_METER_GHOST_BRIGHTNESS;fx.fillStyle=ALIEN_METER_GHOST_COLOR;}
     fx.fill();}
   fx.restore();}
 function alienKnockDraw(draw){ // drawFx: draws him shifted back one click while a knock lasts
