@@ -2598,6 +2598,14 @@ function hdrSegPoly(seg,w,h,t,td,g){ // the corners of one segment, upright, in 
     case'h':return dg(iL,iT,cL,mT);case'j':return dg(iR,iT,cR,mT);case'k':return dg(iL,iB,cL,mB);case'm':return dg(iR,iB,cR,mB);}}
 const HDR_COLS=30,hdrCache={};
 function hdrCarBits(){const b=[];for(let r=0;r<8;r++)b.push(m.cram[0x64*8+r]);return b;} // the game's own car picture (character $64), 8 rows of 8 pixels
+// v196 (the owner): the "+x" for the starbuggies that don't fit is a special cutout, like the cars themselves: small characters, as wide as they are tall, right behind
+// the last car. Same 14 segments, same slant, their own size. One digit until +10; only then does a second one appear.
+const HEADER_EXTRA_CARS_SMALL=true;     // false: "+x" in the display's normal characters, in columns 7-9, as before
+const HEADER_EXTRA_CARS_HEIGHT=4.4;       // the characters' height in game pixels (a car is 5.4, a normal character 6.25). ↑ bigger. Two digits have room up to about 4.4
+const HEADER_EXTRA_CARS_WIDTH=4.4;        // ... and width: the same number = as wide as tall
+const HEADER_EXTRA_CARS_THICKNESS=0.85; // how thick their segments are. ↑ bolder
+const HEADER_EXTRA_CARS_GAP=1.0;        // from the last car to the plus sign, and
+const HEADER_EXTRA_CARS_SPACING=0.8;    //   from one character to the next. ↑ farther apart
 const HDR_CAR_PICTURES=6; // NOT A SETTING: how many car pictures the display has room for; the rest are its "+x"
 // v195: the game's own routine draws one icon per car: with many cars they would run into player 2's score and then onto the board. It now draws at most 6, and the display asks for the count itself
 m.cpu.hooks[0x2a8d]=c=>{c.y=Math.max(1,Math.min(HDR_CAR_PICTURES,m.ram[0xc1]));return 0x2a8f;};
@@ -2609,6 +2617,8 @@ function hdrState(){ // everything the display shows, as a list of cells: {ch, c
   for(let c=1;c<=30;c++){
     // row 0
     let cell;if(c<=6){cell={car:c<=cars,outline:HEADER_CAR_IN_PLAY_OUTLINE&&hudOn&&c===Math.min(6,cars)};if(cell.outline){const on=hdrCarFlashOn();if(hdrFalling()){cell.car=false;cell.outline=false;hdrFall={c,on};}else if(on)cell.flash=1;}} // v140: + the white flash at the start of each board // v135: the rightmost lit car = the one being driven: outline only
+    else if(HEADER_EXTRA_CARS_SMALL&&c<=8)cell=c===7?{extra:Math.max(0,Math.min(99,cars-HDR_CAR_PICTURES))}:{blank:true}; // v196
+    else if(HEADER_EXTRA_CARS_SMALL&&c===9)cell={ch:' '};
     else if(c<=9){const plus=cars>6?('+'+Math.min(99,cars-6)).padStart(3,' '):'   ';cell={ch:plus[c-7],color:HEADER_CAR_COLOR};}
     else cell=txt(game(0,c));
     rows[0].push(cell);
@@ -2659,6 +2669,15 @@ function hdrBuild(rows,S,carBits){ // draws the whole display into a new canvas 
           const oc=cell.flash?HEADER_CAR_FLASH_COLOR:HEADER_CAR_COLOR;g.strokeStyle=oc;g.lineWidth=HEADER_CAR_OUTLINE_WIDTH*(cell.flash?HEADER_CAR_FLASH_WIDTH:1);g.lineCap='square';glowOn(oc);g.stroke();g.shadowBlur=0;} // v140: oc - white while flashing
         else if(cell.car){g.globalAlpha=1;g.fillStyle=HEADER_CAR_COLOR;glowOn(HEADER_CAR_COLOR);g.fill();g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH*0.5;g.fillStyle=HEADER_HOT_CORES[HEADER_CAR_COLOR]||'#fff';g.fill();}
         else{unlit();g.fill();}
+        g.globalAlpha=1;g.shadowBlur=0;return;}
+      if(cell.blank)return; // room for a second small digit
+      if(cell.extra!==undefined){ // v196: the small "+x", straight after the last car (which is in the cell before this one)
+        const w=HEADER_EXTRA_CARS_WIDTH,h=HEADER_EXTRA_CARS_HEIGHT,th=HEADER_EXTRA_CARS_THICKNESS,col=HEADER_CAR_COLOR,str='+'+(cell.extra||8);let x=cx0-pitch+cw/2+4*HEADER_CAR_SCALE+HEADER_EXTRA_CARS_GAP;
+        for(const q of str){const lit=!cell.extra?[]:q==='1'?['i','l']:HDR_FONT[q],put=(sg,f)=>poly(hdrSegPoly(sg,w,h,th*f,th*f,HEADER_GAP*0.8+th*(1-f)/2).map(([a,b])=>[x+a,midY-h/2+b])); // a 1 is the middle post: at the right edge it would stand apart from the plus
+          for(const sg of HDR_SEGS){if(lit.includes(sg)){g.globalAlpha=1;g.fillStyle=col;glowOn(col);put(sg,1);g.fill();
+              if(SEGMENT_HOT_CORE_STRENGTH>0){g.shadowBlur=0;g.globalAlpha=SEGMENT_HOT_CORE_STRENGTH;g.fillStyle=HEADER_HOT_CORES[col]||'#fff';put(sg,SEGMENT_HOT_CORE_WIDTH);g.fill();}}
+            else{unlit();put(sg,1);g.fill();}}
+          x+=w+HEADER_EXTRA_CARS_SPACING;}
         g.globalAlpha=1;g.shadowBlur=0;return;}
       const lit=HDR_FONT[(cell.ch||' ').toUpperCase()]||[],col=cell.color||HEADER_LABEL_COLOR;
       for(const sg of HDR_SEGS){const on=lit.includes(sg),pts=at(hdrSegPoly(sg,cw,ch,t,td,HEADER_GAP));
