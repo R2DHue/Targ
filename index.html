@@ -4377,9 +4377,22 @@ const RED_FLASH={
   RED_FLASH_LIGHT_REACH: 35,             // ... and how far away they still do, in game pixels
 };
 const RED_FLASH_COLOR='255,255,255';     // the light's color, as red,green,blue (0 to 255 each)
-const RED_FLASH_LAST_ONES_COLOR='255,70,60'; // ... and when only BEACON_RED_AT_ENEMIES_LEFT enemies (3) or fewer are left: red light, as before. The same as above = no difference
+// ---- v187: MURDER HORNET MODE: the same flash with its own numbers, for the red enemies when only BEACON_RED_AT_ENEMIES_LEFT of them (3) or fewer are left ----
+// Nothing here changes the red enemies before that, and nothing in RED_FLASH above changes the hornets. (A white one among the last three still flashes as
+// a white one: WHITE_FLASH.) ?tune=hornetflash at the end of the address = sliders.
+const HORNET_FLASH={
+  HORNET_FLASH_EVERY_SECONDS: 1.875,        // from one flash of an enemy to its next. ↓ SMALLER = more urgent (their old beacon went round every 1 s)
+  HORNET_FLASH_LASTS_SECONDS: 0.725,        // one whole flash, out and back. Keep it below EVERY_SECONDS
+  HORNET_FLASH_SNAP: 2,                     // ↑ lingers on the small keyframes and shoots through the big ones
+  HORNET_FLASH_PEAK_SECONDS: 0.0225,        // how long the very brightest moment is held
+  HORNET_FLASH_SIZE: 1.5,                   // how far the light reaches. 1 = as in the keyframes. ↑ wider
+  HORNET_FLASH_BRIGHTNESS: 1,               // how strong the light is, 0 to 1
+  HORNET_FLASH_LIGHTS_THINGS: 1.0,          // how strongly things nearby catch it, 0 to 1
+  HORNET_FLASH_LIGHT_REACH: 35,             // ... and how far away they still do, in game pixels
+};
+const HORNET_FLASH_COLOR='255,70,60';    // the light's color, as red,green,blue (0 to 255 each). (v186: RED_FLASH_LAST_ONES_COLOR)
 const RED_FLASH_BEACON=[-0.005,-0.060,0.170]; // NOT A SETTING: where the black disc is in the red enemy's picture (across, down, radius; 1 = the enemy's size)
-const flashSet=red=>{const o={},P=red?'RED_FLASH_':'WHITE_FLASH_',S=red?RED_FLASH:WHITE_FLASH;for(const k in S)o[k.slice(P.length)]=S[k];return o;}; // either one's numbers, by their short names
+const flashSet=(P,S)=>{const o={};for(const k in S)o[k.slice(P.length)]=S[k];return o;}; // one kind's numbers, by their short names
 // The keyframes as numbers, measured from the owner's pictures: the light in each, in beacon radii (1 = the edge of the black disc)
 const FLASH_CORE= [0.55,0.55,0.60,0.65,0.70,0.75,0.85,1.00,1.60,2.20,2.40], // solid white out to here
       FLASH_REACH=[0.70,1.05,1.30,1.40,1.80,1.95,2.25,2.95,4.70,5.10,5.40], // faded out by here (the points of the star)
@@ -4395,13 +4408,13 @@ function flashKey(i,F){ // which keyframe (0-10, and between) enemy i is at; -1 
   const u=t<rise?t/rise:t<=rise+H?1:(L-t)/rise;return -1+11*Math.pow(Math.max(0,u),Math.max(0.2,F.SNAP));} // up through 0..10, a moment at the peak, and back the same way
 // one flash: [x, y, keyframe, size, X, Y, angle, the beacon's radius, flashSet, its light's color, the red enemy it is on (null: a white one)]
 function flashNote(i,X,Y,size,angle){ // drawEnemies: white enemy i is centered here
-  if(!WHITE_FLASH_ON||!blindLive)return;const F=flashSet(false),k=flashKey(i,F);if(k===null)return;
+  if(!WHITE_FLASH_ON||!blindLive)return;const F=flashSet('WHITE_FLASH_',WHITE_FLASH),k=flashKey(i,F);if(k===null)return;
   const q=size/6000,dx=(blindLive.disc[0]-3000)*q,dy=(blindLive.disc[1]-3000)*q,C=Math.cos(angle),S=Math.sin(angle);
   flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle,blindLive.disc[2]*q,F,'255,255,255',null]);}
 function flashNoteRed(i,X,Y,size,angle,own){ // v186: ... and red enemy i, here (own: its entry in flashReds - it is not lit by its own light)
-  if(!RED_FLASH_ON)return;const F=flashSet(true),k=flashKey(i,F);if(k===null)return;
+  if(!RED_FLASH_ON)return;const F=redMode?flashSet('HORNET_FLASH_',HORNET_FLASH):flashSet('RED_FLASH_',RED_FLASH),k=flashKey(i,F);if(k===null)return;
   const dx=RED_FLASH_BEACON[0]*size,dy=RED_FLASH_BEACON[1]*size,C=Math.cos(angle),S=Math.sin(angle);
-  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle,RED_FLASH_BEACON[2]*size,F,redMode?RED_FLASH_LAST_ONES_COLOR:RED_FLASH_COLOR,own]);}
+  flashes.push([X+dx*C-dy*S,Y+dx*S+dy*C,k,size,X,Y,angle,RED_FLASH_BEACON[2]*size,F,redMode?HORNET_FLASH_COLOR:RED_FLASH_COLOR,own]);}
 const flashPower=k=>k<=2?0:Math.pow((k-2)/8,1.6); // how much light it throws on other things
 function flashDraw(){ // the light itself, over the enemies, the buildings and the alien
   if(flashReds.length){for(const q of flashReds)flashLit(q[0],q[1],q[2],q[3],q[4],q);}
@@ -4452,6 +4465,8 @@ TUNERS.flash={title:'White enemy flash',obj:WHITE_FLASH,block:'WHITE_FLASH',pref
   ranges:{WHITE_FLASH_EVERY_SECONDS:[0.3,10,0.1],WHITE_FLASH_LASTS_SECONDS:[0.1,4,0.05],WHITE_FLASH_SNAP:[0.5,6,0.1],WHITE_FLASH_PEAK_SECONDS:[0,0.3,0.001],WHITE_FLASH_SIZE:[0.3,3,0.05],WHITE_FLASH_BRIGHTNESS:[0,1,0.05],WHITE_FLASH_LIGHTS_THINGS:[0,1,0.05],WHITE_FLASH_LIGHT_REACH:[0,100,1]}};
 TUNERS.redflash={title:'Red enemy flash',obj:RED_FLASH,block:'RED_FLASH',prefix:'RED_FLASH_',
   ranges:{RED_FLASH_EVERY_SECONDS:[0.3,10,0.1],RED_FLASH_LASTS_SECONDS:[0.1,4,0.05],RED_FLASH_SNAP:[0.5,6,0.1],RED_FLASH_PEAK_SECONDS:[0,0.3,0.001],RED_FLASH_SIZE:[0.3,3,0.05],RED_FLASH_BRIGHTNESS:[0,1,0.05],RED_FLASH_LIGHTS_THINGS:[0,1,0.05],RED_FLASH_LIGHT_REACH:[0,100,1]}};
+TUNERS.hornetflash={title:'Murder hornet flash',obj:HORNET_FLASH,block:'HORNET_FLASH',prefix:'HORNET_FLASH_',
+  ranges:{HORNET_FLASH_EVERY_SECONDS:[0.3,10,0.1],HORNET_FLASH_LASTS_SECONDS:[0.1,4,0.05],HORNET_FLASH_SNAP:[0.5,6,0.1],HORNET_FLASH_PEAK_SECONDS:[0,0.3,0.001],HORNET_FLASH_SIZE:[0.3,3,0.05],HORNET_FLASH_BRIGHTNESS:[0,1,0.05],HORNET_FLASH_LIGHTS_THINGS:[0,1,0.05],HORNET_FLASH_LIGHT_REACH:[0,100,1]}};
 // ================================================ end of WHITE FLASH ========================================================
 var blindLive=null; // v176: {disc:[x,y,r,color],swirl:Path2D,color}, read from the beacon's SVG once
 if(BLIND_BEACON_ON&&BLIND_BEACON_LIVE)fetch(BLIND_BEACON_SVG).then(r=>{if(!r.ok)throw 0;return r.text();}).then(s=>{const D=new DOMParser().parseFromString(s,'image/svg+xml'),c=D.querySelector('circle'),p=D.querySelector('path'),n=k=>+c.getAttribute(k);
@@ -4920,6 +4935,13 @@ const TEXT_DEPTH=2.0;                  // how deep the big 3D words are, in thei
 const TEXT_BLINK_MS=1100, TEXT_BLINK_ON=0.7; // INSERT COIN / PRESS START: one blink takes this long; it is lit for this share of it (1 = never off)
 const TYPE_LEAN=4;                       // the slant: a letter steps right by one block every this many rows. ↑ more upright
 const TYPE_ROWS=11;                      // NOT A SETTING: how many rows the letters below are drawn with. Any other number and no text can be drawn at all.
+// v187: easier to read (the owner's pick, sample B): the same blocks, set farther apart, a solid H (its right side had a gap: HIGH read as KIGK), and a slashed zero.
+const TYPE_LETTER_SPACE=2;               // empty blocks between two letters. 1 = as before v187. ↑ farther apart (a line that no longer fits is made smaller)
+const TYPE_SOLID_H=true;                 // false: the old H
+const TYPE_ZERO_SLASH=true;              // false: the old 0, with a short bar inside
+// The slash is a "hint": it breaks the typeface's own rules on purpose. It is drawn in much smaller blocks than the letters, or it would fill the 0 up.
+const TYPE_ZERO_SLASH_WIDTH=0.85;        // how thick it is, in blocks. ↑ bolder, but it closes the 0 up
+const TYPE_ZERO_SLASH_FINENESS=4;        // how many of its small blocks make one of the typeface's: 1 = the same size, 2 = half, 4 = a quarter. ↑ a smoother line
                                          //   Taller or shorter text: TEXT_SMALL_HEIGHT, above.
 // Each letter: its rows from the top, split by /, # = a block. A *3 after a row repeats it 3 times.
 const TYPE_GLYPHS={};for(const e of `
@@ -4944,17 +4966,27 @@ Z=#######*2/......./....##./...##../..##.../.##..../##.....*2/#######*2 0=.#####
 :=..*3/##*2/..*3/##*2/.. '=##*3/..*8 +=......*3/..##..*2/######*2/..##..*2/......*2
 &=.####../##..##./##..##./.####../.###.../##.##.#/##.####/##..##./##..##./#######/.####.# ==......*3/######*2/......*2/######*2/......*2 x=......*3/##..##/.####./..##..*2/.####./##..##/......*2`.trim().split(/\s+/)){const rows=[];
   for(const r of e.slice(2).split('/')){const [a,n]=r.split('*');for(let i=0;i<(n||1);i++)rows.push(a);}TYPE_GLYPHS[e[0]]=rows;}
+if(TYPE_SOLID_H)TYPE_GLYPHS.H=TYPE_GLYPHS.H.map(q=>/^##\.+$/.test(q)?'##...##':q);
+if(TYPE_ZERO_SLASH)TYPE_GLYPHS['0']=TYPE_GLYPHS.O.map((q,j)=>j===2?'##...##':q); // an O without the gap under its top bar; the slash goes in below
+const typeLean=j=>Math.floor((TYPE_ROWS-1-j)/TYPE_LEAN); // how far row j has slid to the right
+function typeSlash(){ // the zero's slash, from the lower left corner of its opening to the upper right: [x, row, length, height] in blocks
+  const out=[],n=Math.max(1,Math.round(TYPE_ZERO_SLASH_FINENESS)),W=TYPE_ZERO_SLASH_WIDTH,top=2,end=9,sn=v=>Math.round(v*n)/n;
+  for(let i=top*n;i<end*n;i++){const y=i/n,u=(end-y-0.5/n)/(end-top),k=typeLean(Math.floor(y)),L=2+typeLean(end-1),R=5+typeLean(top),c=L+W/2+(R-L-W)*u; // u: 0 at the bottom, 1 at the top
+    const a=Math.max(2+k,sn(c-W/2)),b=Math.min(5+k,sn(c+W/2));if(b>a)out.push([a,y,b-a,1/n]);}
+  return out;}
+const TYPE_HINTS=TYPE_ZERO_SLASH?{'0':typeSlash()}:{}; // extra pieces for a letter, free of the block grid
 const typePics=new Map();let typeFXS=0; // finished words, kept until the screen's size changes
 function typeRuns(s,gap){ // the blocks of a line of text: {runs: [x, row, length], w} in blocks
   const runs=[];let x=0;for(const ch of s){const g=TYPE_GLYPHS[ch];if(!g){x+=3+gap;continue;}
     for(let j=0;j<TYPE_ROWS;j++){const k=Math.floor((TYPE_ROWS-1-j)/TYPE_LEAN);for(const q of g[j].matchAll(/#+/g))runs.push([x+k+q.index,j,q[0].length]);}
+    if(TYPE_HINTS[ch])for(const [a,j,n,h] of TYPE_HINTS[ch])runs.push([x+a,j,n,h]);
     x+=g[0].length+gap;}
   return {runs,w:x-gap+Math.floor((TYPE_ROWS-1)/TYPE_LEAN)};}
 function typePic(s,o){ // a line of text as a picture. o: u = a block's size in game pixels (made smaller if the line would be wider than o.fit), color, side (3D)
   if(typeFXS!==FXS){typePics.clear();typeFXS=FXS;}const key=s+JSON.stringify(o);let P=typePics.get(key);if(P)return P;
-  const D=o.side?TEXT_DEPTH:0,{runs,w}=typeRuns(s,o.side?2:1),fit=(o.fit||212)*FXS/(w+D),bw=o.px||Math.max(1,Math.min(Math.round(o.u*FXS),Math.floor(fit))),bh=o.side?bw:Math.max(1,Math.round(bw*TEXT_SMALL_HEIGHT));
+  const D=o.side?TEXT_DEPTH:0,{runs,w}=typeRuns(s,o.side?2:TYPE_LETTER_SPACE),fit=(o.fit||212)*FXS/(w+D),bw=o.px||Math.max(1,Math.min(Math.round(o.u*FXS),Math.floor(fit))),bh=o.side?bw:Math.max(1,Math.round(bw*TEXT_SMALL_HEIGHT));
   const dp=Math.round(D*bw),e=o.side?Math.max(1,Math.round(bw*0.3)):0,c=document.createElement('canvas');c.width=w*bw+dp+2*e;c.height=TYPE_ROWS*bh+dp+2*e;
-  const g=c.getContext('2d'),put=(off,grow,col)=>{g.fillStyle=col;for(const [x,j,n] of runs)g.fillRect(e+x*bw+off-grow,e+j*bh+off-grow,n*bw+2*grow,bh+2*grow);};
+  const g=c.getContext('2d'),put=(off,grow,col)=>{g.fillStyle=col;for(const [x,j,n,h] of runs){const X=Math.round(x*bw),Y=Math.round(j*bh);g.fillRect(e+X+off-grow,e+Y+off-grow,Math.round((x+n)*bw)-X+2*grow,Math.round((j+(h||1))*bh)-Y+2*grow);}};
   if(dp){for(let i=1;i<=dp;i++)put(i,0,o.side);put(0,e,TEXT_BACKGROUND);} // the sides, then a dark line around the face
   put(0,0,o.color);P={c,w:c.width/FXS,h:c.height/FXS};if(typePics.size>60)typePics.clear();typePics.set(key,P);return P;}
 function typeDraw(s,y,o,x=120){const P=typePic(s,o);fx.drawImage(P.c,Math.round((x-P.w/2)*FXS),Math.round(y*FXS));return P;} // centered on x, its top at y (game pixels)
