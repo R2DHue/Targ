@@ -1793,7 +1793,7 @@ function nestPaint(i,nestT0){ // v179: the stirring building at screen memory in
 // the CYCLOPS block hands this burst its own colors (cyclopsBloodColors(), CYCLOPS hook 3) - green blood. Same burst, other colors.
 //
 // WHAT YOU SEE: a short bright splash at the creature, and SPECTAR_BLOOD_DROP_NUMBER round drops (v125; square before) flying out in every direction, far enough to
-// cross the board, darkening as they go (bright -> dark) and fading out over the last half second of SPECTAR_BLOOD_TOTAL_MS. A few
+// cross the board, darkening as they go (bright -> dark), until every one has left the board (v188; they used to fade out). A few
 // drops (the "splats") hit the screen like a windshield: they splat, sit a moment, run down the glass as teardrops, and dry up. Only the
 // splats are see-through, so they never hide the game under them.
 //
@@ -1863,15 +1863,28 @@ const SPECTAR_BLOOD_COLORS={
   splatRim:    [180,0,0],     // its darker outline (so it reads on yellow and on blue)
   splatGlint:  [0,0,0],  // the glint of light on it
 };
+// ---- v188 (the owner): every drop flies clean off the board, solid all the way; nothing fades out in midair ----
+// The fast drops fly exactly as before. A drop too slow to get away in time (it used to hang there and fade) now loses its speed more gently, just enough
+// to carry it over the edge before the burst ends. So SPECTAR_BLOOD_SLOWDOWN_SECONDS and SPECTAR_BLOOD_TOTAL_MS can be anything: they all still leave.
+const SPECTAR_BLOOD_ALL_LEAVE=true;             // false: the slow drops stay on the board, as before v188 (then set FADE_OUT to true)
+const SPECTAR_BLOOD_FADE_OUT=false;             // true: the drops fade away over the last half second, as before v188
+const SPECTAR_BLOOD_SLOW_ONES_FROM=0.55,SPECTAR_BLOOD_SLOW_ONES_TO=0.97; // the slow drops cross the edge between these two shares of the burst's time. ↓ the board clears sooner. Keep TO below 1
+const SPECTAR_BLOOD_SLOW_ONES_GLIDE=60;         // how much more gently the slowest ones may slow down (each gets a random share of this, so they spread out). ↑ more of them linger near the alien, then keep coming. 0 = they shoot out with the rest and leave the middle empty
+function bloodBox(){ // the box a drop has to leave, in board pixels: the board, or the device's whole screen (SPECTAR_BLOOD_OFF_SCREEN)
+  if(!SPECTAR_BLOOD_OFF_SCREEN)return [-2,242,-2,258];
+  const R=fxc.getBoundingClientRect(),k=R.width/240;return [-R.left/k-3,(innerWidth-R.left)/k+3,-R.top/k-3,(innerHeight-R.top)/k+3];}
 let blood=null,splats=[];
 function bloodBurst(x,y){const d=[];
   const C=cyclopsBloodColors()||SPECTAR_BLOOD_COLORS; /* CYCLOPS hook (3 of 3): if the cyclops block is removed, make this just SPECTAR_BLOOD_COLORS */
   for(let i=0;i<SPECTAR_BLOOD_DROP_NUMBER;i++){const a=Math.random()*Math.PI*2,A=6+94*Math.sqrt(Math.random()); // reach: most drops fly far
     d.push({a:Math.cos(a)*A,b:Math.sin(a)*A,s:Math.random()<0.2?3:2,h:Math.random()});}
-  { // v156: when each drop leaves the board (it moves straight out, ever slower) - from then on it is never worked on again
-    const S=SPECTAR_BLOOD_SLOWDOWN_SECONDS,T=SPECTAR_BLOOD_TOTAL_MS/1000;
-    for(const p of d){let g=Infinity;if(p.a>0)g=Math.min(g,(242-x)/p.a);else if(p.a<0)g=Math.min(g,(-2-x)/p.a);if(p.b>0)g=Math.min(g,(258-y)/p.b);else if(p.b<0)g=Math.min(g,(-2-y)/p.b);
-      p.ex=g===Infinity?T:Math.min(T,S*(Math.exp(g)-1));}}
+  const S=SPECTAR_BLOOD_SLOWDOWN_SECONDS,T=SPECTAR_BLOOD_TOTAL_MS/1000,[bx0,bx1,by0,by1]=bloodBox();let bloodEnd=0;
+  for(const p of d){ // p.ex: when it leaves the board (it moves straight out, ever slower) - from then on it is never worked on again
+    const g=Math.min(p.a>0?(bx1-x)/p.a:p.a<0?(bx0-x)/p.a:Infinity,p.b>0?(by1-y)/p.b:p.b<0?(by0-y)/p.b:Infinity); // how far out the edge is, in reaches
+    p.S=S;p.ex=S*(Math.exp(g)-1);
+    if(SPECTAR_BLOOD_ALL_LEAVE){const te=T*(SPECTAR_BLOOD_SLOW_ONES_FROM+(SPECTAR_BLOOD_SLOW_ONES_TO-SPECTAR_BLOOD_SLOW_ONES_FROM)*Math.random());
+      if(p.ex>te){const lack=1-Math.log(1+te/S)/g;p.S=S*(1+SPECTAR_BLOOD_SLOW_ONES_GLIDE*lack*Math.pow(Math.random(),2.5));const m=g/Math.log(1+te/p.S);p.a*=m;p.b*=m;p.ex=te;}} // v188: too slow - it gets just enough to cross the edge at te
+    p.ex=Math.min(T,p.ex);bloodEnd=Math.max(bloodEnd,p.ex);}
   blood={x,y,t0:animT,d,C};
   const n=SPECTAR_BLOOD_SPLAT_MIN_NUMBER+Math.floor(Math.random()*(SPECTAR_BLOOD_SPLAT_MAX_NUMBER-SPECTAR_BLOOD_SPLAT_MIN_NUMBER+1));
   // v140: the deadline - the death scream's length (its file; the board stays frozen until it ends), less the margin
@@ -1890,7 +1903,7 @@ function bloodBurst(x,y){const d=[];
   const mine=splats.slice(splats.length-n).sort((p,q)=>p.t0-q.t0),gap=landEnd?Math.min(SPECTAR_BLOOD_SPLAT_MIN_GAP_MS,0.8*(landEnd-80)/n):SPECTAR_BLOOD_SPLAT_MIN_GAP_MS; // v140: the gap shrinks if needed so all n fit before landEnd
   for(let i=1;i<mine.length;i++)mine[i].t0=Math.max(mine[i].t0,mine[i-1].t0+gap);
   if(SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v147: every splat waits, a round dot, until the burst is over and the last one has landed
-    const drip=Math.max(mine[mine.length-1].t0,animT+SPECTAR_BLOOD_TOTAL_MS);
+    const drip=Math.max(mine[mine.length-1].t0,animT+bloodEnd*1000); // v188: the moment the last drop has left
     for(const q of mine){q.wait=Math.max(0.05,(drip+Math.random()*SPECTAR_BLOOD_DRIP_STAGGER_MS-q.t0)/1000);q.dot=true;}}
   if(dead&&SPECTAR_BLOOD_LAND_DURING_BURST&&mine.length){ // v156: every run reaches toward the deadline; the longest ends exactly on it
     let far=null;for(const q of mine){const W=(q.die-q.t0)/1000-q.wait-0.375;q.run=Math.max(SPECTAR_BLOOD_MIN_RUN_S,W*(SPECTAR_BLOOD_RUN_END_SHARE+(1-SPECTAR_BLOOD_RUN_END_SHARE)*Math.random()));
@@ -1911,18 +1924,18 @@ function drawBlood(){ // with the overlay scaled to board pixels
     if(!bloodFSon){bloodFS.style.display='block';bloodFSon=true;}
     fx=bloodFG;fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,W,H);fx.setTransform(k*dpr,0,0,k*dpr,R.left*dpr,R.top*dpr); // board pixels -> the screen
     X0=-R.left/k-3;X1=(innerWidth-R.left)/k+3;Y0=-R.top/k-3;Y1=(innerHeight-R.top)/k+3;}
-  const C=blood.C,fade=Math.min(1,Math.max(0,(SPECTAR_BLOOD_TOTAL_MS/1000-t)/0.5)),go=Math.log(1+t/SPECTAR_BLOOD_SLOWDOWN_SECONDS); // fastest at first, slower the farther out
+  const C=blood.C,fade=SPECTAR_BLOOD_FADE_OUT?Math.min(1,Math.max(0,(SPECTAR_BLOOD_TOTAL_MS/1000-t)/0.5)):1,go0=Math.log(1+t/SPECTAR_BLOOD_SLOWDOWN_SECONDS),goOf=p=>p.S===SPECTAR_BLOOD_SLOWDOWN_SECONDS?go0:Math.log(1+t/p.S); // fastest at first, slower the farther out
   if(t<0.15){fx.fillStyle=`rgba(${C.splash[0]},${C.splash[1]},${C.splash[2]},${(1-t/0.15)*0.8})`;fx.beginPath();fx.arc(blood.x,blood.y,3+t*40,0,Math.PI*2);fx.fill();} // the splash
   const B=C.dropBright,K=C.dropDark,col=age=>`rgba(${Math.round(B[0]+(K[0]-B[0])*age)},${Math.round(B[1]+(K[1]-B[1])*age)},${Math.round(B[2]+(K[2]-B[2])*age)},${fade})`;
   if(SPECTAR_BLOOD_ROUND_DROPS){ // v125: round drops. Grouped into 16 shades (bright -> dark), each shade drawn as one shape, so 3000 circles cost 16 fills
     const N=16,paths=[];for(let k=0;k<N;k++)paths.push(new Path2D());const D=SPECTAR_BLOOD_ROUND_DROP_SIZE/2;
-    if(!SPECTAR_BLOOD_OFF_SCREEN&&((blood.cull=(blood.cull||0)+1)%15===0))blood.d=blood.d.filter(p=>t<p.ex); // v156: drop the ones that have left, for good
-    for(const p of blood.d){if(!SPECTAR_BLOOD_OFF_SCREEN&&t>=p.ex)continue;const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue;
+    if((blood.cull=(blood.cull||0)+1)%15===0)blood.d=blood.d.filter(p=>t<p.ex); // v156: drop the ones that have left, for good
+    for(const p of blood.d){if(t>=p.ex)continue;const go=goOf(p),x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue;
       const age=Math.min(1,t/1.6+p.h*0.2),r=p.s*D,P=paths[Math.min(N-1,Math.floor(age*N))]; // 0 = just left, 1 = fully darkened
       P.moveTo(x+r,y);P.arc(x,y,r,0,Math.PI*2);}
     for(let k=0;k<N;k++){fx.fillStyle=col((k+0.5)/N);fx.fill(paths[k]);}
     return;}
-  for(const p of blood.d){const x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue; // the square drops (SPECTAR_BLOOD_ROUND_DROPS false)
+  for(const p of blood.d){const go=goOf(p),x=blood.x+p.a*go,y=blood.y+p.b*go;if(x<X0||x>X1||y<Y0||y>Y1)continue; // the square drops (SPECTAR_BLOOD_ROUND_DROPS false)
     const age=Math.min(1,t/1.6+p.h*0.2);   // 0 = just left, 1 = fully darkened
     fx.fillStyle=col(age);
     fx.fillRect(Math.round(x-p.s/2),Math.round(y-p.s/2),p.s,p.s);}
