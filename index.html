@@ -2268,7 +2268,9 @@ const HISCORE_START=10000;       // points: the high score when the game starts 
 // FREE STARBUGGIES (v195, the owner's numbers): one at each of these scores, then more and more at a steady distance.
 const FREE_CAR_SCORES=[2450,10000,15000]; // the scores that win one, lowest first. Add or remove as you like. Empty, [] = the old rule below
 const FREE_CAR_THEN_EVERY=15000;  // after the last of those: another one this many points later, and again ... (30,000, 45,000, 60,000 ...). ↑ rarer. 0 = no more
-const FREE_CAR_THEN_GROWTH=1;     // each of those distances is this many times the one before. 1 = always the same. 2 = doubling: 30,000, 60,000, 120,000 ...
+const FREE_CAR_THEN_GROWTH=1.5;   // THE MULTIPLE (v214: was 1): each of those distances is this many times the one before. 1 = always the same. 2 = doubling: 30,000, 60,000, 120,000 ...
+const FREE_CAR_GAP_ROUND=5000;    // ... rounded to a multiple of this, so the scores stay tidy: 30,000, 55,000, 90,000, 140,000, 215,000, 315,000, 415,000 ... 0 = not rounded
+const FREE_CAR_GAP_MAX=100000;    // ... and never farther apart than this (the owner: there must always be another one to hope for). ↑ rarer late in the game. 0 = no limit
 const FREE_CAR_SHOW_ON_TITLE=true;// the title screen names them, from the numbers above. false: BEAT HIGH SCORE FOR FREE CREDIT, as before (that reward itself still works)
 // ---- the old rule, only used when FREE_CAR_SCORES is empty (except FREE_CARS_MAX, which always counts) ----
 // Free cars. A car is won when the score reaches a THRESHOLD. The first is FREE_FIRST. Every threshold after that is the one before plus a GAP; the first gap is
@@ -2322,9 +2324,10 @@ const rollsOf=pts=>Math.floor(pts/SCORE_WRAP);                                  
 const freeThr=[];
 const gapUnrounded=i=>FREE_GAP_FIRST*Math.pow(FREE_GAP_GROWTH,i);
 const gapApplied=i=>{const r=FREE_ROUND_TO>0?FREE_ROUND_TO:1;return roundHalfUp(gapUnrounded(i)/r)*r;}; // v185: 0 = whole points (it used to divide by zero, and no free car came after the first)
+function freeGap(k){let g=FREE_CAR_THEN_EVERY*Math.pow(Math.max(1,FREE_CAR_THEN_GROWTH),k);if(FREE_CAR_GAP_MAX>0)g=Math.min(g,FREE_CAR_GAP_MAX);const q=FREE_CAR_GAP_ROUND;return Math.max(1,q>0?Math.max(q,Math.round(g/q)*q):Math.round(g));}
 const freeScores=[...FREE_CAR_SCORES].sort((a,b)=>a-b);
 function freeThreshold(k){ // the score that wins free starbuggy number k
-  if(freeScores.length){const n=freeScores.length;while(freeThr.length<k){const i=freeThr.length;freeThr.push(i<n?freeScores[i]:FREE_CAR_THEN_EVERY>0?freeThr[i-1]+Math.max(1,Math.round(FREE_CAR_THEN_EVERY*Math.pow(Math.max(1,FREE_CAR_THEN_GROWTH),i-n))):Infinity);}return freeThr[k-1];}
+  if(freeScores.length){const n=freeScores.length;while(freeThr.length<k){const i=freeThr.length;freeThr.push(i<n?freeScores[i]:FREE_CAR_THEN_EVERY>0?freeThr[i-1]+freeGap(i-n):Infinity);}return freeThr[k-1];}
   while(freeThr.length<k){const i=freeThr.length;freeThr.push(i===0?FREE_FIRST:freeThr[i-1]+gapApplied(i-1));}return freeThr[k-1];}
 function freeReached(sc){let k=0;while(freeThreshold(k+1)<=sc)k++;return k;}      // how many cars a score has earned in all
 
@@ -4382,14 +4385,15 @@ const RED_PATROL_TICKS_PER_MOVE=15;    // white (patrol) speed: one 2-pixel move
 // v213 (the owner): THE HUNT, in stages: the fewer enemies are left, the more dangerous each one is. The line that counts is the last one whose "left" is not below the number of enemies left.
 //   ticks: how fast a red one drives, ↓ SMALLER = faster (the starbuggy at top speed is 4, your missiles 2, whole numbers only)
 //   near, far: how surely it steers at you at each crossing, within about 7 tiles of you and beyond: 0 = never ... 1 = every time
-//   hears: it notices you this many tiles away in any direction, even around a corner or behind it (a building and its road are 3 tiles). 0 = it must see you ahead of it, as before
-//   dodge: how surely it turns out of the way, at a crossing, when a missile is coming at it or you are aiming at it. 0 = never ... 1 = every time
+//   hears: once red, it does not lose you while you are within this many tiles, wherever you turn (a building and its road are 3 tiles). It never makes a white one notice you
+//   dodge: how likely a red one is to do something about a missile it sees coming (MISSILE AWARENESS, below): 0 = never ... 1 = every time
+//   aims: true = it also gets out of the way when you are only aiming at it
 const HUNT_STAGES_ON=true;             // false = the three numbers below for everybody, all the time (v212)
 const HUNT_STAGES=[
-  {left:10, ticks:6, near:0.65, far:0.40, hears:3,  dodge:0},
-  {left:5,  ticks:5, near:0.80, far:0.60, hears:6,  dodge:0},
-  {left:3,  ticks:4, near:0.95, far:0.85, hears:9,  dodge:0},      // murder hornets
-  {left:1,  ticks:3, near:1.00, far:1.00, hears:30, dodge:0.75}];  // the last one: faster than you, and it sees your shots coming
+  {left:10, ticks:6, near:0.65, far:0.40, hears:3,  dodge:0.50},
+  {left:5,  ticks:5, near:0.80, far:0.60, hears:6,  dodge:0.60},
+  {left:3,  ticks:4, near:0.95, far:0.85, hears:9,  dodge:0.75},   // murder hornets
+  {left:1,  ticks:3, near:1.00, far:1.00, hears:30, dodge:0.90, aims:true}];  // the last one: faster than you, and it sees your shots coming
 const HUNT_PLAIN={get ticks(){return RED_CHASE_TICKS_PER_MOVE;},get near(){return RED_CHASE_AIM;},get far(){return RED_CHASE_AIM_FAR;},hears:0,dodge:0};
 function huntNow(){if(!HUNT_STAGES_ON||!realGame)return HUNT_PLAIN;const n=m.ram[0xB1];let q=HUNT_STAGES[0];for(const z of HUNT_STAGES)if(n<=z.left)q=z;return q;}
 const RED_CHASE_TICKS_PER_MOVE=6;      // red (chase) speed. v171: 7 (was 5, and nearer 4 with the lunge). ↓ SMALLER = faster: 5 = the 1980 pack's speed; 2 = missile speed
@@ -4485,7 +4489,7 @@ let redTurns=0,redHead=null,redCarPrev=null,redHops=[]; // redTurns: the starbug
 const redIdx=()=>{const p=m.ram[0x32]|(m.ram[0x33]<<8),i=(p-0x50)/7;return Number.isInteger(i)&&i>=0&&i<10?i:-1;}; // the enemy record the ROM is running now
 const redIsAlien=()=>(m.ram[0x0D]&0x40)!==0;   // OB_FLAG b6: the record being run is the alien's
 const redChasing=i=>redChase[i]||(RED_LAST_ALWAYS_CHASE>0&&m.ram[0xB1]<=RED_LAST_ALWAYS_CHASE);
-function redReset(){redEver.fill(false);patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
+function redReset(){if(typeof dodgeMind!=='undefined'){dodgeMind.clear();dodgeHold.fill(false);}redEver.fill(false);patrolPause.fill(0);patrolWait.fill(0);patrolBack.fill(false);patrolTurned.fill(-1e9);redChase.fill(false);redSeenAt.fill(-1e9);redTurnsAt.fill(0);redHops=[];for(const c of redCrumbs)c.length=0;redWrong.fill(0);redDir.fill(-1);}
 const redEver=new Array(10).fill(false),redFewFor=[0,0]; // v197: who has seen you on this board; for how many steps each player has had only the last few left
 const redKept=[0,0];let redBack=true; // v190: how many of each player's last few were red; true: this board has just come (back) up
 function redKeepTick(){ // the last few, once red, are red again after a lost starbuggy
@@ -4509,9 +4513,10 @@ function redSightTick(){ // once per game step, after the game has run
     const a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,c=a&31,d=(dir>>3)&3; // its cell; d: 0 up, 1 down, 2 right, 3 left
     patrolSeen[a]=frameNo;patrolSeen[(a+(d>=2?1:32))&1023]=frameNo; // v165: this road has been watched
     let seen=false;
-    if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
-    else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
-    if(!seen&&hears>0&&Math.max(Math.abs(cc-c),Math.abs(cr-r))<=hears)seen=true; // v213: heard you
+    if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||((!RED_SIGHT_NEEDS_FACING||SEES_BEHIND)&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
+    else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||((!RED_SIGHT_NEEDS_FACING||SEES_BEHIND)&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
+    if(!seen&&redChase[i]&&hears>0&&Math.max(Math.abs(cc-c),Math.abs(cr-r))<=hears)seen=true; // v213: it still hears you (v214: only one that is already after you; nobody spots you through a building)
+    dodgeLook(i,d>=2?c*8:c*8-4,d>=2?r*8+4:r*8+8,d); // v214
     if(few&&!redChase[i]&&(wake||(RED_LAST_REMEMBER&&redEver[i]))){redChase[i]=true;dbg('redWoken','enemy '+i); // v197
       if(RED_SEEN_HOP)redHops.push({x:d>=2?c*8:c*8-4,y:d>=2?r*8+4:r*8+8,t0:animT});}
     if(seen){redEver[i]=true;if(!redChase[i]){redChase[i]=true;dbg('redSeen','enemy '+i);
@@ -4538,7 +4543,9 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
   H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;const R=m.ram;R[0x0E]=0;
     if(R[0x0C]&0x80){c.a=4;return 0x2D07;}                                          // dying: at the 1980 pace
+    if(dodgeHold[i]&&m.vram[((R[0x10]|(R[0x11]<<8))-0x4000)&1023]!==0x21&&m.vram[(((R[0x10]|(R[0x11]<<8))-0x4000)+((R[0x0C]&0x10)?1:32))&1023]!==0x21){R[0x0F]=2;return 'rts';} // v214: it lets a missile cross in front of it
     if(redChasing(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,huntNow().ticks-1);return 0x2D07;}
+    if(dodging(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,DODGE_DASH_TICKS-1);return 0x2D07;} // v214: a white one runs for it
     // v171: a patrol looks around every 3 ticks and moves when its wait is over - so a missile that hits it while it stands still kills it at once
     const a=((R[0x10]|(R[0x11]<<8))-0x4000)&1023,hit=m.vram[a]===0x21||m.vram[(a+((R[0x0C]&0x10)?1:32))&1023]===0x21;
     if(patrolPause[i]>0){patrolWait[i]+=patrolPause[i];patrolPause[i]=0;}             // v165: a pause at a crossing
@@ -4872,17 +4879,49 @@ function drawBobble(){
   fx.beginPath();fx.arc(x,y,R-0.3,0,7);fx.clip();fx.translate(x,y);fx.scale(R*0.94,R*0.94);bobbleBaby(fx,BOBBLE_ARMS);fx.restore();}
 window.__human={get h(){return human;},get due(){return humanDue;},force(){humanDue=1;}};
 // ==================================================== end of HUMANS =====================================================
-// ---- v213: DODGING: the last enemy (HUNT_STAGES, dodge) gets out of the way at a crossing ----
-function huntThreat(x,y){ // is a missile coming at something centered at x, y, or is the starbuggy aiming at it down an open road?
-  const at=(px,py,dx,dy,reach)=>{const ax=x-px,ay=y-py,along=ax*dx+ay*dy;return along>0&&along<reach&&Math.abs(ax*dy)+Math.abs(ay*dx)<7;},R=m.ram,sg=v=>v===0?0:v<128?-1:1; // (the 1980 numbers run right to left and bottom to top)
-  if(R[0x31]&&at(228-R[0x22],244-R[0x23],sg(R[0x24]),sg(R[0x25]),130))return true;
-  for(const g of ghosts)if(!g.dead&&at(228-g.x,244-g.y,-g.dx,-g.dy,130))return true;
-  const w=m.mol&15;if(w>3)return false;const [cx,cy]=mineCarCenter(),[dx,dy]=[[0,-1],[0,1],[1,0],[-1,0]][w];return at(cx,cy,dx,dy,100);} // buildings cannot be in the way: a road is open from end to end
-{const H=m.cpu.hooks,pick=H[0x28DC];H[0x28DC]=c=>{const go=pick?pick(c):undefined;if(go!==undefined||redIsAlien())return go;const z=huntNow();if(!(z.dodge>0))return go;
-  const i=redIdx();if(i<0||!redChasing(i))return go;const E=m.ram[0x05];if(!(E&0x18)||Math.random()>=z.dodge)return go;
-  const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,q=a&31,d=(m.ram[0x0C]>>3)&3,x=d>=2?q*8:q*8-4,y=d>=2?r*8+4:r*8+8;if(!huntThreat(x,y))return go;
-  const W=[];if(E&0x10)W.push([PATROL_CCW[d],0x28F6]);if(E&0x08)W.push([PATROL_CW[d],0x28F9]);const D=[[0,-1],[0,1],[1,0],[-1,0]],ok=W.filter(([n])=>!humanAhead(x,y,...D[n],HUMAN_ENEMY_KEEPS_OFF));if(!ok.length)return go;
-  dbg('huntDodge',''+i);return ok[Math.floor(Math.random()*ok.length)][1];};}
+// ==================== v214 (the owner): MISSILE AWARENESS ====================
+// The 1980 enemies knew where the starbuggy was, never where its missiles were. Now everybody watches for them, enemies white and red, and the aliens:
+//   - a missile coming down the road it is on: it turns off at a crossing, runs ahead to the next one, or turns back to the last one, whichever it can reach in time. If none, it is too late
+//   - a missile crossing the road just in front of it: it waits for it to pass
+// NO X-RAY VISION: only what can be seen from where it is, along its own road (and, standing on a crossing, along the other). It never knows of a missile in a road it is about to turn into.
+// Each one decides once per missile whether it reacts at all (the chances below), so nobody is a perfect dodger. Your best shots: from close by, in the middle of a block, or from behind.
+// Contacts: redSightTick (dodgeLook), the move timing at $2CF4, glide timing at $2D07, extraTurn (the extra aliens).
+const DODGE_ON=true;                   // false = nobody notices missiles
+const WHITE_DODGE=0.40;                // how likely a WHITE enemy is to react: 0 = never ... 1 = every time. (The red ones: dodge, in HUNT_STAGES)
+const ALIEN_DODGE=0.60;                // the same for the aliens. One that has just been hit is stunned and cannot
+const ENEMIES_SEE_BEHIND=false;        // THE OPEN QUESTION: true = they also notice what comes from BEHIND them: a missile, and (the white ones) the starbuggy itself. To compare: ?behind=1 or ?behind=0 in the address
+const SEES_BEHIND=/[?&]behind=/.test(location.search)?/[?&]behind=1/.test(location.search):ENEMIES_SEE_BEHIND;
+const DODGE_DASH_TICKS=6;              // how fast a white one runs for it (as the red ones' ticks: ↓ faster)
+const DODGE_MISSILE_SPEED=2.25*60;     // NOT A SETTING: how fast your missiles fly, game pixels a second
+const DODGE_WAY=[[0,-1],[0,1],[1,0],[-1,0]]; // headings: up, down, right, left
+const dodgeMind=new Map(),dodgeHold=new Array(10).fill(false); // who has noticed a missile: {will: does it react, last: when it last saw it}; who is letting one pass
+function missilesNow(){const R=m.ram,sg=v=>v===0?0:v<128?-1:1,L=[];if(R[0x31])L.push([228-R[0x22],244-R[0x23],sg(R[0x24]),sg(R[0x25])]); // [x, y, dx, dy] on the board (the 1980 numbers run right to left and bottom to top)
+  for(const g of ghosts)if(!g.dead)L.push([228-g.x,244-g.y,-g.dx,-g.dy]);return L;}
+function missileSeen(k,x,y,hx,hy){ // the nearest missile that something at x, y, heading hx, hy, sees coming at it: {far, same (flying the way it is heading: from behind), cross (on the other road)} or null
+  let best=null;const q=dodgeMind.get(k),knows=q&&frameNo-q.last<45;
+  for(const [mx,my,dx,dy] of missilesNow()){const far=(x-mx)*dx+(y-my)*dy;if(far<=0||Math.abs((x-mx)*dy)+Math.abs((y-my)*dx)>=7)continue;const way=dx*hx+dy*hy;
+    if(way>0&&!SEES_BEHIND&&!knows)continue;if(!best||far<best.far)best={far,same:way>0,cross:way===0};}
+  return best;}
+function dodgeWill(k,chance){let q=dodgeMind.get(k);if(!q||frameNo-q.last>=45||frameNo<q.last){q={will:Math.random()<chance,last:0};dodgeMind.set(k,q);if(q.will)dbg('dodge',typeof k==='object'?'extra alien':''+k);}q.last=frameNo;return q.will;} // one decision per missile (or burst of them)
+const dodging=i=>{const q=dodgeMind.get(i);return DODGE_ON&&!!q&&q.will&&frameNo-q.last<30&&frameNo>=q.last;};
+function dodgeLook(i,x,y,d){ // once per step, for enemy i
+  dodgeHold[i]=false;if(!DODGE_ON||!realGame)return;const [hx,hy]=DODGE_WAY[d],chance=redChasing(i)?huntNow().dodge:WHITE_DODGE,t=missileSeen(i,x,y,hx,hy);
+  if(t){dodgeWill(i,chance);return;}
+  for(const [mx,my,dx,dy] of missilesNow()){if(dx*hx+dy*hy!==0)continue;const ahead=(mx-x)*hx+(my-y)*hy,side=(x-mx)*dx+(y-my)*dy; // crossing its road
+    if(ahead>5&&ahead<17&&side>-9&&side<13&&dodgeWill(i,chance)){dodgeHold[i]=true;return;}}}
+{const H=m.cpu.hooks,pick=H[0x28DC];H[0x28DC]=c=>{const go=pick?pick(c):undefined;if(!DODGE_ON||!realGame)return go; // deciding which way, at every tile
+  const alien=redIsAlien(),i=alien?-1:redIdx(),E=m.ram[0x05],d=(m.ram[0x0C]>>3)&3,[hx,hy]=DODGE_WAY[d];let x,y,t,ticks;
+  if(alien){if(!specPos||alienHeld())return go;x=specPos.x-4;y=specPos.y+4;t=missileSeen('alien',x,y,hx,hy);if(!t||!dodgeWill('alien',ALIEN_DODGE))return go;ticks=ALIEN_TOP_TICKS_PER_MOVE;}
+  else{if(i<0)return go;const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,q=a&31;x=d>=2?q*8:q*8-4;y=d>=2?r*8+4:r*8+8;const z=huntNow(),red=redChasing(i);ticks=red?z.ticks:DODGE_DASH_TICKS;
+    t=missileSeen(i,x,y,hx,hy);if(t){if(!dodgeWill(i,red?z.dodge:WHITE_DODGE))return go;}
+    else{if(!red||!z.aims||!(E&0x18)||Math.random()>=z.dodge)return go;const w=m.mol&15;if(w>3)return go;const [cx,cy]=mineCarCenter(),[dx,dy]=DODGE_WAY[w],far=(x-cx)*dx+(y-cy)*dy; // not fired yet, but aimed
+      if(far<=0||far>100||Math.abs((x-cx)*dy)+Math.abs((y-cy)*dx)>=7||(dx*hx+dy*hy>0&&!SEES_BEHIND))return go;t={far,same:false,cross:dx*hx+dy*hy===0};}}
+  if(t.cross)return E&0x80?0x2927:go;                                   // on a crossing, with a missile coming along the other road: straight on, out of its way
+  const W=[];if(E&0x10)W.push([PATROL_CCW[d],0x28F6]);if(E&0x08)W.push([PATROL_CW[d],0x28F9]);
+  const ok=W.filter(([n])=>!humanAhead(x,y,...DODGE_WAY[n],HUMAN_ENEMY_KEEPS_OFF));if(ok.length)return ok[Math.floor(Math.random()*ok.length)][1]; // a side road, here and now
+  const v=2*145/Math.max(1,ticks),p=(hx?(x-12)*hx:(y-28)*hy),back=((p%24)+24)%24,on=24-back,time=(dist,same)=>(t.far+(same?dist:-dist))/DODGE_MISSILE_SPEED-(dist+6)/v; // how much time to spare, if it makes for the crossing that way
+  const a1=E&0x80?time(on,t.same):-1,b1=time(back,!t.same);if(Math.max(a1,b1)<=0)return go;return a1>=b1?0x2927:0x28FC;};}
+// ==================================================== end of MISSILE AWARENESS =====================================================
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
 // ============================================================================================================================
@@ -4923,6 +4962,8 @@ function extraEgg(){ // pick a building and let it stir
   dbg('extraEgg',extraN+' at '+e.x+','+e.y);return true;}
 function extraTurn(z,i,j){ // at the crossing of roads i and j: which way now?
   const open=[0,1,2,3].filter(d=>{const [dx,dy]=extraDirs[d];return i+dx>=0&&i+dx<10&&j+dy>=0&&j+dy<10;}),on=open.filter(d=>d!==(z.dir^1));let c=on.length?on:open;
+  if(DODGE_ON&&ALIEN_DODGE>0){const [hx,hy]=extraDirs[z.dir],t=missileSeen(z,z.x,z.y,hx,hy); // v214: a missile coming: into the side road, if there is one
+    if(t&&dodgeWill(z,ALIEN_DODGE)){const w=c.filter(d=>(extraDirs[d][0]*hx+extraDirs[d][1]*hy===0)!==t.cross);if(w.length){z.dir=w[Math.floor(Math.random()*w.length)];return;}}}
   const free=c.filter(d=>!extras.some(o=>o!==z&&Math.abs(o.x-z.x-extraDirs[d][0]*14)<11&&Math.abs(o.y-z.y-extraDirs[d][1]*14)<11));if(free.length)c=free; // not into the back of another
   if(Math.random()<z.chase){const [cx,cy]=mineCarCenter();let best=1e9,pick=[];
     for(const d of c){const q=Math.abs(z.x+extraDirs[d][0]*24-cx)+Math.abs(z.y+extraDirs[d][1]*24-cy);if(q<best-1e-6){best=q;pick=[d];}else if(q<best+1e-6)pick.push(d);}c=pick;}
@@ -5035,7 +5076,7 @@ function glideCar(){ // the starbuggy's place, in hardware coordinates (like m.s
   const p=glideAt(g,glideNow());return [Math.round(p[0]*FXS)/FXS,Math.round(p[1]*FXS)/FXS];} // on whole screen pixels, so it stays crisp
 if(SMOOTH_MOTION_ON)m.cpu.hooks[0x2D07]=c=>{ // ObjMove: an enemy or the alien is about to hop
   if(redIsAlien()){glideHop(GLIDE_ALIEN,c.a+1);return;}
-  const i=redIdx();if(i>=0)glideHop(i,RED_PATROL_ON&&!redChasing(i)&&!(m.ram[0x0C]&0x80)?RED_PATROL_TICKS_PER_MOVE:c.a+1);};
+  const i=redIdx();if(i>=0)glideHop(i,RED_PATROL_ON&&!redChasing(i)&&!dodging(i)&&!(m.ram[0x0C]&0x80)?RED_PATROL_TICKS_PER_MOVE:c.a+1);};
 // ============================================== end of SMOOTH MOTION ========================================================
 // 
 // 
