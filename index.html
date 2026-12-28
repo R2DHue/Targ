@@ -412,13 +412,19 @@ const AUDIO_MARGIN=0.012;  // seconds (about 530 samples, 11 ms) the queue must 
 //   ?dbg or ?debug  that sound list AND the event log (the main switch)
 // ==================== v210: LOOKS: the colors of the board ====================
 // Add ?look=black to the game's address to play with another look; without it, the game wears LOOK_NORMAL. To add a look, add a line. Colors are [red, green, blue], 0 to 255.
+// building: the plain squares, and the yellow painted into the picture buildings. bobble: the inside of its circle
 // tires: false = as drawn (black with a white stripe). Or the colors that take the place of the tire's black, of its stripe and of its thin edge
 const LOOKS={
-  blue: {road:[0,0,255], building:[255,255,0], tires:false},
-  black:{road:[0,0,0],   building:[255,255,0], tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}},
+  blue: {road:[0,0,255], building:[255,255,0], bobble:'#000000', tires:false},
+  black:{road:[0,0,0],   building:[228,174,20], bobble:'#0000FF', tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: gold, for the pure yellow blinds on black; the bobble in the old road's blue
+  night:{road:[0,0,0],   building:[52,72,190], bobble:'#0000FF', tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: the same with dusky blue buildings
 };
 const LOOK_NORMAL='blue';
 var LOOK=LOOKS[(location.search.match(/[?&]look=(\w+)/)||[])[1]]||LOOKS[LOOK_NORMAL];
+function lookBuilding(c){ // a picture building: whatever is yellow in it turns to the look's building color, as far as it is yellow; grays and other colors stay
+  const [r,g,b]=LOOK.building;if(r===255&&g===255&&b===0)return c;const G=c.getContext('2d'),D=G.getImageData(0,0,c.width,c.height),d=D.data;
+  for(let o=0;o<d.length;o+=4){const w=(Math.min(d[o],d[o+1])-d[o+2])/255;if(w<=0)continue;d[o]+=w*(r-255);d[o+1]+=w*(g-255);d[o+2]+=w*b;}
+  G.putImageData(D,0,0);return c;}
 function lookTires(c){ // the starbuggy's picture (facing right or left), its tires in the look's colors; the body is left alone
   if(!LOOK.tires)return;const W=c.width,g=c.getContext('2d'),D=g.getImageData(0,0,W,W),d=D.data,T=LOOK.tires;
   for(let y=0;y<W;y++){const v=(y+0.5)/W,tire=v<11/48||v>36/48;for(let x=0;x<W;x++){const o=(y*W+x)*4;if(d[o+3]<40)continue;const R=d[o],G=d[o+1],B=d[o+2];
@@ -1783,7 +1789,7 @@ function drawNest(){ // called with the overlay at 1:1 canvas pixels, right afte
   if(nestT0<0)nestT0=animT; // every stirring starts at the loop's first frame; runs on the animation clock (stops while paused)
   nestPaint(i,nestT0);}
 function nestPaint(i,nestT0){ // v179: the stirring building at screen memory index i, since nestT0 (also used by EXTRA ALIENS)
-  const S=14*FXS;if(!nestSpr||nestS!==S)buildNest(S);
+  const S=14*FXS;if(!nestSpr||nestS!==S){buildNest(S);nestSpr.forEach(lookBuilding);}
   const t=Math.floor((animT-nestT0)*NEST_FPS*NEST_SPEED/1000),P=NEST_PINGPONG&&nestN>1?2*(nestN-1):nestN,q=t%P,k=q<nestN?q:P-q,r=i>>5,c=i&31; // straight loop, or ping-pong (0..N-1, then N-2..1); v99: NEST_SPEED scales the time base (1.25 = 37.5 fps, every picture kept)
   const X=(c*8+1-8)*FXS,Y=(r*8+1)*FXS;fx.drawImage(nestSpr[k],X,Y); // same square as the building tops (see drawBuildings)
   if(ANTS){const o=FXS/2,w=14*FXS+FXS; // the path runs through the middle of the 1-pixel margin round the 14 x 14 square
@@ -2134,7 +2140,7 @@ function bldSprite(f,crisp){ // one picture at exactly 14 game pixels (14*FXS ca
   if(!crisp)while(w>=S*2){const h=document.createElement('canvas');h.width=h.height=w>>1;const g=h.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(src,0,0,w>>1,w>>1);src=h;w>>=1;} // halve step by step for a clean reduction
   const c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
   g.imageSmoothingEnabled=!crisp;g.imageSmoothingQuality='high';g.drawImage(src,0,0,w,w,0,0,S,S);
-  return bldSpr[key]=c;
+  return bldSpr[key]=lookBuilding(c);
 }
 function drawBuildings(){ // called with the overlay at 1:1 canvas pixels, before anything else
   if(!bldOK||!boardUp())return;
@@ -4793,7 +4799,7 @@ const BOBBLE_SIZE=24;                      // (v205: 24, was 32) across, in game
 const BOBBLE_POINT=8;                      // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
 const BOBBLE_FREEZE_SECONDS=0.4;           // the board holds still this long as it appears. 0 = it does not
 const BOBBLE_SECONDS=1.2;                  // how long it shows, the freeze included; it rides along with the starbuggy. Then the points pop out of it
-const BOBBLE_COLORS={back:'#000000',rim:'#FFFFFF',blanket:'#8FD0F5',blanketLight:'#C4E8FC',fold:'#3F86BE',face:'#FFD9C2',cheek:'#F79C9C',line:'#4A2E2A',hair:'#B9764A',pacifier:'#FFD23F',pacifierKnob:'#F08A24',moon:'#FFE873',skin:'#E8A77C',sleeve:'#19D22B'};
+const BOBBLE_COLORS={back:LOOK.bobble,rim:'#FFFFFF',blanket:'#8FD0F5',blanketLight:'#C4E8FC',fold:'#3F86BE',face:'#FFD9C2',cheek:'#F79C9C',line:'#4A2E2A',hair:'#B9764A',pacifier:'#FFD23F',pacifierKnob:'#F08A24',moon:'#FFE873',skin:'#E8A77C',sleeve:'#19D22B'};
 let bobble=null;                           // {t0, p, v}
 function bobbleRescue(p,v){bobble={t0:animT,p,v};if(BOBBLE_FREEZE_SECONDS>0&&!frozen)frozen={type:'hold',f:0,dur:Math.round(BOBBLE_FREEZE_SECONDS*60)};}
 function bobblePlace(){const [cx,cy]=mineCarCenter(),R=BOBBLE_SIZE/2,far=R+BOBBLE_POINT+5,up=cy-far-R>20; // above the starbuggy, or below it near the top of the board
