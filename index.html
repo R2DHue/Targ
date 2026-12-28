@@ -2014,12 +2014,17 @@ function carTurnPixels(a,n,q){ // pure: n*n pixels turned q quarter turns clockw
   return b;}
 function carTurn(c,q){const n=c.width,g=c.getContext('2d',{willReadFrequently:true}),s=g.getImageData(0,0,n,n),o=document.createElement('canvas');o.width=o.height=n;
   const og=o.getContext('2d'),d=og.createImageData(n,n);new Uint32Array(d.data.buffer).set(carTurnPixels(new Uint32Array(s.data.buffer),n,q));og.putImageData(d,0,0);return o;}
-function buildCarSprites(){ // [direction][frame] at exactly 8 game pixels = 8*FXS screen pixels
-  const S=8*FXS,p=carPick(S);if(!p)return;const img=p.img,fh=img.naturalHeight,N=Math.max(1,Math.round(img.naturalWidth/fh)),fw=img.naturalWidth/N,frames=[];
+const CAR_PICTURE_SIZE=9.4;   // v204 (the owner spotted the spare room): how big the starbuggy is drawn, in game pixels. A road is 10 wide and the starbuggy was 8, which left 1 on either side.
+                              //   ↑ bigger, 10 = wall to wall, 8 = as before. Only the picture: it is hit exactly as before, for the hit rule (HIT_TOUCH) has always reached 1 pixel past the old picture
+const carS=()=>8*FXS+2*Math.max(0,Math.round((CAR_PICTURE_SIZE-8)*FXS/2)),carO=()=>(carS()-8*FXS)/2; // its size in overlay pixels, and how far it reaches past its old square on each side
+function buildCarSprites(){ // [direction][frame] at CAR_PICTURE_SIZE
+  const S=carS(),p=carPick(S);if(!p)return;const img=p.img,fh=img.naturalHeight,N=Math.max(1,Math.round(img.naturalWidth/fh)),fw=img.naturalWidth/N,frames=[];
   for(let i=0;i<N;i++){let c=document.createElement('canvas');c.width=c.height=fh;let g=c.getContext('2d',{willReadFrequently:true});
     g.imageSmoothingEnabled=!p.native;g.imageSmoothingQuality='high';g.drawImage(img,i*fw,0,fw,fh,0,0,fh,fh);let w=fh;
     if(p.native){ // hard pixels only: whole-pixel (nearest-neighbor) scaling if the strip is not exactly S px
-      if(w!==S){const c2=document.createElement('canvas');c2.width=c2.height=S;const g2=c2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=false;g2.drawImage(c,0,0,w,w,0,0,S,S);c=c2;}}
+      if(w!==S&&CAR_PICTURE_SIZE>8){const c3=document.createElement('canvas');c3.width=c3.height=w*4;const g3=c3.getContext('2d');g3.imageSmoothingEnabled=false;g3.drawImage(c,0,0,w*4,w*4); // v204: 4 times as big, then smoothly down: sharp, and every pixel of the art equally wide
+        const c2=document.createElement('canvas');c2.width=c2.height=S;const g2=c2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=true;g2.imageSmoothingQuality='high';g2.drawImage(c3,0,0,S,S);c=c2;}
+      else if(w!==S){const c2=document.createElement('canvas');c2.width=c2.height=S;const g2=c2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=false;g2.drawImage(c,0,0,w,w,0,0,S,S);c=c2;}}
     else{ // the old smoothed route, for car.png art that is not pixel art
       while(w>=S*2){const h2=document.createElement('canvas');h2.width=h2.height=w>>1;const g2=h2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=true;g2.drawImage(c,0,0,w>>1,w>>1);c=h2;w>>=1;}
       const c2=document.createElement('canvas');c2.width=c2.height=S;const g2=c2.getContext('2d',{willReadFrequently:true});g2.imageSmoothingEnabled=true;g2.imageSmoothingQuality='high';g2.drawImage(c,0,0,S,S);c=c2;}
@@ -2047,8 +2052,8 @@ function drawCar(){ // called with the overlay at 1:1 canvas pixels
   if(!carSpr)buildCarSprites(); // the overlay's resolution has just changed: make them again at the new size
   if(!carSpr)return;
   // same place the blocky picture goes: the hardware position counts from the right and from the bottom
-  const [gx,gy]=glideCar(),X=Math.round((224-gx)*FXS);let Y=Math.round((240-gy)*FXS); // v173: SMOOTH MOTION (was m.s1x, m.s1y)
-  if(CAR_TRAIL)carTrail((224-m.s1x)*FXS,(240-m.s1y)*FXS,pc,8*FXS);
+  const [gx,gy]=glideCar(),X=Math.round((224-gx)*FXS)-carO();let Y=Math.round((240-gy)*FXS)-carO(); // v173: SMOOTH MOTION (was m.s1x, m.s1y)
+  if(CAR_TRAIL)carTrail((224-m.s1x)*FXS-carO(),(240-m.s1y)*FXS-carO(),pc,carS());
   if(CAR_BOB&&(Math.floor(carDist/CAR_BOB_EVERY_PX)&1))Y-=1;
   fx.drawImage(carSpr[pc][Math.floor(carTread)%carN],X,Y);flashLit(carSpr[pc][Math.floor(carTread)%carN],X,Y);brakeLights(X,Y,pc); // v3: capped tread clock (see TIRE_MAX_STEP)
 }
@@ -3925,6 +3930,13 @@ const MINE_KILL_FLASH_POINTS=05;           // its spikes. ↑ more, finer jags
 const MINE_KILL_FLASH_MS=599;              // how long the flash lasts, from the moment the mine goes off. v156: 480 (was 330). ↑ longer
 const MINE_KILL_FLASH_FLICKER_MS=100;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
 const MINE_KILL_FLASH_COLORS=['#F2FF4E','#FFC21A','#FF6A00']; // the flash: center, middle, tips (yellow to orange) F2FF4E, FFF8B0
+// v204: THE FIREBALL: a broad burst of fire, at its full size on the very first frame, in FRONT of the enemy (the jagged flash above is under it, and the growing enemy hid it).
+const MINE_FIREBALL_ON=true;               // false = only the jagged flash underneath, as before
+const MINE_FIREBALL_SIZE=96;               // how wide, in game pixels (the board is 240, a building and its road 24). ↑ broader
+const MINE_FIREBALL_FULL_MS=110;           // how long it blazes at full strength ...
+const MINE_FIREBALL_FADE_MS=190;           // ... and then how long it takes to burn out, going under the rising enemy. ↑ slower
+const MINE_FIREBALL_COLORS=['#FFFFFF','#FFF6A8','#FFC21A','#FF6A00','#D81E00']; // from its heart to its tips
+const MINE_KILL_LIFT_AFTER_MS=90;          // the enemy leaves the ground only this long after the mine goes off (it is part of MINE_KILL_LIFT_MS): first the bang, then the flight. ↑ later
 const MINE_KILL_SOUND=['sounds/mine_kill.wav','sounds/mine_kill.m4a','sounds/mine_kill.mp3'];
 const MINE_KILL_GAIN=0.8;                  // its volume. ↑ louder (v202: 0.8, with the real explosion; 1 = the file unchanged)
 au.loadAny('mineKill',MINE_KILL_SOUND,MINE_KILL_GAIN);
@@ -3942,6 +3954,15 @@ function mineLiftTick(){ // once per game step
     if(q.owe&&ms>=MINE_KILL_LIFT_MS){q.owe=false;au.enemyHit();}                    // no mine_kill sound: the usual one, as it bursts
     if(ms>Math.max(MINE_KILL_LIFT_MS,MINE_KILL_FLASH_MS)+50)mineLifts.splice(k,1);}}
 const mkHash=(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x);};
+function drawFireball(q){ // v204: two rings of rounded tongues of fire around a white heart
+  const ms=animT-q.t0;if(!MINE_FIREBALL_ON||ms<0||ms>=MINE_FIREBALL_FULL_MS+MINE_FIREBALL_FADE_MS)return;
+  const out=Math.max(0,(ms-MINE_FIREBALL_FULL_MS)/Math.max(1,MINE_FIREBALL_FADE_MS)),C=MINE_FIREBALL_COLORS,X=q.x*FXS,Y=q.y*FXS,R=MINE_FIREBALL_SIZE/2*FXS*(0.92+0.08*Math.min(1,ms/60))*(1-0.6*out*out);
+  fx.save();fx.setTransform(1,0,0,1,0,0);
+  for(const [k,n,a,cols] of [[1,11,1,[C[2],C[3],C[4]]],[0.66,8,1,[C[0],C[1],C[2]]]]){const rr=R*k*(k<1?1-0.7*out:1),g=fx.createRadialGradient(X,Y,rr*0.15,X,Y,rr); // the outer fire, and the hot one inside it, which shrinks away
+    g.addColorStop(0,cols[0]);g.addColorStop(0.55,cols[1]);g.addColorStop(1,cols[2]);fx.fillStyle=g;fx.globalAlpha=a*(1-out*out*out);fx.beginPath();
+    const P=[],a0=mkHash(q.id,k)*Math.PI*2;for(let i=0;i<2*n;i++){const w=a0+(i+0.9*(mkHash(i,q.id)-0.5))/(2*n)*Math.PI*2,d=rr*(i&1?0.42+0.26*mkHash(i,q.id+3):0.74+0.36*mkHash(i+Math.floor(ms/50),q.id+k));P.push([X+Math.cos(w)*d,Y+Math.sin(w)*d]);}
+    const mid=(p,z)=>[(p[0]+z[0])/2,(p[1]+z[1])/2];fx.moveTo(...mid(P[2*n-1],P[0]));for(let i=0;i<2*n;i++)fx.quadraticCurveTo(...P[i],...mid(P[i],P[(i+1)%(2*n)]));fx.closePath();fx.fill();}
+  fx.restore();}
 function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everything that moves
   if(!mineLifts.length)return;
   if(!enemySpr)buildEnemySprites();
@@ -3956,8 +3977,9 @@ function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everyth
       if(i)fx.lineTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);else fx.moveTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);}
     fx.closePath();fx.fill();}
   fx.globalAlpha=1;
+  for(const q of mineLifts)if(animT-q.t0>=MINE_FIREBALL_FULL_MS)drawFireball(q);   // burning out: under the enemy
   if(src&&src.length)for(const q of mineLifts){const ms=animT-q.t0;if(ms<0||ms>=MINE_KILL_LIFT_MS)continue; // the enemy, rising
-    const u=ms/MINE_KILL_LIFT_MS,e=1-(1-u)*(1-u),sc=1+(MINE_KILL_LIFT_SCALE-1)*e;
+    const u=Math.max(0,(ms-MINE_KILL_LIFT_AFTER_MS)/Math.max(1,MINE_KILL_LIFT_MS-MINE_KILL_LIFT_AFTER_MS)),e=1-(1-u)*(1-u),sc=1+(MINE_KILL_LIFT_SCALE-1)*e;
     const S=8*FXS*(1+2*enemyPad)*sc,fr=((animT/ENEMY_FRAME_MS)|0)%src.length;
     fx.setTransform(1,0,0,1,q.x*FXS,q.y*FXS);fx.rotate([Math.PI,0,-Math.PI/2,Math.PI/2][q.d]+MINE_KILL_LIFT_SPIN*Math.PI*2*e);
     if(q.w&&enemyPatrolImg.ok){ // v161: a white enemy rises as the white vehicle (its vector art, sharp at any size), its beacon still turning
@@ -3965,6 +3987,7 @@ function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everyth
       if(enemyBlindOK){const bx=BLIND_BEACON_CENTER[0]*k6-inner/2,by=BLIND_BEACON_CENTER[1]*k6-inner/2;fx.save();fx.translate(bx,by);
         fx.rotate(animT/1000*BLIND_BEACON_TURNS_PER_SECOND*Math.PI*2);fx.drawImage(enemyBlindBeacon[0],-BLIND_BEACON_CENTER[0]*k6,-BLIND_BEACON_CENTER[1]*k6,inner,inner);fx.restore();}}
     else fx.drawImage(src[fr],-S/2,-S/2,S,S);}
+  for(const q of mineLifts)if(animT-q.t0<MINE_FIREBALL_FULL_MS)drawFireball(q);    // blazing: in front of everything
   fx.restore();}
 window.__mines={get mines(){return mines;},get lifts(){return mineLifts;},get stuck(){return mineStuck;},mineLay,minesClear};
 // ==================== END MINES ====================
@@ -4115,7 +4138,7 @@ function drawPillPoints(){ // v158: with the overlay at board pixels - the point
 function drawFourWayBlink(){ // the starbuggy blinks white as four-way fire runs out
   if(fourLeft<=0||!alive()||frozen||m.hideP)return;const warnF=fourWarnF();if(fourLeft>warnF||warnF<=0)return;
   const per=warnF/Math.max(1,FOUR_WAY_WARN_BLINKS);if(((warnF-fourLeft)%per)>=per/2)return;
-  const pc=m.mol&15;if(pc>3)return;const w=blinkSprite(pc,8*FXS);if(w){fx.setTransform(1,0,0,1,0,0);const [gx,gy]=glideCar();fx.drawImage(w,Math.round((224-gx)*FXS),Math.round((240-gy)*FXS));}}
+  const pc=m.mol&15;if(pc>3)return;const art=m.hiCar&&carSpr,o=art?carO():0,w=blinkSprite(pc,art?carS():8*FXS);if(w){fx.setTransform(1,0,0,1,0,0);const [gx,gy]=glideCar();fx.drawImage(w,Math.round((224-gx)*FXS)-o,Math.round((240-gy)*FXS)-o);}}
 window.__pill={get pill(){return pill;},get fourLeft(){return fourLeft;},get due(){return pillDue;},get play(){return pillPlay;},get count(){return pillCount;},
   force(){pillDue=pillPlay;},four(s){fourLeft=Math.round((s||FOUR_WAY_SECONDS)*60);}};
 // ==================== END FOUR-WAY PILL ====================
@@ -4743,7 +4766,7 @@ function drawHuman(){ // with the overlay at 1:1 canvas pixels, on the road, und
     else{const [cx,cy]=mineCarCenter();drawBaby(h,h.x+(cx-h.x)*u,h.y+BABY_FLOOR+(cy-h.y-BABY_FLOOR)*u-HUMAN_HOP_HEIGHT*4*u*(1-u),1-0.6*u*u,1,false);}}
   fx.restore();}
 // ---- v200: THE BOBBLE: a small picture in a black circle, with a thin point aimed at what it is about. First use: a rescued baby, swaddled and asleep ----
-const BOBBLE_ON=false;                     // true = shown at every rescue. (Off until the owner has chosen how it looks)
+const BOBBLE_ON=true;                      // true = shown at every rescue
 const BOBBLE_ARMS=false;                   // true = two arms hold the baby. false = the baby alone, bigger
 const BOBBLE_SIZE=32;                      // across, in game pixels (the starbuggy is 8, the board 240). ↑ bigger
 const BOBBLE_POINT=11;                     // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
@@ -5002,7 +5025,7 @@ function deathScreenCheck(){ // once per step while the frozen death picture is 
 }
 function drawBlink(){ // the white car, on the overlay, while it blinks
   if(!frozen||frozen.type!=='blink')return;const z=frozen,per=DEATH_BLINK_ON+DEATH_BLINK_OFF,on=(z.f%per)<DEATH_BLINK_ON&&!(hitFlashLeft>0); // v147: no white car while the hit flashes are still going
-  fx.setTransform(1,0,0,1,0,0);const X=(224-m.s1x)*FXS,Y=(240-m.s1y)*FXS,S=8*FXS;
+  fx.setTransform(1,0,0,1,0,0);const o=m.hiCar&&carSpr?carO():0,X=(224-m.s1x)*FXS-o,Y=(240-m.s1y)*FXS-o,S=8*FXS+2*o;
   if(!on){if(m.hiCar&&carSpr)fx.drawImage(carSpr[z.carPc][Math.floor(carTread)%carN],X,Y);return;} // between blinks: the car as it was
   const w=blinkSprite(z.carPc,S);if(w)fx.drawImage(w,X,Y);
 }
@@ -5564,7 +5587,7 @@ function brakeHoldsStick(e){ // true: this finger is (still) tapping the ball, n
 }
 function brakeLights(X,Y,pc){ // X,Y: the top left corner of the starbuggy's picture, in overlay pixels
   if(!brakeOn||!BRAKE_LIGHTS)return;if(BRAKE_LIGHT_BLINK_MS>0&&((animT-brakeAt)/BRAKE_LIGHT_BLINK_MS)%1>=BRAKE_LIGHT_BLINK_ON)return;
-  const S=8*FXS,b=[[0,1],[0,-1],[-1,0],[1,0]][pc],cx=X+S/2+b[0]*S*0.46,cy=Y+S/2+b[1]*S*0.46,k=FXS*BRAKE_LIGHT_SIZE; // b: toward its back
+  const S=carS(),b=[[0,1],[0,-1],[-1,0],[1,0]][pc],cx=X+S/2+b[0]*S*0.46,cy=Y+S/2+b[1]*S*0.46,k=FXS*BRAKE_LIGHT_SIZE; // b: toward its back
   fx.save();
   for(const q of [-1,1]){const x=cx+(b[0]?0:q*S*0.3),y=cy+(b[1]?0:q*S*0.3),g=fx.createRadialGradient(x,y,0,x,y,2.6*k);
     g.addColorStop(0,'rgba(255,60,40,.95)');g.addColorStop(0.3,'rgba(255,20,20,.6)');g.addColorStop(1,'rgba(255,0,0,0)');
