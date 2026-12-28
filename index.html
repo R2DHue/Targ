@@ -2156,7 +2156,7 @@ function drawFx(){
   drawTextScreens(); // v168: the game's own text screens, over the original ones
   if(!boardUp())clearCover=0;else if((fanOn()&&clearT>0.35)||clearCover>0){if(clearCover>0&&!paused)clearCover--;fx.fillStyle=TEXT_BACKGROUND;fx.fillRect(0,0,fxc.width,fxc.height);} // v169: dark from the celebration to the bonus screen
   fx.setTransform(FXS,0,0,FXS,0,0);
-  drawHyLand();if(!ALIEN_METER_ALWAYS_ABOVE){glideAlien(drawAlienMeter);extraMeters();}drawAlienBonus();drawPillPoints();if(!POINTS_ONE_LOOK)drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores();if(ALIEN_METER_ALWAYS_ABOVE&&boardUp()){glideAlien(drawAlienMeter);extraMeters();}if(POINTS_ONE_LOOK){drawPointsUp();drawFlyLand();} // v140: drawHyLand - the landing whirl's afterglow
+  drawHyLand();if(!ALIEN_METER_ALWAYS_ABOVE){glideAlien(drawAlienMeter);extraMeters();}drawAlienBonus();drawPillPoints();if(!POINTS_ONE_LOOK)drawFlyLand();drawBlood();drawSplats();drawRollDots();drawSegmentScores();drawBobble();if(ALIEN_METER_ALWAYS_ABOVE&&boardUp()){glideAlien(drawAlienMeter);extraMeters();}if(POINTS_ONE_LOOK){drawPointsUp();drawFlyLand();} // v140: drawHyLand - the landing whirl's afterglow
   if(warpPreview>=0&&!(frozen&&frozen.type==='hyper'))drawCrests(warpPreview); // a preview from the ?tune panel
   if(!frozen)return;const z=frozen;
   if(z.type==='hyper'){
@@ -4651,6 +4651,7 @@ const HUMAN_ALIEN_KEEPS_OFF=14;            // the same for the aliens, who are b
 const HUMAN_TURN_BACK_CHANCE=0.06;         // at each pause between crawls: how likely the baby is to turn around for no reason. 0 = never
 // v199: the baby is not a set of pictures any more: babyPixels() below works out every pixel from where the hands and knees are.
 const BABY_PIXEL=0.5;                      // one pixel of the baby, in game pixels: 0.5 makes the baby 9 long and 5 high (a road is 10 wide; v198's was 12 by 7). ↑ bigger
+const BABY_FLOOR=2.7;                      // v200: the baby crawls along the edge of the building below, as on a floor: this many game pixels below the middle of the road. 0 = the middle (v199). ↑ lower
 const BABY_STRIDE=4;                       // how far a knee slides in one step, in the baby's own pixels. ↑ longer steps (over 5 the legs come apart)
 const BABY_STEP_SECONDS=0.4;               // how long a knee takes to slide forward ...
 const BABY_REST_SECONDS=0.2;               // ... and the rest before the other one goes. ↓ both for a faster baby: the knees and hands always keep their grip on the road
@@ -4673,7 +4674,7 @@ function humanTick(){ // once per game step while the board is not held still
   if(m.ram[0xb1]===0){if(human&&!human.lost){human.lost=true;dbg('humanLost','level cleared');}return;} // forfeited: the baby stays put until the board goes
   if(!human){if(humanDue>=0&&--humanDue<=0){const q=humanSpot();if(q){human={x:q[0],y:q[1],dir:Math.random()<0.5?-1:1,t:0,age:0,gone:0,t0:animT};humanDue=-1;dbg('humanAppears',q.join());}else humanDue=30;}return;}
   const h=human,[cx,cy]=mineCarCenter(),rx=humanLong()+4+HUMAN_PICKUP_REACH,ry=humanTall()+4+HUMAN_PICKUP_REACH;h.age++;
-  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const v=humanPrize(),p=activeIdx();scoreCredit(p,v,'human');pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
+  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const v=humanPrize(),p=activeIdx();scoreCredit(p,v,'human');if(BOBBLE_ON)bobbleRescue(p,v);else pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
     if(HUMAN_RESCUE_SOUND&&au.has(HUMAN_RESCUE_SOUND))au.sample(HUMAN_RESCUE_SOUND);humanHop={h,t0:animT};human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanRescued','+'+v);return;}
   if(h.age>=HUMAN_STAY_SECONDS*60){if(++h.gone>=HUMAN_FADE_SECONDS*60){human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanLeaves');}return;}
   if(mineEnemies().some(e=>{const d=(e.x+4-h.x)*h.dir;return Math.abs(e.y+4-h.y)<humanTall()+5&&d>0&&d<humanLong()+7;}))return; // somebody is right in front of the baby, who waits
@@ -4720,10 +4721,48 @@ function drawBaby(h,x,y,size,alpha,rim){if(warpFrameNow()>=0){const w=warpOffset
 function drawHuman(){ // with the overlay at 1:1 canvas pixels, on the road, under everything that moves
   if(!human&&!humanHop)return;fx.save();fx.setTransform(1,0,0,1,0,0);fx.imageSmoothingEnabled=false;
   if(human){const h=human,left=HUMAN_STAY_SECONDS*60-h.age,W=HUMAN_WARN_SECONDS*60,per=W/Math.max(1,HUMAN_WARN_FLASHES);
-    drawBaby(h,h.x,h.y,1,Math.min(1,(animT-h.t0)/300)*Math.max(0,1-h.gone/(HUMAN_FADE_SECONDS*60)),left>0&&left<=W&&((W-left)%per)<per/2);}
+    drawBaby(h,h.x,h.y+BABY_FLOOR,1,Math.min(1,(animT-h.t0)/300)*Math.max(0,1-h.gone/(HUMAN_FADE_SECONDS*60)),left>0&&left<=W&&((W-left)%per)<per/2);}
   if(humanHop){const u=(animT-humanHop.t0)/1000/Math.max(0.01,HUMAN_HOP_SECONDS),h=humanHop.h;if(u>=1)humanHop=null;
-    else{const [cx,cy]=mineCarCenter();drawBaby(h,h.x+(cx-h.x)*u,h.y+(cy-h.y)*u-HUMAN_HOP_HEIGHT*4*u*(1-u),1-0.6*u*u,1,false);}}
+    else{const [cx,cy]=mineCarCenter();drawBaby(h,h.x+(cx-h.x)*u,h.y+BABY_FLOOR+(cy-h.y-BABY_FLOOR)*u-HUMAN_HOP_HEIGHT*4*u*(1-u),1-0.6*u*u,1,false);}}
   fx.restore();}
+// ---- v200: THE BOBBLE: a small picture in a black circle, with a thin point aimed at what it is about. First use: a rescued baby, swaddled and asleep ----
+const BOBBLE_ON=false;                     // true = shown at every rescue. (Off until the owner has chosen how it looks)
+const BOBBLE_ARMS=false;                   // true = two arms hold the baby. false = the baby alone, bigger
+const BOBBLE_SIZE=32;                      // across, in game pixels (the starbuggy is 8, the board 240). ↑ bigger
+const BOBBLE_POINT=11;                     // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
+const BOBBLE_FREEZE_SECONDS=0.4;           // the board holds still this long as it appears. 0 = it does not
+const BOBBLE_SECONDS=1.2;                  // how long it shows, the freeze included; it rides along with the starbuggy. Then the points pop out of it
+const BOBBLE_COLORS={back:'#000000',rim:'#FFFFFF',blanket:'#8FD0F5',blanketLight:'#C4E8FC',fold:'#3F86BE',face:'#FFD9C2',cheek:'#F79C9C',line:'#4A2E2A',hair:'#B9764A',pacifier:'#FFD23F',pacifierKnob:'#F08A24',moon:'#FFE873',skin:'#E8A77C',sleeve:'#19D22B'};
+let bobble=null;                           // {t0, p, v}
+function bobbleRescue(p,v){bobble={t0:animT,p,v};if(BOBBLE_FREEZE_SECONDS>0&&!frozen)frozen={type:'hold',f:0,dur:Math.round(BOBBLE_FREEZE_SECONDS*60)};}
+function bobblePlace(){const [cx,cy]=mineCarCenter(),R=BOBBLE_SIZE/2,far=R+BOBBLE_POINT+5,up=cy-far-R>20; // above the starbuggy, or below it near the top of the board
+  return {cx,cy,R,x:Math.max(R+7,Math.min(233-R,cx)),y:up?cy-far:cy+far};}
+function bobbleBaby(g,arms){ // a circle of radius 1 around 0,0 to draw in: our own swaddled baby, asleep
+  const C=BOBBLE_COLORS,line=(w,c)=>{g.lineWidth=w;g.strokeStyle=c;g.stroke();},arc=(x,y,q,a,b)=>{g.beginPath();g.arc(x,y,q,a,b);};
+  g.lineCap='round';g.lineJoin='round';
+  g.save();g.translate(-0.53,-0.55);g.rotate(-0.35);arc(0,0,0.17,0.9,5.4);g.quadraticCurveTo(-0.06,0,0.106,0.132);g.fillStyle=C.moon;g.fill();g.restore(); // the moon
+  g.save();if(arms){g.translate(0,-0.12);g.scale(0.8,0.8);g.rotate(1.05);}else{g.translate(0.04,0.03);g.rotate(0.62);}
+  g.beginPath();g.moveTo(0,-0.84);g.bezierCurveTo(0.62,-0.84,0.6,-0.2,0.5,0.15);g.bezierCurveTo(0.4,0.6,0.22,0.84,0,0.84);g.bezierCurveTo(-0.22,0.84,-0.4,0.6,-0.5,0.15);g.bezierCurveTo(-0.6,-0.2,-0.62,-0.84,0,-0.84);g.closePath();
+  g.fillStyle=C.blanket;g.fill();g.save();g.clip();
+  g.beginPath();g.moveTo(-0.6,0.02);g.quadraticCurveTo(-0.1,0.3,0.6,-0.12);g.lineTo(0.6,0.1);g.quadraticCurveTo(0.1,0.62,-0.5,0.42);g.closePath();g.fillStyle=C.blanketLight;g.fill(); // a turn of the blanket
+  g.beginPath();g.moveTo(-0.6,0.02);g.quadraticCurveTo(-0.1,0.3,0.6,-0.12);line(0.055,C.fold);g.beginPath();g.moveTo(-0.5,0.42);g.quadraticCurveTo(0.1,0.62,0.56,0.12);line(0.055,C.fold);g.restore();
+  arc(0,-0.36,0.38,0,7);g.fillStyle=C.face;g.fill();
+  g.fillStyle=C.cheek;arc(-0.23,-0.27,0.075,0,7);g.fill();arc(0.23,-0.27,0.075,0,7);g.fill();
+  arc(-0.16,-0.43,0.085,0.25,2.9);line(0.05,C.line);arc(0.16,-0.43,0.085,0.25,2.9);line(0.05,C.line);                       // asleep
+  for(const u of [-0.07,0.05]){g.beginPath();g.moveTo(u,-0.75);g.quadraticCurveTo(u-0.02,-0.68,u+0.05,-0.64);line(0.04,C.hair);}                // a wisp of hair
+  g.beginPath();g.ellipse(0,-0.2,0.15,0.1,0,0,7);g.fillStyle=C.pacifier;g.fill();arc(0,-0.2,0.055,0,7);g.fillStyle=C.pacifierKnob;g.fill();
+  g.restore();
+  if(arms)for(const d of [-1,1]){const arm=(w,c)=>{g.beginPath();g.moveTo(d*0.62,0.95);g.quadraticCurveTo(d*0.66,0.55,d*0.2,0.36);line(w,c);};arm(0.27,C.back);arm(0.19,C.skin);
+    g.beginPath();g.moveTo(d*0.62,0.97);g.quadraticCurveTo(d*0.64,0.8,d*0.57,0.66);line(0.27,C.sleeve);}}
+function drawBobble(){
+  if(!bobble)return;const t=(animT-bobble.t0)/1000,q=bobblePlace();
+  if(!boardUp()||!started){bobble=null;return;}
+  if(t>=BOBBLE_SECONDS||!alive()){pointsPop(bobble.p,bobble.v,q.x,q.y,0.5);bobble=null;return;}
+  const {cx,cy,R,x,y}=q,k=t<0.16?1-Math.pow(1-t/0.16,3)*(1-t/0.16*1.2):Math.min(1,(BOBBLE_SECONDS-t)/0.1),a=Math.atan2(cy-y,cx-x),px=cx-Math.cos(a)*5,py=cy-Math.sin(a)*5; // the tip of its point, just short of the starbuggy
+  fx.save();fx.setTransform(FXS,0,0,FXS,0,0);fx.translate(px,py);fx.scale(Math.max(0.01,k),Math.max(0.01,k));fx.translate(-px,-py);fx.globalAlpha=1; // it grows out of its point
+  const w=0.24,shape=()=>{fx.beginPath();fx.arc(x,y,R,a+w,a-w+Math.PI*2);fx.lineTo(px,py);fx.closePath();};
+  fx.lineJoin='round';shape();fx.lineWidth=2.4;fx.strokeStyle=BOBBLE_COLORS.rim;fx.stroke();fx.fillStyle=BOBBLE_COLORS.back;fx.fill();
+  fx.beginPath();fx.arc(x,y,R-0.3,0,7);fx.clip();fx.translate(x,y);fx.scale(R*0.94,R*0.94);bobbleBaby(fx,BOBBLE_ARMS);fx.restore();}
 window.__human={get h(){return human;},get due(){return humanDue;},force(){humanDue=1;}};
 // ==================================================== end of HUMANS =====================================================
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
