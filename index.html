@@ -2392,7 +2392,8 @@ function pointsLayer(on){
   const R=fxc.getBoundingClientRect(),O=(ptsC.offsetParent||document.body).getBoundingClientRect(),k=R.width/240,st=ptsC.style;
   st.left=(R.left-O.left-M*k)+'px';st.top=(R.top-O.top)+'px';st.width=(240+2*M)*k+'px';st.height=R.height+'px';st.display='block';
   ptsX.setTransform(1,0,0,1,0,0);ptsX.clearRect(0,0,W,H);ptsX.setTransform(FXS,0,0,FXS,M*FXS,0);return ptsX;}
-function pointsPop(p,v,x,y,holdS){const f=flyAdd(p,v,holdS*1000,'#FFF04D');if(v>0)pointsUp.push({v:v.toLocaleString('en-US'),x,y,t0:animT,f,T:f?f.tArrive-animT:(holdS+0.9)*1000});return f;}
+const POINTS_COMMAS=false;            // v213 (the owner): true = 10,000 in the numbers that fly up to the score; false = 10000
+function pointsPop(p,v,x,y,holdS){const f=flyAdd(p,v,holdS*1000,'#FFF04D');if(v>0)pointsUp.push({v:POINTS_COMMAS?v.toLocaleString('en-US'):String(v),x,y,t0:animT,f,T:f?f.tArrive-animT:(holdS+0.9)*1000});return f;}
 function drawPointsUp(){ // with the overlay at board pixels
   for(let i=pointsUp.length-1;i>=0;i--)if(animT-pointsUp[i].t0>pointsUp[i].T)pointsUp.splice(i,1);
   const fx=pointsLayer(pointsUp.length>0);if(!fx)return;fx.save(); // v194: on their own layerfx.textAlign='left';fx.textBaseline='middle';fx.lineJoin='round';
@@ -4378,6 +4379,19 @@ function drawAlienBonus(){ // with the overlay at board pixels
 // The alien (the creature from the nest) is not affected: it has its own rules (see ALIEN).
 const RED_PATROL_ON=true;              // false: the 1980 rules (chase within 7 tiles, everybody chases with 3 or fewer left, ROM speeds)
 const RED_PATROL_TICKS_PER_MOVE=15;    // white (patrol) speed: one 2-pixel move every this many ticks (145 a second). ↑ BIGGER = slower. v171: 13 (was 7), sluggish
+// v213 (the owner): THE HUNT, in stages: the fewer enemies are left, the more dangerous each one is. The line that counts is the last one whose "left" is not below the number of enemies left.
+//   ticks: how fast a red one drives, ↓ SMALLER = faster (the starbuggy at top speed is 4, your missiles 2, whole numbers only)
+//   near, far: how surely it steers at you at each crossing, within about 7 tiles of you and beyond: 0 = never ... 1 = every time
+//   hears: it notices you this many tiles away in any direction, even around a corner or behind it (a building and its road are 3 tiles). 0 = it must see you ahead of it, as before
+//   dodge: how surely it turns out of the way, at a crossing, when a missile is coming at it or you are aiming at it. 0 = never ... 1 = every time
+const HUNT_STAGES_ON=true;             // false = the three numbers below for everybody, all the time (v212)
+const HUNT_STAGES=[
+  {left:10, ticks:6, near:0.65, far:0.40, hears:3,  dodge:0},
+  {left:5,  ticks:5, near:0.80, far:0.60, hears:6,  dodge:0},
+  {left:3,  ticks:4, near:0.95, far:0.85, hears:9,  dodge:0},      // murder hornets
+  {left:1,  ticks:3, near:1.00, far:1.00, hears:30, dodge:0.75}];  // the last one: faster than you, and it sees your shots coming
+const HUNT_PLAIN={get ticks(){return RED_CHASE_TICKS_PER_MOVE;},get near(){return RED_CHASE_AIM;},get far(){return RED_CHASE_AIM_FAR;},hears:0,dodge:0};
+function huntNow(){if(!HUNT_STAGES_ON||!realGame)return HUNT_PLAIN;const n=m.ram[0xB1];let q=HUNT_STAGES[0];for(const z of HUNT_STAGES)if(n<=z.left)q=z;return q;}
 const RED_CHASE_TICKS_PER_MOVE=6;      // red (chase) speed. v171: 7 (was 5, and nearer 4 with the lunge). ↓ SMALLER = faster: 5 = the 1980 pack's speed; 2 = missile speed
 const RED_CHASE_FRENZY=false;          // false: a seen enemy pursues the 1980 way (above). true: it hunts you everywhere, every tile (v149-v150's hornets)
 const RED_CHASE_LUNGE=false;           // true: a chasing enemy gets the 1980 quick extra move at every tile within about 7 tiles of you. v171: false (it made them frantic)
@@ -4385,8 +4399,8 @@ const RED_CHASE_AIM=0.5;               // v171: how surely a red enemy steers at
 const RED_CHASE_AIM_FAR=0.25;          // ... and when it is farther away than that
 const RED_SIGHT_NEEDS_FACING=true;     // true: it only sees AHEAD (the way it is driving). false: it sees both ways along its lane
 const RED_FORGET_SECONDS=8.0,RED_FORGET_TURNS=5; // (v149-v162: lost after this long out of sight AND this many turns - retired by v163's trail, below)
-const RED_LOSE_FORKS_AHEAD=5;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
-const RED_LOSE_WRONG_TURNS=4;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
+const RED_LOSE_FORKS_AHEAD=6;          // shaking it off: you are this many turns ahead of it, out of its sight (turns it has not followed). ↑ harder to lose
+const RED_LOSE_WRONG_TURNS=6;          // ... or it has turned wrong this many times (where you did not turn, or the other way). ↑ harder to lose
 // ---- v165: THE PATROL BRAIN (the owner: "truly on patrol ... canvassing every street, every alley, every nook and cranny") ----
 // A white enemy on patrol no longer drifts toward you the 1980 way. At every tile the 1980 code still works out which ways are open (and still
 // carries out the move), but the CHOICE is ours: the game remembers when every bit of road was last driven by any enemy, and a patrol takes
@@ -4410,7 +4424,7 @@ const RED_LAST_ALWAYS_CHASE=0;         // when this many enemies or fewer are le
 const RED_STAYS_RED_AT_ENEMIES_LEFT=3; // v190 (the owner's rule): with this many enemies or fewer left on the screen, a red one can no longer be shaken off: it never turns white
                                        //   again, not even if you lose a starbuggy and come back. (A white one still has to see you first.) 0 = never; ↑ from sooner on
 const RED_LAST_REMEMBER=true;          // v197: the moment only that many are left, every one that has EVER seen you on this board turns red again, for good. false: only those that are red just then
-const RED_LAST_WAKE_SECONDS=20;        // v197 (against loitering): ... and this long after that, the ones that never saw you turn red too, wherever they are. The clock keeps its time when you
+const RED_LAST_WAKE_SECONDS=8;         // v197 (against loitering): ... and this long after that, the ones that never saw you turn red too, wherever they are. The clock keeps its time when you
                                        //   lose a starbuggy. ↓ sooner, 0 = never
 const RED_BEACON_SHOWS_CHASE=true;     // v153/v154 (the owner's idea): true = an enemy that has seen you and is after you is RED with its beacon
                                        //   flashing (enemy.png); one on patrol - or one you have shaken off - is WHITE with a red frame and ring and a
@@ -4485,7 +4499,7 @@ function redSightTick(){ // once per game step, after the game has run
   redKeepTick();
   const few=realGame&&m.ram[0xB1]>0&&m.ram[0xB1]<=RED_STAYS_RED_AT_ENEMIES_LEFT,pl=activeIdx();if(realGame)redFewFor[pl]=few?redFewFor[pl]+1:0;
   const wake=few&&RED_LAST_WAKE_SECONDS>0&&redFewFor[pl]>=RED_LAST_WAKE_SECONDS*60;
-  const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
+  const hears=huntNow().hears;const [X,Y]=mineCarCenter(),cc=Math.floor((X+8)/8),cr=Math.floor(Y/8);
   if(redCarPrev){const dx=Math.sign(X-redCarPrev[0]),dy=Math.sign(Y-redCarPrev[1]);
     if((dx||dy)&&!(dx&&dy)){const h=dx+','+dy;if(redHead&&h!==redHead){redTurns++;carTurn={c:Math.floor((X+8)/8),r:Math.floor(Y/8),h};}redHead=h;}} // a change of heading = a turn
   redCarPrev=[X,Y];
@@ -4497,6 +4511,7 @@ function redSightTick(){ // once per game step, after the game has run
     let seen=false;
     if(d>=2&&cr===r){const ahead=d===2?cc>c:cc<c;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cc!==c))seen=clear(r*32+c,r*32+cc,cc>c?1:-1);}
     else if(d<2&&cc===c){const ahead=d===1?cr>r:cr<r;if(ahead||(!RED_SIGHT_NEEDS_FACING&&cr!==r))seen=clear(r*32+c,cr*32+c,cr>r?32:-32);}
+    if(!seen&&hears>0&&Math.max(Math.abs(cc-c),Math.abs(cr-r))<=hears)seen=true; // v213: heard you
     if(few&&!redChase[i]&&(wake||(RED_LAST_REMEMBER&&redEver[i]))){redChase[i]=true;dbg('redWoken','enemy '+i); // v197
       if(RED_SEEN_HOP)redHops.push({x:d>=2?c*8:c*8-4,y:d>=2?r*8+4:r*8+8,t0:animT});}
     if(seen){redEver[i]=true;if(!redChase[i]){redChase[i]=true;dbg('redSeen','enemy '+i);
@@ -4523,7 +4538,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   // TargTick ($2CF4, a move is due): the move delay - patrol or chase speed, per enemy (the ROM's: 4, or ACTIVE + TARGDLY for the last three)
   H[0x2CF4]=c=>{const i=redIdx();if(i<0)return;const R=m.ram;R[0x0E]=0;
     if(R[0x0C]&0x80){c.a=4;return 0x2D07;}                                          // dying: at the 1980 pace
-    if(redChasing(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,RED_CHASE_TICKS_PER_MOVE-1);return 0x2D07;}
+    if(redChasing(i)){patrolWait[i]=0;patrolBack[i]=false;c.a=Math.max(0,huntNow().ticks-1);return 0x2D07;}
     // v171: a patrol looks around every 3 ticks and moves when its wait is over - so a missile that hits it while it stands still kills it at once
     const a=((R[0x10]|(R[0x11]<<8))-0x4000)&1023,hit=m.vram[a]===0x21||m.vram[(a+((R[0x0C]&0x10)?1:32))&1023]===0x21;
     if(patrolPause[i]>0){patrolWait[i]+=patrolPause[i];patrolPause[i]=0;}             // v165: a pause at a crossing
@@ -4544,7 +4559,7 @@ if(RED_PATROL_ON){const H=m.cpu.hooks;
   const steer=(sure,far,lunge)=>{const R=m.ram,[dc,dr]=near7(),near=dc<7&&dr<7,hunt=Math.random()<(near?sure:far); // v171: this tile: go for the car, or not
     R[0x30]&=0xE7;if(hunt){R[0x3E]|=0x80;if(dc<2)R[0x30]|=0x10;if(dr<2)R[0x30]|=0x08;}else R[0x3E]&=0x7F;if(lunge&&near)R[0x0F]=1;return 'rts';};
   H[0x299D]=c=>{if(redIsAlien())return ALIEN_BEAST_MODE?steer(ALIEN_NEAR_CHASE,alienRamp(ALIEN_START_CHASE,ALIEN_TOP_CHASE),ALIEN_LUNGE):undefined;
-    const i=redIdx();if(i<0)return;const R=m.ram;if(redChasing(i)&&!RED_CHASE_FRENZY)return steer(RED_CHASE_AIM,RED_CHASE_AIM_FAR,RED_CHASE_LUNGE);
+    const i=redIdx();if(i<0)return;const R=m.ram;if(redChasing(i)&&!RED_CHASE_FRENZY){const z=huntNow();return steer(z.near,z.far,RED_CHASE_LUNGE);}
     const ab=v=>{v=v<128?v:v-256;return v<0?-v-1:v;},dc=ab(R[0x2D]),dr=ab(R[0x2C]);
     if(redChasing(i)){R[0x3E]|=0x80;if(dc<2)R[0x30]|=0x10;if(dr<2)R[0x30]|=0x08;if(RED_CHASE_LUNGE&&dc<7&&dr<7)R[0x0F]=1;} // RED_CHASE_FRENZY
     else{R[0x3E]&=0x7F;R[0x30]&=0xE7;}
@@ -4600,7 +4615,7 @@ const RED_FLASH_COLOR='255,255,255';     // the light's color, as red,green,blue
 // Nothing here changes the red enemies before that, and nothing in RED_FLASH above changes the hornets. (A white one among the last three still flashes as
 // a white one: WHITE_FLASH.) ?tune=hornetflash at the end of the address = sliders.
 const HORNET_FLASH={
-  HORNET_FLASH_EVERY_SECONDS: 1.875,        // from one flash of an enemy to its next. ↓ SMALLER = more urgent (their old beacon went round every 1 s)
+  HORNET_FLASH_EVERY_SECONDS: 1.1,          // from one flash of an enemy to its next. ↓ SMALLER = more urgent (their old beacon went round every 1 s)
   HORNET_FLASH_LASTS_SECONDS: 0.725,        // one whole flash, out and back. Keep it below EVERY_SECONDS
   HORNET_FLASH_SNAP: 2,                     // ↑ lingers on the small keyframes and shoots through the big ones
   HORNET_FLASH_PEAK_SECONDS: 0.0225,        // how long the very brightest moment is held
@@ -4609,7 +4624,10 @@ const HORNET_FLASH={
   HORNET_FLASH_LIGHTS_THINGS: 1.0,          // how strongly things nearby catch it, 0 to 1
   HORNET_FLASH_LIGHT_REACH: 35,             // ... and how far away they still do, in game pixels
 };
-const HORNET_FLASH_COLOR='255,70,60';    // the light's color, as red,green,blue (0 to 255 each). (v186: RED_FLASH_LAST_ONES_COLOR)
+const HORNET_FLASH_COLOR='255,0,0';      // (v213: pure red, was 255,70,60) the light's color, as red,green,blue (0 to 255 each). (v186: RED_FLASH_LAST_ONES_COLOR)
+const HORNET_FLASH_HALO=1.55;            // v213 (the owner): a blurry pure white light UNDER the red one, showing only past its edge, like a frame: how far it reaches, times the red light. ↑ wider, 0 = none
+const HORNET_FLASH_HALO_STRENGTH=0.95;   // ... and how bright, 0 to 1
+const HORNET_FLASH_HOT=0.25;             // the white-hot middle of the red light, 0 to 1. ↓ redder (it was 0.9, which made it look like the white flash)
 const RED_FLASH_BEACON=[-0.005,-0.060,0.170]; // NOT A SETTING: where the black disc is in the red enemy's picture (across, down, radius; 1 = the enemy's size)
 const flashSet=(P,S)=>{const o={};for(const k in S)o[k.slice(P.length)]=S[k];return o;}; // one kind's numbers, by their short names
 // The keyframes as numbers, measured from the owner's pictures: the light in each, in beacon radii (1 = the edge of the black disc)
@@ -4642,16 +4660,19 @@ function flashDraw(){ // the light itself, over the enemies, the buildings and t
     if(R<0.3)continue;
     const grad=(r,stops)=>{const g=fx.createRadialGradient(x,y,0,x,y,r);for(const [o,a] of stops)g.addColorStop(Math.max(0,Math.min(1,o)),`rgba(${rgb},${(a*al).toFixed(3)})`);return g;};
     fx.save();
-    if(h>0){const r=7.4*z;fx.fillStyle=grad(r,[[0,h],[0.35,h*0.9],[0.6,h*0.42],[0.8,h*0.12],[1,0]]);fx.beginPath();fx.arc(x,y,r,0,7);fx.fill();}
+    const hornet=rgb!=='255,255,255';
+    if(hornet&&HORNET_FLASH_HALO>0&&k>0){const r=R*HORNET_FLASH_HALO,g=fx.createRadialGradient(x,y,0,x,y,r),A=al*HORNET_FLASH_HALO_STRENGTH*Math.min(1,k/3),q=1/HORNET_FLASH_HALO; // v213: the penumbra
+      for(const [o,a] of [[0,0],[q*0.45,0],[q*0.8,1],[q*1.02,0.9],[q+(1-q)*0.45,0.4],[1,0]])g.addColorStop(o,`rgba(255,255,255,${(a*A).toFixed(3)})`);fx.fillStyle=g;fx.beginPath();fx.arc(x,y,r,0,7);fx.fill();}
+    if(h>0&&!hornet){const r=7.4*z;fx.fillStyle=grad(r,[[0,h],[0.35,h*0.9],[0.6,h*0.42],[0.8,h*0.12],[1,0]]);fx.beginPath();fx.arc(x,y,r,0,7);fx.fill();}
     const e=c/R; // the body of the light: solid, then a soft slope
-    fx.fillStyle=grad(R*0.92,[[0,1],[e,0.97],[e+(1-e)*0.3,0.55],[e+(1-e)*0.6,0.18],[1,0]]);fx.beginPath();fx.arc(x,y,R*0.92,0,7);fx.fill();
+    fx.fillStyle=grad(R*0.92,hornet?[[0,1],[e,1],[e+(1-e)*0.45,0.92],[e+(1-e)*0.75,0.45],[1,0]]:[[0,1],[e,0.97],[e+(1-e)*0.3,0.55],[e+(1-e)*0.6,0.18],[1,0]]);fx.beginPath();fx.arc(x,y,R*0.92,0,7);fx.fill();
     if(k>0){const w=Math.min(1,k); // the star, twice (wide and faint, narrow and bright: its edges look soft), then the fine rays
       for(const [out,inn,a] of [[1,1.25,0.42],[0.94,0.95,0.42]]){fx.fillStyle=grad(R*1.04,[[0,a*w],[e,a*w],[e+(1-e)*0.45,a*0.55*w],[e+(1-e)*0.75,a*0.16*w],[1,0]]);fx.beginPath();
         for(let i=0;i<FLASH_STAR*2;i++){const t=i*Math.PI/FLASH_STAR+0.13,q=(i&1)?Math.max(c*inn,R*0.42*inn):R*1.04*out;fx.lineTo(x+q*Math.cos(t),y+q*Math.sin(t));}fx.closePath();fx.fill();}
       fx.fillStyle=grad(R*1.02,[[0,0.5*w],[e*0.9,0.5*w],[e+(1-e)*0.35,0.34*w],[e+(1-e)*0.7,0.12*w],[1,0]]);fx.beginPath();
       for(const [t,l,hw] of flashRay){const q=R*l,b=c*0.5;fx.moveTo(x+b*Math.cos(t-hw*2),y+b*Math.sin(t-hw*2));fx.lineTo(x+q*Math.cos(t-hw*0.35),y+q*Math.sin(t-hw*0.35));fx.lineTo(x+q*Math.cos(t+hw*0.35),y+q*Math.sin(t+hw*0.35));fx.lineTo(x+b*Math.cos(t+hw*2),y+b*Math.sin(t+hw*2));fx.closePath();}
       fx.fill();}
-    if(rgb!=='255,255,255'){const w=fx.createRadialGradient(x,y,0,x,y,c*0.9+0.01);w.addColorStop(0,`rgba(255,255,255,${al*0.9})`);w.addColorStop(0.45,`rgba(255,255,255,${al*0.55})`);w.addColorStop(1,'rgba(255,255,255,0)');fx.fillStyle=w;fx.beginPath();fx.arc(x,y,c*0.9,0,7);fx.fill();} // colored light: white-hot in the middle
+    if(hornet&&HORNET_FLASH_HOT>0){const w=fx.createRadialGradient(x,y,0,x,y,c*0.9+0.01);w.addColorStop(0,`rgba(255,255,255,${al*HORNET_FLASH_HOT})`);w.addColorStop(0.45,`rgba(255,255,255,${al*HORNET_FLASH_HOT*0.6})`);w.addColorStop(1,'rgba(255,255,255,0)');fx.fillStyle=w;fx.beginPath();fx.arc(x,y,c*0.9,0,7);fx.fill();} // colored light: white-hot in the middle
     fx.restore();
     const sw=own?0:flashOf(FLASH_SWIRL,k);if(sw>0.01)blindBeaconDraw(X,Y,size,angle,sw);} // the swirl, still turning, over the light until that drowns it
 }
@@ -4727,6 +4748,10 @@ const HUMAN_ALIEN_KEEPS_OFF=14;            // the same for the aliens, who are b
 const HUMAN_TURN_BACK_CHANCE=0.06;         // at each pause between crawls: how likely the baby is to turn around for no reason. 0 = never
 // v199: the baby is not a set of pictures any more: babyPixels() below works out every pixel from where the hands and knees are.
 const BABY_PIXEL=0.5;                      // one pixel of the baby, in game pixels: 0.5 makes the baby 9 long and 5 high (a road is 10 wide; v198's was 12 by 7). ↑ bigger
+const HUMAN_PING_ON=true;                  // v213: now and then the baby fades out and back in on another horizontal road. false = stays on the one road
+const HUMAN_PING_MIN_SECONDS=7, HUMAN_PING_MAX_SECONDS=13; // this long after arriving, and again after each move. ↑ rarer
+const HUMAN_PING_MIN_DISTANCE=90;          // ... but never while the starbuggy is closer than this, in game pixels: nobody should just miss the baby. ↑ farther
+const HUMAN_PING_SECONDS=0.3;              // how long the fading out takes, and the fading in
 const BABY_FLOOR=2.7;                      // v200: the baby crawls along the edge of the building below, as on a floor: this many game pixels below the middle of the road. 0 = the middle (v199). ↑ lower
 const BABY_STRIDE=4;                       // how far a knee slides in one step, in the baby's own pixels. ↑ longer steps (over 5 the legs come apart)
 const BABY_STEP_SECONDS=0.4;               // how long a knee takes to slide forward ...
@@ -4738,21 +4763,26 @@ let human=null,humanDue=-1,humanHop=null;  // human: {x, y (the center, game pix
 const humanSoon=(a,b)=>Math.round((a+Math.random()*(b-a))*60);
 function humanRunStart(){human=null;humanHop=null;humanDue=humanSoon(HUMAN_FIRST_MIN_SECONDS,HUMAN_FIRST_MAX_SECONDS);}
 const humanLong=()=>9*BABY_PIXEL,humanTall=()=>5*BABY_PIXEL; // half the baby's length and height
-function humanSpot(){ // open road on one of the ten horizontal roads, away from the starbuggy, the enemies, the aliens and the mines
+function humanSpot(from){ // (from: the baby moving to another road: straight up or down if possible)
+  // open road on one of the ten horizontal roads, away from the starbuggy, the enemies, the aliens and the mines
   const [cx,cy]=mineCarCenter(),near=mineEnemies().map(e=>[e.x+4,e.y+4]),v=m.vram,L=[];if(specOut()&&specPos)near.push([specPos.x-4,specPos.y+4]);
   for(const z of extras)near.push([z.x,z.y]);for(const q of mines)near.push([q.x,q.y]);if(pill)near.push([pill.x,pill.y]);
   for(let j=0;j<10;j++)for(let c=4;c<=27;c++){const x=8*c-4,y=28+24*j,a=(3+3*j)*32+c;if(v[a]!==0x20||v[a-1]!==0x20||v[a+1]!==0x20)continue;
     if(Math.hypot(x-cx,y-cy)<HUMAN_MIN_DISTANCE||near.some(([ex,ey])=>Math.hypot(ex-x,ey-y)<32))continue;L.push([x,y]);}
+  if(from){const K=L.filter(q=>q[1]!==from.y&&Math.abs(q[0]-from.x)<12);return K.length?K[Math.floor(Math.random()*K.length)]:null;}
   return L.length?L[Math.floor(Math.random()*L.length)]:null;}
 function humanPrize(p){if(!HUMAN_PRIZE_LOTTERY)return Math.min(HUMAN_PRIZE_MAX,HUMAN_PRIZE_FIRST+HUMAN_PRIZE_STEP*(Math.max(1,levelOf(p))-1));let q=Math.random()*HUMAN_PRIZE_CHANCES.reduce((a,b)=>a+b,0);for(let k=0;k<HUMAN_PRIZES.length;k++){q-=HUMAN_PRIZE_CHANCES[k];if(q<0)return HUMAN_PRIZES[k];}return HUMAN_PRIZES[0];}
 function humanTick(){ // once per game step while the board is not held still
   if(!HUMANS_ON||!realGame||!started||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()){human=null;humanHop=null;}return;}
   if(m.ram[0xb1]===0){if(human&&!human.lost){human.lost=true;dbg('humanLost','level cleared');}return;} // forfeited: the baby stays put until the board goes
-  if(!human){if(humanDue>=0&&--humanDue<=0){const q=humanSpot();if(q){human={x:q[0],y:q[1],dir:Math.random()<0.5?-1:1,t:0,age:0,gone:0,t0:animT};humanDue=-1;dbg('humanAppears',q.join());}else humanDue=30;}return;}
+  if(!human){if(humanDue>=0&&--humanDue<=0){const q=humanSpot();if(q){human={x:q[0],y:q[1],dir:Math.random()<0.5?-1:1,t:0,age:0,gone:0,t0:animT,ping:0,pingIn:humanSoon(HUMAN_PING_MIN_SECONDS,HUMAN_PING_MAX_SECONDS)};humanDue=-1;dbg('humanAppears',q.join());}else humanDue=30;}return;}
   const h=human,[cx,cy]=mineCarCenter(),rx=humanLong()+4+HUMAN_PICKUP_REACH,ry=humanTall()+4+HUMAN_PICKUP_REACH;h.age++;
-  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const p=activeIdx(),v=humanPrize(p);scoreCredit(p,v,'human');if(BOBBLE_ON)bobbleRescue(p,v);else pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
+  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const p=activeIdx(),v=humanPrize(p);scoreCredit(p,v,'human');if(BOBBLE_ON)bobbleRescue();pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued (v213: the points show where the baby was, like all the others; they used to wait for the bobble and pop out of it)
     if(HUMAN_RESCUE_SOUND&&au.has(HUMAN_RESCUE_SOUND))au.sample(HUMAN_RESCUE_SOUND);humanHop={h,t0:animT};human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanRescued','+'+v);return;}
   if(h.age>=HUMAN_STAY_SECONDS*60){if(++h.gone>=HUMAN_FADE_SECONDS*60){human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanLeaves');}return;}
+  if(HUMAN_PING_ON){const F=Math.max(1,Math.round(HUMAN_PING_SECONDS*60)); // v213
+    if(h.ping>0){if(--h.ping===F){h.x=h.to[0];h.y=h.to[1];h.pingT=animT;dbg('humanPing',h.to.join());}return;}
+    if(--h.pingIn<=0&&h.age<(HUMAN_STAY_SECONDS-HUMAN_WARN_SECONDS)*60-2*F&&Math.hypot(cx-h.x,cy-h.y)>=HUMAN_PING_MIN_DISTANCE){const q=humanSpot(h);if(q){h.to=q;h.ping=2*F;h.pingIn=humanSoon(HUMAN_PING_MIN_SECONDS,HUMAN_PING_MAX_SECONDS);return;}h.pingIn=20;}}
   if(mineEnemies().some(e=>{const d=(e.x+4-h.x)*h.dir;return Math.abs(e.y+4-h.y)<humanTall()+5&&d>0&&d<humanLong()+7;}))return; // somebody is right in front of the baby, who waits
   const t0=h.t;h.t+=1/60/Math.max(0.05,BABY_STEP_SECONDS+BABY_REST_SECONDS);
   if(Math.floor(h.t)===Math.floor(t0)){h.x+=h.dir*BABY_PIXEL*(babySlid(h.t)-babySlid(t0));return;}
@@ -4797,7 +4827,8 @@ function drawBaby(h,x,y,size,alpha,rim){if(warpFrameNow()>=0){const w=warpOffset
 function drawHuman(){ // with the overlay at 1:1 canvas pixels, on the road, under everything that moves
   if(!human&&!humanHop)return;fx.save();fx.setTransform(1,0,0,1,0,0);fx.imageSmoothingEnabled=false;
   if(human){const h=human,left=HUMAN_STAY_SECONDS*60-h.age,W=HUMAN_WARN_SECONDS*60,per=W/Math.max(1,HUMAN_WARN_FLASHES);
-    drawBaby(h,h.x,h.y+BABY_FLOOR,1,Math.min(1,(animT-h.t0)/300)*Math.max(0,1-h.gone/(HUMAN_FADE_SECONDS*60)),left>0&&left<=W&&((W-left)%per)<per/2);}
+    drawBaby(h,h.x,h.y+BABY_FLOOR,1,Math.min(1,(animT-h.t0)/300)*Math.max(0,1-h.gone/(HUMAN_FADE_SECONDS*60))*(h.ping>0?Math.abs(h.ping/Math.max(1,Math.round(HUMAN_PING_SECONDS*60))-1):1),left>0&&left<=W&&((W-left)%per)<per/2);}
+  if(human&&human.pingT!==undefined){const u=(animT-human.pingT)/600;if(u>=0&&u<1){fx.globalAlpha=(1-u)*0.9;fx.strokeStyle='#FFFFFF';fx.lineWidth=FXS*(1.4-0.9*u);fx.beginPath();fx.arc(human.x*FXS,(human.y+BABY_FLOOR)*FXS,FXS*(4+13*u),0,Math.PI*2);fx.stroke();fx.globalAlpha=1;}} // the "ping": a ring spreading where the baby arrives
   if(humanHop){const u=(animT-humanHop.t0)/1000/Math.max(0.01,HUMAN_HOP_SECONDS),h=humanHop.h;if(u>=1)humanHop=null;
     else{const [cx,cy]=mineCarCenter();drawBaby(h,h.x+(cx-h.x)*u,h.y+BABY_FLOOR+(cy-h.y-BABY_FLOOR)*u-HUMAN_HOP_HEIGHT*4*u*(1-u),1-0.6*u*u,1,false);}}
   fx.restore();}
@@ -4807,10 +4838,10 @@ const BOBBLE_ARMS=false;                   // true = two arms hold the baby. fal
 const BOBBLE_SIZE=24;                      // (v205: 24, was 32) across, in game pixels (the starbuggy is 8, the board 240). ↑ bigger
 const BOBBLE_POINT=8;                      // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
 const BOBBLE_FREEZE_SECONDS=0.4;           // the board holds still this long as it appears. 0 = it does not
-const BOBBLE_SECONDS=1.2;                  // how long it shows, the freeze included; it rides along with the starbuggy. Then the points pop out of it
+const BOBBLE_SECONDS=1.2;                  // how long it shows, the freeze included; it rides along with the starbuggy
 const BOBBLE_COLORS={back:LOOK.bobble,rim:'#FFFFFF',blanket:'#8FD0F5',blanketLight:'#C4E8FC',fold:'#3F86BE',face:'#FFD9C2',cheek:'#F79C9C',line:'#4A2E2A',hair:'#B9764A',pacifier:'#FFD23F',pacifierKnob:'#F08A24',moon:'#FFE873',skin:'#E8A77C',sleeve:'#19D22B'};
-let bobble=null;                           // {t0, p, v}
-function bobbleRescue(p,v){bobble={t0:animT,p,v};if(BOBBLE_FREEZE_SECONDS>0&&!frozen)frozen={type:'hold',f:0,dur:Math.round(BOBBLE_FREEZE_SECONDS*60)};}
+let bobble=null;                           // {t0}
+function bobbleRescue(){bobble={t0:animT};if(BOBBLE_FREEZE_SECONDS>0&&!frozen)frozen={type:'hold',f:0,dur:Math.round(BOBBLE_FREEZE_SECONDS*60)};}
 function bobblePlace(){const [cx,cy]=mineCarCenter(),R=BOBBLE_SIZE/2,far=R+BOBBLE_POINT+5,up=cy-far-R>20; // above the starbuggy, or below it near the top of the board
   return {cx,cy,R,x:Math.max(R+7,Math.min(233-R,cx)),y:up?cy-far:cy+far};}
 function bobbleBaby(g,arms){ // a circle of radius 1 around 0,0 to draw in: our own swaddled baby, asleep
@@ -4833,7 +4864,7 @@ function bobbleBaby(g,arms){ // a circle of radius 1 around 0,0 to draw in: our 
 function drawBobble(){
   if(!bobble)return;const t=(animT-bobble.t0)/1000,q=bobblePlace();
   if(!boardUp()||!started){bobble=null;return;}
-  if(t>=BOBBLE_SECONDS||!alive()){pointsPop(bobble.p,bobble.v,q.x,q.y,0.5);bobble=null;return;}
+  if(t>=BOBBLE_SECONDS||!alive()){bobble=null;return;}
   const {cx,cy,R,x,y}=q,k=t<0.16?1-Math.pow(1-t/0.16,3)*(1-t/0.16*1.2):Math.min(1,(BOBBLE_SECONDS-t)/0.1),a=Math.atan2(cy-y,cx-x),px=cx-Math.cos(a)*5,py=cy-Math.sin(a)*5; // the tip of its point, just short of the starbuggy
   fx.save();fx.setTransform(FXS,0,0,FXS,0,0);fx.translate(px,py);fx.scale(Math.max(0.01,k),Math.max(0.01,k));fx.translate(-px,-py);fx.globalAlpha=1; // it grows out of its point
   const w=0.24,shape=()=>{fx.beginPath();fx.arc(x,y,R,a+w,a-w+Math.PI*2);fx.lineTo(px,py);fx.closePath();};
@@ -4841,6 +4872,17 @@ function drawBobble(){
   fx.beginPath();fx.arc(x,y,R-0.3,0,7);fx.clip();fx.translate(x,y);fx.scale(R*0.94,R*0.94);bobbleBaby(fx,BOBBLE_ARMS);fx.restore();}
 window.__human={get h(){return human;},get due(){return humanDue;},force(){humanDue=1;}};
 // ==================================================== end of HUMANS =====================================================
+// ---- v213: DODGING: the last enemy (HUNT_STAGES, dodge) gets out of the way at a crossing ----
+function huntThreat(x,y){ // is a missile coming at something centered at x, y, or is the starbuggy aiming at it down an open road?
+  const at=(px,py,dx,dy,reach)=>{const ax=x-px,ay=y-py,along=ax*dx+ay*dy;return along>0&&along<reach&&Math.abs(ax*dy)+Math.abs(ay*dx)<7;},R=m.ram,sg=v=>v===0?0:v<128?-1:1; // (the 1980 numbers run right to left and bottom to top)
+  if(R[0x31]&&at(228-R[0x22],244-R[0x23],sg(R[0x24]),sg(R[0x25]),130))return true;
+  for(const g of ghosts)if(!g.dead&&at(228-g.x,244-g.y,-g.dx,-g.dy,130))return true;
+  const w=m.mol&15;if(w>3)return false;const [cx,cy]=mineCarCenter(),[dx,dy]=[[0,-1],[0,1],[1,0],[-1,0]][w];return at(cx,cy,dx,dy,100);} // buildings cannot be in the way: a road is open from end to end
+{const H=m.cpu.hooks,pick=H[0x28DC];H[0x28DC]=c=>{const go=pick?pick(c):undefined;if(go!==undefined||redIsAlien())return go;const z=huntNow();if(!(z.dodge>0))return go;
+  const i=redIdx();if(i<0||!redChasing(i))return go;const E=m.ram[0x05];if(!(E&0x18)||Math.random()>=z.dodge)return go;
+  const b=0x50+7*i,a=((m.ram[b+5]|(m.ram[b+6]<<8))-0x4000)&1023,r=a>>5,q=a&31,d=(m.ram[0x0C]>>3)&3,x=d>=2?q*8:q*8-4,y=d>=2?r*8+4:r*8+8;if(!huntThreat(x,y))return go;
+  const W=[];if(E&0x10)W.push([PATROL_CCW[d],0x28F6]);if(E&0x08)W.push([PATROL_CW[d],0x28F9]);const D=[[0,-1],[0,1],[1,0],[-1,0]],ok=W.filter(([n])=>!humanAhead(x,y,...D[n],HUMAN_ENEMY_KEEPS_OFF));if(!ok.length)return go;
+  dbg('huntDodge',''+i);return ok[Math.floor(Math.random()*ok.length)][1];};}
 window.__red={get chase(){return redChase.slice();},get turns(){return redTurns;},get crumbs(){return redCrumbs.map(c=>c.length);},get wrong(){return redWrong.slice();},chaseAll(){redChase.fill(true);}};
 // ==================== END RED PATROL ====================
 // ============================================================================================================================
