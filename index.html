@@ -413,11 +413,12 @@ const AUDIO_MARGIN=0.012;  // seconds (about 530 samples, 11 ms) the queue must 
 // ==================== v210: LOOKS: the colors of the board ====================
 // Add ?look=black to the game's address to play with another look; without it, the game wears LOOK_NORMAL. To add a look, add a line. Colors are [red, green, blue], 0 to 255.
 // building: the plain squares, and the yellow painted into the picture buildings. bobble: the inside of its circle
+// marks: the rubber the tires burn onto the road when you brake (black would not show on black)
 // tires: false = as drawn (black with a white stripe). Or the colors that take the place of the tire's black, of its stripe and of its thin edge
 const LOOKS={
-  blue: {road:[0,0,255], building:[255,255,0], bobble:'#000000', tires:false},
-  black:{road:[0,0,0],   building:[228,174,20], bobble:'#0000FF', tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: gold, for the pure yellow blinds on black; the bobble in the old road's blue
-  night:{road:[0,0,0],   building:[52,72,190], bobble:'#0000FF', tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: the same with dusky blue buildings
+  blue: {road:[0,0,255], building:[255,255,0], bobble:'#000000', marks:[0,0,0], tires:false},
+  black:{road:[0,0,0],   building:[228,174,20], bobble:'#0000FF', marks:[120,120,120], tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: gold, for the pure yellow blinds on black; the bobble in the old road's blue
+  night:{road:[0,0,0],   building:[52,72,190], bobble:'#0000FF', marks:[120,120,120], tires:{rubber:[255,255,255], stripe:[255,122,0], edge:[130,130,130]}}, // v211: the same with dusky blue buildings
 };
 const LOOK_NORMAL='blue';
 var LOOK=LOOKS[(location.search.match(/[?&]look=(\w+)/)||[])[1]]||LOOKS[LOOK_NORMAL];
@@ -1680,13 +1681,13 @@ const CYCLOPS_BLOOD_COLORS={
   splash:      [0,255,0],   // the brief splash at the creature: #64FF1E
   dropBright:  [0,255,0],   // a drop as it leaves: #64FF1E ...
   dropDark:    [0,150,0],    // ... darkening to this green
-  streakTop:   [0,100,0],    // the trail a splat leaves on the glass: its top ...
-  streakBottom:[0,145,40],    // ... and its bottom
-  splatHead:   [0,120,0],   // the teardrop on the glass: #64FF1E
-  splatRim:    [0,100,0],    // its darker outline
-  splatGlint:  [0,0,0],  // the glint of light on it
+  streakTop:   [20,110,0],   // the trail a splat leaves on the glass: its top ...
+  streakBottom:[50,170,0],   // ... and its bottom (darker than the drop, on purpose)
+  splatHead:   [115,255,0],  // THE COLOR ON THE GLASS: the drop itself. v212: acid green (it was 0,120,0). ↑ the first number = yellower, ↓ = a purer green
+  splatRim:    [25,95,0],    // its darker outline
+  splatGlint:  [245,255,190], // the glint of light on it (v212: it was black)
 };
-const CYCLOPS_BLOOD_SPLAT_OPACITY=0.875; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
+const CYCLOPS_BLOOD_SPLAT_OPACITY=0.96; // v124: how solid the cyclops's green splats on the "windshield" are: 0 = invisible, 1 = solid. ↑ more solid.
                                        //   Its own number, because green on the yellow buildings needs more than the red creature's
                                        //   SPECTAR_BLOOD_SPLAT_OPACITY (0.325, which stays as it is for the red one).
 const CYCLOPS_FPS=8;       // pictures of its run shown per second: 8 pictures = one full stride every 0.67 s. Higher = faster legs
@@ -2170,6 +2171,7 @@ function drawFx(){
   {const now=performance.now();if(!paused&&!(frozen&&(frozen.type==='death'||frozen.type==='blink')))animT+=Math.min(100,now-animLast);animLast=now;} // animation clock: real time, so it runs at the same speed on 60 Hz and 120 Hz screens, and stops while paused
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fxc.width,fxc.height);
   drawFrame();drawBuildings();drawNest();extraNests();
+  drawBrakeMarks(); // v212: burned rubber, under everything
   drawMines(); // v144: under everything that moves
   drawPill();  // v145: the four-way pill, on the road
   drawHuman();
@@ -3805,7 +3807,7 @@ const MINE_MAX=3;                          // mines on the board at once. ↑ mo
 const MINE_LIFE_SECONDS=19;                // how long a mine lasts in all, the warning flashes included. ↑ longer
 const MINE_WARN_SECONDS=2.5;               // the last this-many seconds of its life it flashes white as a warning. ↑ an earlier warning
 const MINE_WARN_FLASHES=6;                 // how many white flashes in that time. ↑ more, quicker flashes
-const MINE_WARN_COLOR='#FFFFFF';           // the warning flash: a plain disc of this color (the owner's pure white)
+const MINE_WARN_COLOR='#FFFFFF';           // the warning flash: v212: the X itself turns this color (it was a plain disc)
 const MINE_SIZE=4.885;                         // the mine's diameter, in game pixels (the starbuggy is 8, a building 15). ↑ bigger mines - and
                                            //   bigger targets: an enemy sets one off sooner. The picture and the trigger are the same circle
 const MINE_TRIGGER_MARGIN=0;               // game pixels of extra reach for setting a mine off. 0 = the enemy's visible picture must touch the
@@ -3915,7 +3917,7 @@ function drawMines(){ // with the overlay at 1:1 canvas pixels, under the enemie
     const D=MINE_SIZE*FXS*(0.5+0.5*pop)*vanishScale(q),X=x*FXS,Y=y*FXS;if(D<0.5)continue;
     const left=lifeF-q.age;let white=false;
     if(!q.held&&!q.van&&left<=warnF&&warnF>0){const per=warnF/Math.max(1,MINE_WARN_FLASHES);white=((warnF-left)%per)<per/2;} // on for the first half of each flash
-    if(white){fx.fillStyle=MINE_WARN_COLOR;fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;}
+    if(white){fx.save();fx.translate(X,Y);fx.scale(D/96,D/96);fx.fillStyle=MINE_WARN_COLOR;fx.fill(MINE_X);fx.restore();continue;}
     if(SWIRL_TURNS_ON&&swirlImg.ok){swirlDraw(MINE_X,(q.f0+Math.floor(animT/1000*MINE_COLOR_FPS))%MINE_FRAMES,X,Y,D,q.f0/MINE_FRAMES+animT/1000*MINE_SWIRL_TURNS_PER_SECOND);continue;} // v186 (each starts at its own angle)
     const im=mineSheets[q.sheet];
     if(!im.ok){fx.fillStyle='#ff40ff';fx.beginPath();fx.arc(X,Y,D/2,0,Math.PI*2);fx.fill();continue;} // the art has not loaded: a plain disc
@@ -3951,13 +3953,19 @@ const MINE_KILL_FLASH_SIZE=35.0;             // the flash's widest reach, game p
 const MINE_KILL_FLASH_POINTS=05;           // its spikes. ↑ more, finer jags
 const MINE_KILL_FLASH_MS=599;              // how long the flash lasts, from the moment the mine goes off. v156: 480 (was 330). ↑ longer
 const MINE_KILL_FLASH_FLICKER_MS=100;       // its jags are redrawn this often, so it crackles. ↓ faster crackle
-const MINE_KILL_FLASH_COLORS=['#F2FF4E','#FFC21A','#FF6A00']; // the flash: center, middle, tips (yellow to orange) F2FF4E, FFF8B0
+const MINE_KILL_FLASH_COLORS=['#F2FF4E','#FFE61A','#FFA600']; // the flash: center, middle, tips (yellow to orange) F2FF4E, FFF8B0 (v212: no more reddish tips)
 // v204: THE FIREBALL: a broad burst of fire, at its full size on the very first frame, in FRONT of the enemy (the jagged flash above is under it, and the growing enemy hid it).
 const MINE_FIREBALL_ON=true;               // false = only the jagged flash underneath, as before
 const MINE_FIREBALL_SIZE=96;               // how wide, in game pixels (the board is 240, a building and its road 24). ↑ broader
 const MINE_FIREBALL_FULL_MS=110;           // how long it blazes at full strength ...
-const MINE_FIREBALL_FADE_MS=190;           // ... and then how long it takes to burn out, going under the rising enemy. ↑ slower
-const MINE_FIREBALL_COLORS=['#FFFFFF','#FFF6A8','#FFC21A','#FF6A00','#D81E00']; // from its heart to its tips
+const MINE_FIREBALL_FADE_MS=130;           // ... and then how long it takes to shrink away, going under the rising enemy. ↑ slower
+// v212 (the owner): sharp, pointed triangles, white hot: white, light yellow, yellow, and only a little orange at the very tips. No red.
+const MINE_FIREBALL_SPIKES=15;             // how many points it has. ↑ more, thinner ones
+const MINE_FIREBALL_LONG_SPIKES=6;         // this many of them shoot out far beyond the rest for a moment
+const MINE_FIREBALL_LONG_REACH=2.1;        // ... this many times as far as MINE_FIREBALL_SIZE says. ↑ longer
+const MINE_FIREBALL_LONG_MS=100;           // ... and have pulled back in after this long. ↑ they stay out longer
+const MINE_FIREBALL_NOTCH=0.46;            // how deep the cuts between the points go: a share of its size. ↓ deeper cuts, longer triangles
+const MINE_FIREBALL_COLORS=[[0,'#FFFFFF'],[0.20,'#FFFFFF'],[0.38,'#FFFBA0'],[0.56,'#FFF200'],[0.88,'#FFE000'],[1,'#FFA000']]; // from its heart (0) to its tips (1): how far out, and the color there
 const MINE_KILL_LIFT_AFTER_MS=90;          // the enemy leaves the ground only this long after the mine goes off (it is part of MINE_KILL_LIFT_MS): first the bang, then the flight. ↑ later
 const MINE_KILL_SOUND=['sounds/mine_kill.wav','sounds/mine_kill.m4a','sounds/mine_kill.mp3'];
 const MINE_KILL_GAIN=0.8;                  // its volume. ↑ louder (v202: 0.8, with the real explosion; 1 = the file unchanged)
@@ -3976,15 +3984,16 @@ function mineLiftTick(){ // once per game step
     if(q.owe&&ms>=MINE_KILL_LIFT_MS){q.owe=false;au.enemyHit();}                    // no mine_kill sound: the usual one, as it bursts
     if(ms>Math.max(MINE_KILL_LIFT_MS,MINE_KILL_FLASH_MS)+50)mineLifts.splice(k,1);}}
 const mkHash=(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Math.floor(x);};
-function drawFireball(q){ // v204: two rings of rounded tongues of fire around a white heart
+function drawFireball(q){ // v212: one star of sharp triangles, a few of them very long for an instant; it goes by shrinking, never by turning see-through
   const ms=animT-q.t0;if(!MINE_FIREBALL_ON||ms<0||ms>=MINE_FIREBALL_FULL_MS+MINE_FIREBALL_FADE_MS)return;
-  const out=Math.max(0,(ms-MINE_FIREBALL_FULL_MS)/Math.max(1,MINE_FIREBALL_FADE_MS)),C=MINE_FIREBALL_COLORS,X=q.x*FXS,Y=q.y*FXS,R=MINE_FIREBALL_SIZE/2*FXS*(0.92+0.08*Math.min(1,ms/60))*(1-0.6*out*out);
-  fx.save();fx.setTransform(1,0,0,1,0,0);
-  for(const [k,n,a,cols] of [[1,11,1,[C[2],C[3],C[4]]],[0.66,8,1,[C[0],C[1],C[2]]]]){const rr=R*k*(k<1?1-0.7*out:1),g=fx.createRadialGradient(X,Y,rr*0.15,X,Y,rr); // the outer fire, and the hot one inside it, which shrinks away
-    g.addColorStop(0,cols[0]);g.addColorStop(0.55,cols[1]);g.addColorStop(1,cols[2]);fx.fillStyle=g;fx.globalAlpha=a*(1-out*out*out);fx.beginPath();
-    const P=[],a0=mkHash(q.id,k)*Math.PI*2;for(let i=0;i<2*n;i++){const w=a0+(i+0.9*(mkHash(i,q.id)-0.5))/(2*n)*Math.PI*2,d=rr*(i&1?0.42+0.26*mkHash(i,q.id+3):0.74+0.36*mkHash(i+Math.floor(ms/50),q.id+k));P.push([X+Math.cos(w)*d,Y+Math.sin(w)*d]);}
-    const mid=(p,z)=>[(p[0]+z[0])/2,(p[1]+z[1])/2];fx.moveTo(...mid(P[2*n-1],P[0]));for(let i=0;i<2*n;i++)fx.quadraticCurveTo(...P[i],...mid(P[i],P[(i+1)%(2*n)]));fx.closePath();fx.fill();}
-  fx.restore();}
+  const out=Math.max(0,(ms-MINE_FIREBALL_FULL_MS)/Math.max(1,MINE_FIREBALL_FADE_MS)),X=q.x*FXS,Y=q.y*FXS,R=MINE_FIREBALL_SIZE/2*FXS*(1-out*out);if(R<1)return;
+  const n=Math.max(3,MINE_FIREBALL_SPIKES),far=1+(MINE_FIREBALL_LONG_REACH-1)*Math.max(0,1-ms/Math.max(1,MINE_FIREBALL_LONG_MS)),a0=mkHash(q.id,1)*Math.PI*2;
+  const long=new Set();for(let k=0;k<Math.min(n,MINE_FIREBALL_LONG_SPIKES);k++)long.add(Math.floor((k+0.7*mkHash(k,q.id+5))*n/MINE_FIREBALL_LONG_SPIKES)%n); // spread around, not evenly
+  const g=fx.createRadialGradient(X,Y,0,X,Y,R);for(const [at,c] of MINE_FIREBALL_COLORS)g.addColorStop(at,c);
+  fx.save();fx.setTransform(1,0,0,1,0,0);fx.fillStyle=g;fx.beginPath();
+  for(let i=0;i<n;i++){const step=Math.PI*2/n,w=a0+(i+0.55*(mkHash(i,q.id)-0.5))*step,tip=R*(0.74+0.26*mkHash(i,q.id+2))*(long.has(i)?far:1),v=a0+(i+0.5+0.3*(mkHash(i,q.id+9)-0.5))*step,cut=R*MINE_FIREBALL_NOTCH*(0.85+0.3*mkHash(i,q.id+3));
+    fx.lineTo(X+Math.cos(w)*tip,Y+Math.sin(w)*tip);fx.lineTo(X+Math.cos(v)*cut,Y+Math.sin(v)*cut);}
+  fx.closePath();fx.fill();fx.restore();}
 function drawMineLifts(){ // with the overlay at 1:1 canvas pixels, over everything that moves
   if(!mineLifts.length)return;
   if(!enemySpr)buildEnemySprites();
@@ -5563,6 +5572,26 @@ const BRAKE_SOUND_FROM_S=0;          // where in sounds/starbuggy_reverse.wav (i
 const BRAKE_SOUND_SECONDS=0.35,BRAKE_SOUND_TOP_SECONDS=0.8; // how long it lasts: braking from a crawl ... and from top speed
 const BRAKE_SKID_PIXELS=8;            // v173: how far it skids before it stops, braking from top speed (a block is 24 pixels). Slower = much less, as with a
                                        //   real car: half the speed, a quarter of the skid. ↑ longer, 0 = stops dead at any speed (v172)
+// ---- v212 (the owner): BURNED RUBBER: two tire marks on the road, only where you hit the emergency brake at speed (contacts: drawBrakeMarks() in drawFx(), one line each in brakeToggle and brakeStep) ----
+const BRAKE_MARKS_ON=true;             // false = no marks
+const BRAKE_MARKS_SECONDS=5;           // how long they stay, the fading included. ↑ longer
+const BRAKE_MARKS_FADE_SECONDS=2;      // the last part of that, fading away
+const BRAKE_MARKS_EXTRA=10;            // they begin this many game pixels before the point where you braked, so they can be seen behind the starbuggy (the skid itself is only
+                                       //   BRAKE_SKID_PIXELS long). Never around a corner. ↑ longer marks
+const BRAKE_MARKS_SOLID=0.8;           // 0 = invisible, 1 = solid
+const brakeMarks=[];let brakeStraight=0,brakeWay=-1; // {x, y: where it braked, dx, dy: heading, back: how far behind that the marks begin, end: how far past it they reach, t0, live}
+const brakeSpot=()=>{const [gx,gy]=glideCar();return [228-gx,244-gy];};
+function brakeMarkStart(hard){if(!BRAKE_MARKS_ON)return;const w=m.mol&15;if(w>3)return;const [x,y]=brakeSpot(),[dx,dy]=[[0,-1],[0,1],[1,0],[-1,0]][w];
+  brakeMarks.push({x,y,dx,dy,back:Math.min(brakeStraight,BRAKE_MARKS_EXTRA*hard),end:0,t0:animT,live:true});if(brakeMarks.length>12)brakeMarks.shift();}
+function drawBrakeMarks(){ // with the overlay at 1:1 canvas pixels, on the bare road
+  if(!brakeMarks.length)return;if(!boardUp()){brakeMarks.length=0;return;}
+  for(let k=brakeMarks.length-1;k>=0;k--)if(animT-brakeMarks[k].t0>BRAKE_MARKS_SECONDS*1000)brakeMarks.splice(k,1);
+  if(warpFrameNow()>=0)return;const [R,G,B]=LOOK.marks,S=carS()/FXS;
+  for(const q of brakeMarks){if(q.live){const [x,y]=brakeSpot(),e=(x-q.x)*q.dx+(y-q.y)*q.dy;if(!brakeOn)q.live=false;else q.end=Math.max(q.end,Math.min(e,BRAKE_SKID_PIXELS+2));}
+    const left=BRAKE_MARKS_SECONDS-(animT-q.t0)/1000,a=BRAKE_MARKS_SOLID*Math.max(0,Math.min(1,left/Math.max(0.01,BRAKE_MARKS_FADE_SECONDS))),from=-q.back-S*0.4,to=q.end+S*0.4,w=S*0.2; // from behind the rear wheels to under the front ones
+    fx.save();fx.setTransform(FXS*q.dx,FXS*q.dy,-FXS*q.dy,FXS*q.dx,q.x*FXS,q.y*FXS); // along the road = across the page
+    const g=fx.createLinearGradient(from,0,from+Math.min(6,to-from),0);g.addColorStop(0,`rgba(${R},${G},${B},0)`);g.addColorStop(1,`rgba(${R},${G},${B},${a})`);fx.fillStyle=g; // the rubber comes on gradually
+    for(const side of [-1,1])fx.fillRect(from,side*S*0.385-w/2,to-from,w);fx.restore();}}
 let brakeSkid=0,brakeSkidAll=0,brakeSkidTicks=2; // the skid: pixels still to go, pixels in all, ticks per pixel when it began
 let brakeAt=0; // when the brake went on (animation time)
 let brakeOn=false,brakeFlip=null,brakeQuiet=0,brakeTapAt=-1e9,brakeFinger=null; // brakeFlip: driving off backward, held until the game has turned it round
@@ -5575,7 +5604,7 @@ function brakeToggle(){
   if(brakeOn){brakeOn=false;brakeLook();feedDir();return;}
   const moving=!brakeFlip&&(performance.now()-brakeMovedAt<200);
   const T=Math.max(2,m.ram[0x20]&63),hard=(2/T)**2;brakeSkidTicks=T;brakeSkid=brakeSkidAll=moving?Math.round(BRAKE_SKID_PIXELS*hard):0; // hard: 1 = from top speed
-  brakeAt=animT;brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');
+  brakeAt=animT;brakeOn=true;brakeFlip=null;want=null;feedDir();brakeLook();dbg('brake');if(moving)brakeMarkStart(hard);
   if(BRAKE_SOUND&&moving&&au.has('skid')){const v=au.sample('skid',null,-BRAKE_SOUND_FROM_S);if(v)setTimeout(()=>au.stop(v,0.15),Math.max(0,BRAKE_SOUND_SECONDS+(BRAKE_SOUND_TOP_SECONDS-BRAKE_SOUND_SECONDS)*hard-0.15)*1000);}
 }
 function brakePush(d){ // the stick was pushed while the starbuggy is held: let it go
@@ -5586,6 +5615,7 @@ function brakePush(d){ // the stick was pushed while the starbuggy is held: let 
 let brakeMovedAt=-1e9,brakeX=0,brakeY=0;
 function brakeStep(){ // once per game frame
   const R=m.ram;if(brakeQuiet>0)brakeQuiet--;
+  {const w=m.mol&15,go=Math.abs(R[0x1c]-brakeX)+Math.abs(R[0x1d]-brakeY);brakeStraight=w!==brakeWay||go>8?0:Math.min(99,brakeStraight+go);brakeWay=w;} // how far it has driven straight on
   if(R[0x1c]!==brakeX||R[0x1d]!==brakeY){brakeX=R[0x1c];brakeY=R[0x1d];brakeMovedAt=performance.now();}
   if((brakeOn||brakeFlip)&&!(started&&alive()))brakeOff();
   if(brakeFlip){const b=brakeFlip,sg=v=>v===0?0:v<128?1:-1;
