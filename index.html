@@ -1681,7 +1681,7 @@ const CYCLOPS_BLOOD_COLORS={
   splash:      [0,255,0],   // the brief splash at the creature: #64FF1E
   dropBright:  [0,255,0],   // a drop as it leaves: #64FF1E ...
   dropDark:    [0,150,0],    // ... darkening to this green
-  streakTop:   [20,110,0],   // the trail a splat leaves on the glass: its top ...
+  streakTop:   [110,178,0],   // the trail a splat leaves on the glass: its top ...
   streakBottom:[50,170,0],   // ... and its bottom (darker than the drop, on purpose)
   splatHead:   [115,255,0],  // THE COLOR ON THE GLASS: the drop itself. v212: acid green (it was 0,120,0). ↑ the first number = yellower, ↓ = a purer green
   splatRim:    [25,95,0],    // its darker outline
@@ -3414,11 +3414,11 @@ const RED_ENEMY_EXPLOSION={
   RED_ENEMY_EXPLOSION_BLOCK_NUMBER:                 130, 
 // how many blocks in each burst. ↑ denser. ↓ sparser. Up to RED_ENEMY_EXPLOSION_MAX_BLOCKS.
 //
-  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.685,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
-  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4025,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
+  RED_ENEMY_EXPLOSION_BLOCK_SIZE:                   1.775,  // side of each red block, in game pixels (the board is 240 wide). ↑ bigger blocks. ↓ smaller.
+  RED_ENEMY_EXPLOSION_WIDTH_SHARE_OF_BOARD:       0.4125,  // how wide the burst grows, as a share of the board's width: 0.325 = 32.5%. ↑ a bigger burst. ↓ smaller.
   RED_ENEMY_EXPLOSION_RIM_SHARE:                  0.5,  // share of the blocks that form the rim (the square's outline): 0.025 = 2.5%; the rest fill it.
                                                           //   ↑ a stronger outline, emptier inside. ↓ a fuller square, weaker outline.
-  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.20,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
+  RED_ENEMY_EXPLOSION_ROUNDNESS:                    0.10,  // v140: the burst's shape: 0 = a square (as before v140), 1 = a circle; in between, a square with rounded-off corners.
                                                            //   ↑ rounder. The square came from every block flying to a scaled-up copy of where it started.
   RED_ENEMY_EXPLOSION_RIM_RAGGEDNESS:               0.7,  // v140: how ragged the edge is: each block gets its own random reach, from (1 - this) of its full distance up to all of it,
                                                            //   so the outermost blocks never line up into an outline. 0 = every block exactly as far as its place says (a clean edge).
@@ -3428,31 +3428,31 @@ const RED_ENEMY_EXPLOSION={
   // ---- how they move ----
   RED_ENEMY_EXPLOSION_FLY_OUT_SECONDS:              0.75,  // v133: was 0.375 - the user: slow the blocks by 25% (0.375 / 0.75 = 0.5: every block takes the same path to the same spot, at 75% of the speed it had at each point). Seconds the blocks take to fly out to their spots. THIS IS THE SPEED DIAL, and it runs backwards:
                                                           //   ↓ SMALLER = FASTER (0.25 is twice as fast as 0.5). ↑ BIGGER = SLOWER. The burst's size does not change.
-  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           1.85,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
+  RED_ENEMY_EXPLOSION_SLOWDOWN_STRENGTH:           1.825,  // how hard the blocks punch out and then slow down on their way (they arrive at 1/(1+this) of their
                                                           //   starting speed). ↑ BIGGER = a harder, faster opening and a longer, slower glide in.
                                                           //   ↓ SMALLER = a more even speed (1 = nearly steady). Sensible: 2-200.
   // ---- how they fade ----
   RED_ENEMY_EXPLOSION_START_OPACITY:                1.0,  // how solid the blocks are at the start: 1 = solid, 0.5 = half see-through. ↑ more solid.
   RED_ENEMY_EXPLOSION_HOLD_BEFORE_FADE_SECONDS:     0.25,  // seconds every block stays at full opacity before fading starts. 0 = fading starts at once. ↑ later fade.
   RED_ENEMY_EXPLOSION_FADE_SECONDS:               1.625,  // seconds the SLOWEST blocks take to fade to invisible. ↓ SMALLER = a quicker fade. ↑ BIGGER = they linger.
-  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.10,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
+  RED_ENEMY_EXPLOSION_QUICKEST_FADE_SHARE:         0.05,  // the quickest blocks fade in this share of FADE_SECONDS (each block gets its own time in between).
                                                           //   1 = all fade together. ↓ SMALLER = some vanish very soon while others linger.
   RED_ENEMY_EXPLOSION_FADE_CURVE:                   1.0,  
 // shape of each block's fade. 1 = steady. ↑ ABOVE 1 = drops fast at first, then lingers faint.
 //   ↓ BELOW 1 = stays bright, then drops near the end.
 //
 // ---- white blocks near the middle ----
-  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.175,  
+  RED_ENEMY_EXPLOSION_WHITE_CORE_SIZE:             0.185,  
 // blocks that start closer to the middle than this share of the way out are white (the rest red).
                                                           //   ↑ more white blocks. ↓ fewer. 0 = none.
   RED_ENEMY_EXPLOSION_WHITE_CORE_RED_SHARE:         0.25,  
 // this share of those white blocks is turned red, picked at random. 0 = keep all white, 1 = all red.
 //
 // ---- the big white blocks (the enemy's light) ----
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1.625,  
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_NUMBER:         1.75,  
 // how many: 0 = none, up to 8 (1-4 go to the corners of a square, 5-8 to the sides).
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.25,  // side of a big white block, in game pixels. ↑ bigger.
-  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.2875,  // how far they fly, as a share of the burst's reach. ↑ farther.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SIZE:         0.275,  // side of a big white block, in game pixels. ↑ bigger.
+  RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_REACH:      0.285,  // how far they fly, as a share of the burst's reach. ↑ farther.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_SPREAD:       2.75,  // how far apart they end up, as a share of how far they fly (0 = all on one spot). ↑ farther apart.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_FLY_OUT_SECONDS:0.3125, // seconds they take to fly out. ↓ SMALLER = FASTER.
   RED_ENEMY_EXPLOSION_BIG_WHITE_BLOCK_HOLD_SECONDS:0.1675, // seconds they stay solid. ↑ longer.
