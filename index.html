@@ -4768,8 +4768,8 @@ function drawHuman(){ // with the overlay at 1:1 canvas pixels, on the road, und
 // ---- v200: THE BOBBLE: a small picture in a black circle, with a thin point aimed at what it is about. First use: a rescued baby, swaddled and asleep ----
 const BOBBLE_ON=true;                      // true = shown at every rescue
 const BOBBLE_ARMS=false;                   // true = two arms hold the baby. false = the baby alone, bigger
-const BOBBLE_SIZE=32;                      // across, in game pixels (the starbuggy is 8, the board 240). ↑ bigger
-const BOBBLE_POINT=11;                     // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
+const BOBBLE_SIZE=24;                      // (v205: 24, was 32) across, in game pixels (the starbuggy is 8, the board 240). ↑ bigger
+const BOBBLE_POINT=8;                      // how far its point sticks out toward the starbuggy, in game pixels. ↑ longer
 const BOBBLE_FREEZE_SECONDS=0.4;           // the board holds still this long as it appears. 0 = it does not
 const BOBBLE_SECONDS=1.2;                  // how long it shows, the freeze included; it rides along with the starbuggy. Then the points pop out of it
 const BOBBLE_COLORS={back:'#000000',rim:'#FFFFFF',blanket:'#8FD0F5',blanketLight:'#C4E8FC',fold:'#3F86BE',face:'#FFD9C2',cheek:'#F79C9C',line:'#4A2E2A',hair:'#B9764A',pacifier:'#FFD23F',pacifierKnob:'#F08A24',moon:'#FFE873',skin:'#E8A77C',sleeve:'#19D22B'};
@@ -4801,7 +4801,7 @@ function drawBobble(){
   const {cx,cy,R,x,y}=q,k=t<0.16?1-Math.pow(1-t/0.16,3)*(1-t/0.16*1.2):Math.min(1,(BOBBLE_SECONDS-t)/0.1),a=Math.atan2(cy-y,cx-x),px=cx-Math.cos(a)*5,py=cy-Math.sin(a)*5; // the tip of its point, just short of the starbuggy
   fx.save();fx.setTransform(FXS,0,0,FXS,0,0);fx.translate(px,py);fx.scale(Math.max(0.01,k),Math.max(0.01,k));fx.translate(-px,-py);fx.globalAlpha=1; // it grows out of its point
   const w=0.24,shape=()=>{fx.beginPath();fx.arc(x,y,R,a+w,a-w+Math.PI*2);fx.lineTo(px,py);fx.closePath();};
-  fx.lineJoin='round';shape();fx.lineWidth=2.4;fx.strokeStyle=BOBBLE_COLORS.rim;fx.stroke();fx.fillStyle=BOBBLE_COLORS.back;fx.fill();
+  fx.lineJoin='round';shape();fx.lineWidth=BOBBLE_SIZE*0.075;fx.strokeStyle=BOBBLE_COLORS.rim;fx.stroke();fx.fillStyle=BOBBLE_COLORS.back;fx.fill();
   fx.beginPath();fx.arc(x,y,R-0.3,0,7);fx.clip();fx.translate(x,y);fx.scale(R*0.94,R*0.94);bobbleBaby(fx,BOBBLE_ARMS);fx.restore();}
 window.__human={get h(){return human;},get due(){return humanDue;},force(){humanDue=1;}};
 // ==================================================== end of HUMANS =====================================================
