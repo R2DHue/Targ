@@ -4669,7 +4669,7 @@ if(BLIND_BEACON_ON){const im=new Image();enemyBlindBeacon.push(im); // v159: the
 // ==================== v198: HUMANS - the baby ====================
 // Self-contained. Outside this block: humanTick() and humanRunStart() in step(), drawHuman() in drawFx(), and one line in extraMove() (an extra alien turning back).
 // HUMAN_... settings are for any human to be rescued; BABY_... settings are the baby's own.
-// A baby in a light blue onesie appears on a horizontal road, at a random time and place, and crawls slowly along it. Drive into the baby, who hops aboard: a prize, drawn at random.
+// A baby in a light blue onesie appears on a horizontal road, at a random time and place, and crawls slowly along it. Drive into the baby, who hops aboard: a prize that rises with the level.
 // Your missiles pass over the baby. Nothing on the board can do any harm: every enemy and alien that comes upon the baby turns back, and the baby turns back from a mine.
 // Clear the level while the baby is out and the baby is forfeited, and the prize too. Left alone long enough, the baby flashes and is gone.
 const HUMANS_ON=true;                      // false = no humans at all
@@ -4679,6 +4679,11 @@ const HUMAN_STAY_SECONDS=22;               // how long the baby stays. ↑ longe
 const HUMAN_WARN_SECONDS=5, HUMAN_WARN_FLASHES=7; // before the baby goes, the outline flashes this long, this many times
 const HUMAN_FADE_SECONDS=0.7;              // then the baby fades away over this long (a stork is planned)
 const HUMAN_WARN_COLOR='#FFFFFF';
+// v209 (the owner): no more lottery: a rescue pays a fixed prize that rises with the level. Clearing level N pays 1,000 x N, and its ten enemies, all red, another 1,000 x N; so a rescue is worth half of that.
+const HUMAN_PRIZE_FIRST=1000;              // points for a rescue on level 1
+const HUMAN_PRIZE_STEP=1000;               // points added for each level after that: 1,000, 2,000, 3,000 ... ↑ rises faster. 0 = always the same
+const HUMAN_PRIZE_MAX=99000;               // points: it stops rising here (as the clear bonus does)
+const HUMAN_PRIZE_LOTTERY=false;           // true = the lottery of v198 to v208 instead, with the two lists below
 const HUMAN_PRIZES       =[1000,2000,3000,5000,10000]; // what a rescue can be worth
 const HUMAN_PRIZE_CHANCES=[  45,  27,  16,   9,    3]; // ... and how often each, in percent (they are shares: they need not add up to 100). ↑ more often
 const HUMAN_POINTS_HOLD_SECONDS=1.2;       // how long the points stay where the baby was before they fly up to your score
@@ -4708,13 +4713,13 @@ function humanSpot(){ // open road on one of the ten horizontal roads, away from
   for(let j=0;j<10;j++)for(let c=4;c<=27;c++){const x=8*c-4,y=28+24*j,a=(3+3*j)*32+c;if(v[a]!==0x20||v[a-1]!==0x20||v[a+1]!==0x20)continue;
     if(Math.hypot(x-cx,y-cy)<HUMAN_MIN_DISTANCE||near.some(([ex,ey])=>Math.hypot(ex-x,ey-y)<32))continue;L.push([x,y]);}
   return L.length?L[Math.floor(Math.random()*L.length)]:null;}
-function humanPrize(){let q=Math.random()*HUMAN_PRIZE_CHANCES.reduce((a,b)=>a+b,0);for(let k=0;k<HUMAN_PRIZES.length;k++){q-=HUMAN_PRIZE_CHANCES[k];if(q<0)return HUMAN_PRIZES[k];}return HUMAN_PRIZES[0];}
+function humanPrize(p){if(!HUMAN_PRIZE_LOTTERY)return Math.min(HUMAN_PRIZE_MAX,HUMAN_PRIZE_FIRST+HUMAN_PRIZE_STEP*(Math.max(1,levelOf(p))-1));let q=Math.random()*HUMAN_PRIZE_CHANCES.reduce((a,b)=>a+b,0);for(let k=0;k<HUMAN_PRIZES.length;k++){q-=HUMAN_PRIZE_CHANCES[k];if(q<0)return HUMAN_PRIZES[k];}return HUMAN_PRIZES[0];}
 function humanTick(){ // once per game step while the board is not held still
   if(!HUMANS_ON||!realGame||!started||!alive()||!boardUp()||m.ram[0xc1]===0){if(!boardUp()){human=null;humanHop=null;}return;}
   if(m.ram[0xb1]===0){if(human&&!human.lost){human.lost=true;dbg('humanLost','level cleared');}return;} // forfeited: the baby stays put until the board goes
   if(!human){if(humanDue>=0&&--humanDue<=0){const q=humanSpot();if(q){human={x:q[0],y:q[1],dir:Math.random()<0.5?-1:1,t:0,age:0,gone:0,t0:animT};humanDue=-1;dbg('humanAppears',q.join());}else humanDue=30;}return;}
   const h=human,[cx,cy]=mineCarCenter(),rx=humanLong()+4+HUMAN_PICKUP_REACH,ry=humanTall()+4+HUMAN_PICKUP_REACH;h.age++;
-  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const v=humanPrize(),p=activeIdx();scoreCredit(p,v,'human');if(BOBBLE_ON)bobbleRescue(p,v);else pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
+  if(Math.abs(cx-h.x)<rx&&Math.abs(cy-h.y)<ry){const p=activeIdx(),v=humanPrize(p);scoreCredit(p,v,'human');if(BOBBLE_ON)bobbleRescue(p,v);else pointsPop(p,v,h.x,h.y,HUMAN_POINTS_HOLD_SECONDS); // rescued
     if(HUMAN_RESCUE_SOUND&&au.has(HUMAN_RESCUE_SOUND))au.sample(HUMAN_RESCUE_SOUND);humanHop={h,t0:animT};human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanRescued','+'+v);return;}
   if(h.age>=HUMAN_STAY_SECONDS*60){if(++h.gone>=HUMAN_FADE_SECONDS*60){human=null;humanDue=humanSoon(HUMAN_NEXT_MIN_SECONDS,HUMAN_NEXT_MAX_SECONDS);dbg('humanLeaves');}return;}
   if(mineEnemies().some(e=>{const d=(e.x+4-h.x)*h.dir;return Math.abs(e.y+4-h.y)<humanTall()+5&&d>0&&d<humanLong()+7;}))return; // somebody is right in front of the baby, who waits
