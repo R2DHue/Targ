@@ -2310,14 +2310,30 @@ function shadowHi(){const u=Math.floor(hiTotal/10)%10000;m.ram[0xae]=toBcd(u%100
 const POINTS_FLY_ON=true;            // false = numbers just fade where they are (as before v165), and the score shows them at once
 const POINTS_FLY_MS=950;             // how long the flight up to the score takes. ↑ slower (v193: was 650)
 const POINTS_FLY_ARC=24;             // how high the flight bows above a straight line, in game pixels. 0 = straight. ↑ a higher arc
+// ---- v201 (the owner): THE J-SWING: the points do not go straight up to the score: they dip down first, swing across, and come up into it from below, like the curve of a J ----
+const POINTS_SWING_ON=true;          // false = the short way, as before v201 (POINTS_FLY_MS and POINTS_FLY_ARC are used only then)
+const POINTS_SWING_MS=1400;          // how long the swing takes, wherever it starts. ↑ slower
+const POINTS_SWING_DIP=76;           // how far it dips below where the points were won, in game pixels (the board is 256 high). ↑ deeper. 0 = level, then up
+const POINTS_SWING_LOWEST=245;       // ... but never lower than this, in game pixels from the top: won near the bottom, it goes more sideways than down
+const POINTS_SWING_WIDTH=85;         // won right below the score, there is nothing to swing across: it swings out sideways first, about this far, and back. ↑ wider
 const POINTS_FLY_END_SCALE=0.75;     // its size when it lands, times its size in place. ↑ bigger at the end
 const POINTS_LAND_FLASH_MS=260;      // the flash at the score when it lands, ms. 0 = none
 const POINTS_LAND_FLASH_COLOR='#FFFFFF';
 const POINTS_TARGET=[[43,13],[223,13]]; // where player 1's and player 2's scores are (board pixels: the middle of a four-digit score. v193: was [32,12],[216,12], left of the digits)
 const flyers=[]; // {p, pts, tArrive, color}: numbers on their way (and, for a moment after landing, their flash)
-function flyAdd(p,pts,holdMs,color){if(!POINTS_FLY_ON||!(pts>0))return null;const f={p,pts,tArrive:animT+holdMs+POINTS_FLY_MS,hold:holdMs,color:color||'#FFFFFF'};flyers.push(f);return f;}
+function flyAdd(p,pts,holdMs,color){if(!POINTS_FLY_ON||!(pts>0))return null;const f={p,pts,tArrive:animT+holdMs+(POINTS_SWING_ON?POINTS_SWING_MS:POINTS_FLY_MS),hold:holdMs,color:color||'#FFFFFF'};flyers.push(f);return f;}
 function scoreShown(p){let t=PL[p].total;for(const f of flyers)if(f.p===p&&animT<f.tArrive)t-=f.pts;return t;} // what the scoreboard shows: the total, minus points still in the air
+function swingPath(x0,y0,tx,ty){ // v201: the J: 65 points along it, evenly spaced: [[x, y], ...]
+  const dx=tx-x0,out=(tx<120?1:-1)*POINTS_SWING_WIDTH*1.33*Math.max(0,1-Math.abs(dx)/110),x1=x0+0.22*dx+out,x2=x0+0.86*dx+out,low=Math.max(y0+1,Math.min(POINTS_SWING_LOWEST,y0+POINTS_SWING_DIP));
+  const at=(e,cy)=>{const q=1-e,a=q*q*q,b=3*q*q*e,c=3*q*e*e,d=e*e*e;return [a*x0+b*x1+c*x2+d*tx,(a*y0+(b+c)*cy+d*ty)];};
+  let lo=y0-200,hi=y0+600;for(let k=0;k<24;k++){const cy=(lo+hi)/2;let y=-1e9;for(let n=0;n<=40;n++)y=Math.max(y,at(n/40,cy)[1]);if(y>low)hi=cy;else lo=cy;} // how hard to pull it down for the lowest point to be just there
+  const P=[],L=[0];for(let n=0;n<=200;n++){P.push(at(n/200,lo));if(n)L.push(L[n-1]+Math.hypot(P[n][0]-P[n-1][0],P[n][1]-P[n-1][1]));}
+  const J=[];for(let n=0,k=1;n<=64;n++){const w=L[200]*n/64;while(k<200&&L[k]<w)k++;const u=Math.min(1,(w-L[k-1])/Math.max(1e-6,L[k]-L[k-1]));J.push([P[k-1][0]+(P[k][0]-P[k-1][0])*u,P[k-1][1]+(P[k][1]-P[k-1][1])*u]);}
+  return J;}
 function flyPos(x0,y0,f,ms){ // where a flying number is, ms after it appeared: [x, y, scale]
+  if(f&&ms>=f.hold&&POINTS_SWING_ON){const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0],key=x0+','+y0;if(f.swingKey!==key){f.swingKey=key;f.swing=swingPath(x0,y0,tx,ty);}
+    const e=(1-Math.cos(Math.PI*Math.min(1,(ms-f.hold)/POINTS_SWING_MS)))/2,k=Math.min(63,Math.floor(e*64)),u=e*64-k,A=f.swing[k],B=f.swing[k+1]; // like a pendulum: slow, fast through the bottom, slow
+    return [A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u,1+(POINTS_FLY_END_SCALE-1)*e*e*e];}
   if(!f||ms<f.hold)return [x0,y0,1];const u=Math.min(1,(ms-f.hold)/POINTS_FLY_MS),e=u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2; // eases in and out
   const [tx,ty]=POINTS_TARGET[f.p]||POINTS_TARGET[0],cx=(x0+tx)/2,cy=Math.min(y0,ty)-POINTS_FLY_ARC;
   const a=(1-e)*(1-e),b=2*(1-e)*e,c=e*e;return [a*x0+b*cx+c*tx,a*y0+b*cy+c*ty,1+(POINTS_FLY_END_SCALE-1)*e];}
