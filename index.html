@@ -3918,7 +3918,7 @@ function mineUI(){ // the MINE button: lit pips for open slots; dimmed when none
 // bursts out under it - and then it explodes in its usual burst, played faster so the whole kill is over within MINE_KILL_TOTAL_MS.
 // (No shatter frames: the lift takes their place.) Missile kills are not touched.
 // Its own sound: sounds/mine_kill.wav (or .m4a / .mp3), played the instant the mine goes off, in place of the usual enemy-hit sound.
-// v206: the file is there: the owner's own explosion, built from layers in GarageBand (trimmed, deepest bass out, tone and level set for small speakers, faded out by 1.7 seconds).
+// v206: the file is there: the owner's own explosion, built from layers in GarageBand (trimmed, faded out by 1.8 seconds; v207: its bass laid quietly underneath, more body, a softer first tenth of a second).
 // Without that file, the usual enemy-hit sound plays instead - at the moment it bursts, after the lift.
 const MINE_KILL_LIFT_MS=700;               // how long the enemy rises before it bursts. v158: 700 (v156: 550, v145: 300). ↑ a slower, higher-seeming lift
 const MINE_KILL_LIFT_SCALE=6.0;            // how big it has grown when it bursts (1 = not lifted at all). v158: 5 (v156: 3.2, v145: 2). ↑ higher in the air
